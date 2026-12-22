@@ -393,6 +393,42 @@
     #weapon-name { font-family: 'Orbitron', sans-serif; font-size: 19px; font-weight: 900; margin: 3px 0; letter-spacing: 1.5px; }
     #weapon-ability { font-size: 13px; font-weight: 600; color: #aab; }
 
+    /* Multi-Weapon Inventory Hotbar */
+    #weapon-hotbar {
+      position: absolute; bottom: 112px; right: 22px;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+    }
+    .hotbar-slot {
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(6, 10, 18, 0.72);
+      border: 1px solid #334;
+      border-radius: 5px;
+      padding: 4px 10px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #8899aa;
+      transition: all 0.12s ease;
+    }
+    .hotbar-slot.active {
+      background: rgba(12, 20, 34, 0.92);
+      color: #fff;
+      transform: translateX(-6px);
+      box-shadow: 0 0 14px rgba(0, 255, 255, 0.35);
+    }
+    .hotbar-key {
+      display: inline-block;
+      min-width: 18px;
+      text-align: center;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+    }
+
     /* Compact controls bar bottom left */
     #hud-controls {
       position: absolute; bottom: 22px; left: 20px;
@@ -777,8 +813,8 @@
     <button class="menu-btn" id="btn-online">PLAY ONLINE</button>
     <button class="menu-btn offline" id="btn-offline">OFFLINE MODE</button>
     <div id="controls-hint">
-      W/S or UP/DOWN: Move &nbsp;|&nbsp; A/D or LEFT/RIGHT: Turn &nbsp;|&nbsp; SHIFT + A/D: Strafe &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
-      SPACE: Jump &nbsp;|&nbsp; LEFT CLICK: Shoot &nbsp;|&nbsp; E: Open Chest / Swap Weapon &nbsp;|&nbsp; ESC: Pause &amp; Settings
+      WASD: Move &amp; Strafe &nbsp;|&nbsp; SHIFT: Sprint Boost &nbsp;|&nbsp; SPACE: Jump &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
+      LEFT CLICK: Shoot &nbsp;|&nbsp; E: Open Chest / Collect Weapon &nbsp;|&nbsp; 1-5 / SCROLL / Q: Switch Weapon &nbsp;|&nbsp; ESC: Settings
     </div>
     <div id="status-msg"></div>
   </div>
@@ -825,8 +861,8 @@
       <div class="setting-row">
         <label for="opt-ad-mode">A / D Keys</label>
         <select id="opt-ad-mode">
-          <option value="turn">Turn (Shift+A/D Strafe)</option>
           <option value="strafe">Strafe (Standard FPS)</option>
+          <option value="turn">Turn (Shift+A/D Strafe)</option>
         </select>
       </div>
       <div class="setting-row">
@@ -902,6 +938,8 @@
       CLICK: Shoot &bull; E: Swap Weapon &bull; ESC: Pause &amp; Settings
     </div>
 
+    <div id="weapon-hotbar"></div>
+
     <div id="weapon-box">
       <div id="weapon-rarity" style="color:#aaa;">COMMON</div>
       <div id="weapon-name">PULSE CARBINE</div>
@@ -931,6 +969,7 @@
         fireRate: 260,
         pellets: 1,
         spread: 0.006,
+        range: 48,
         knockback: 0.58,
         speedMult: 1.0,
         shake: 0.05
@@ -946,6 +985,7 @@
         fireRate: 150,
         pellets: 2,
         spread: 0.022,
+        range: 44,
         knockback: 0.46,
         speedMult: 1.08,
         shake: 0.06
@@ -961,6 +1001,7 @@
         fireRate: 620,
         pellets: 5,
         spread: 0.075,
+        range: 26,
         knockback: 1.48,
         speedMult: 0.96,
         shake: 0.14
@@ -976,6 +1017,7 @@
         fireRate: 95,
         pellets: 1,
         spread: 0.028,
+        range: 34,
         knockback: 0.30,
         speedMult: 1.22,
         shake: 0.04
@@ -991,6 +1033,7 @@
         fireRate: 880,
         pellets: 1,
         spread: 0.001,
+        range: 82,
         knockback: 2.0,
         speedMult: 0.95,
         shake: 0.22
@@ -1142,6 +1185,10 @@
         // Tactile weapon lock-in + warm confirm
         playSubPunch(195, 78, 0.1, 0.22);
         playFilteredTone(340, 510, 0.12, 'triangle', 0.15, 1300, 650, 0.045);
+      },
+      switch: () => {
+        playSubPunch(160, 95, 0.06, 0.14);
+        playFilteredTone(420, 620, 0.06, 'triangle', 0.09, 1200, 500);
       },
       ko: () => {
         // Deep cinematic bass drop + power-down sweep
@@ -2394,11 +2441,11 @@
     let pointerLocked = false;
     let lockAcquiredAt = 0;
 
-    // Persisted FPS look settings (default: A/D turns, Shift+A/D strafes, full Mouse look/aim)
+    // Persisted FPS look settings (default: A/D strafes, full Mouse look/aim)
     const settings = {
       sens: Math.max(0.25, Math.min(2.5, parseFloat(localStorage.getItem('laser_sens')) || 1.0)),
       invertY: localStorage.getItem('laser_invertY') === 'true',
-      adMode: localStorage.getItem('laser_adMode_v2') === 'strafe' ? 'strafe' : 'turn'
+      adMode: localStorage.getItem('laser_adMode_v3') === 'turn' ? 'turn' : 'strafe'
     };
 
     const optSens = document.getElementById('opt-sens');
@@ -2418,8 +2465,8 @@
       optMusic.value = mPct;
       optMusicVal.textContent = mPct + '%';
       hudControlsEl.innerHTML = settings.adMode === 'turn'
-        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT+A/D: Strafe &bull; MOUSE: Look &amp; Aim<br/>SPACE: Jump &bull; CLICK: Shoot &bull; E: Swap Weapon &bull; ESC: Settings'
-        : 'WASD: Move &bull; SHIFT: Boost &bull; SPACE: Jump &bull; MOUSE: Look &amp; Aim<br/>CLICK: Shoot &bull; E: Swap Weapon &bull; ESC: Pause &amp; Settings';
+        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT+A/D: Strafe &bull; 1-5/SCROLL: Switch<br/>SPACE: Jump &bull; CLICK: Shoot &bull; E: Collect &bull; G: Drop &bull; ESC: Settings'
+        : 'WASD: Move &amp; Strafe &bull; SHIFT: Boost &bull; 1-5/SCROLL/Q: Switch<br/>SPACE: Jump &bull; CLICK: Shoot &bull; E: Collect &bull; G: Drop &bull; ESC: Settings';
     }
     syncSettingsUI();
 
@@ -2434,8 +2481,8 @@
       localStorage.setItem('laser_invertY', settings.invertY);
     });
     optAdMode.addEventListener('change', () => {
-      settings.adMode = optAdMode.value === 'strafe' ? 'strafe' : 'turn';
-      localStorage.setItem('laser_adMode_v2', settings.adMode);
+      settings.adMode = optAdMode.value === 'turn' ? 'turn' : 'strafe';
+      localStorage.setItem('laser_adMode_v3', settings.adMode);
       syncSettingsUI();
     });
     optMusic.addEventListener('input', () => {
@@ -2489,16 +2536,62 @@
       onGround: false,
       peakY: 0,
       weaponIdx: 0,
+      inventory: [0],
       weapon: WEAPONS[0],
       lastShot: 0
     };
 
-    function setLocalWeapon(idx) {
+    function setLocalWeapon(idx, inv = null) {
+      if (Array.isArray(inv)) {
+        localPlayer.inventory = inv.slice();
+      }
+      if (!localPlayer.inventory.includes(0)) localPlayer.inventory.unshift(0);
       const safeIdx = Math.max(0, Math.min(WEAPONS.length - 1, idx || 0));
+      if (!localPlayer.inventory.includes(safeIdx)) localPlayer.inventory.push(safeIdx);
       localPlayer.weaponIdx = safeIdx;
       localPlayer.weapon = WEAPONS[safeIdx];
       gunRarityMat.color.set(localPlayer.weapon.rarityColor);
       updateHUD();
+    }
+
+    function switchWeaponBySlotIndex(slotIdx) {
+      if (localPlayer.dead || !isPlaying || isPaused) return;
+      if (slotIdx < 0 || slotIdx >= localPlayer.inventory.length) return;
+      const targetW = localPlayer.inventory[slotIdx];
+      if (targetW === localPlayer.weaponIdx) return;
+      setLocalWeapon(targetW);
+      gunRecoil = 0.14;
+      SFX.switch();
+      if (mode === 'online' && socket) socket.emit('sw', targetW);
+    }
+
+    function cycleWeapon(delta) {
+      if (localPlayer.dead || !isPlaying || isPaused) return;
+      const inv = localPlayer.inventory;
+      if (inv.length <= 1) return;
+      const curPos = Math.max(0, inv.indexOf(localPlayer.weaponIdx));
+      const nextPos = (curPos + delta + inv.length) % inv.length;
+      switchWeaponBySlotIndex(nextPos);
+    }
+
+    function dropCurrentWeapon() {
+      if (localPlayer.dead || !isPlaying || isPaused) return;
+      const cur = localPlayer.weaponIdx;
+      if (cur === 0) {
+        showBanner('CANNOT DROP BASIC PULSE CARBINE', '#aab');
+        return;
+      }
+      if (mode === 'online' && socket) {
+        socket.emit('dw');
+      } else {
+        localPlayer.inventory = localPlayer.inventory.filter(w => w !== cur);
+        if (!localPlayer.inventory.includes(0)) localPlayer.inventory.unshift(0);
+        const nextW = localPlayer.inventory[localPlayer.inventory.length - 1];
+        setLocalWeapon(nextW);
+        spawnOfflineDroppedWeapon(cur, localPlayer.x, localPlayer.y, localPlayer.z, { x: localPlayer.x, y: localPlayer.y + 1.0, z: localPlayer.z });
+        SFX.switch();
+        showBanner(`DROPPED ${WEAPONS[cur].name}`, WEAPONS[cur].rarityColor);
+      }
     }
 
     let shakeIntensity = 0;
@@ -2544,11 +2637,24 @@
       if (isPlaying && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
-      if (!keys[e.code] && isPlaying && !isPaused && (e.code === 'KeyE' || e.code === 'KeyF')) {
-        tryInteract();
+      if (!keys[e.code] && isPlaying && !isPaused) {
+        if (e.code === 'KeyE' || e.code === 'KeyF') tryInteract();
+        else if (e.code === 'KeyQ') cycleWeapon(1);
+        else if (e.code === 'KeyG') dropCurrentWeapon();
+        else if (e.code === 'Digit1') switchWeaponBySlotIndex(0);
+        else if (e.code === 'Digit2') switchWeaponBySlotIndex(1);
+        else if (e.code === 'Digit3') switchWeaponBySlotIndex(2);
+        else if (e.code === 'Digit4') switchWeaponBySlotIndex(3);
+        else if (e.code === 'Digit5') switchWeaponBySlotIndex(4);
       }
       keys[e.code] = true;
     });
+
+    window.addEventListener('wheel', (e) => {
+      if (!isPlaying || isPaused || localPlayer.dead) return;
+      if (Math.abs(e.deltaY) < 4) return;
+      cycleWeapon(e.deltaY > 0 ? 1 : -1);
+    }, { passive: true });
 
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -2726,8 +2832,19 @@
       document.getElementById('weapon-rarity').textContent = w.rarity;
       document.getElementById('weapon-rarity').style.color = w.rarityColor;
       document.getElementById('weapon-name').textContent = w.name;
-      document.getElementById('weapon-ability').textContent = w.ability;
+      document.getElementById('weapon-ability').textContent = `${w.ability} • Range ${w.range}m`;
       document.getElementById('weapon-box').style.borderColor = w.rarityColor;
+
+      // Multi-weapon inventory hotbar
+      const hb = document.getElementById('weapon-hotbar');
+      hb.innerHTML = localPlayer.inventory.map((wIdx, slotNum) => {
+        const item = WEAPONS[wIdx] || WEAPONS[0];
+        const isActive = wIdx === localPlayer.weaponIdx;
+        return `<div class="hotbar-slot ${isActive ? 'active' : ''}" style="border-color:${isActive ? item.rarityColor : '#334'}">
+          <span class="hotbar-key" style="${isActive ? `background:${item.rarityColor};color:#000` : ''}">${slotNum + 1}</span>
+          <span style="color:${isActive ? item.rarityColor : '#9ab'}">${item.name}</span>
+        </div>`;
+      }).join('');
 
       const list = [localPlayer, ...Object.values(entities).map(e => e.data)]
         .sort((a, b) => b.score - a.score)
@@ -2797,7 +2914,7 @@
 
       if (mode === 'online' && socket) {
         socket.emit('oc', ch.data.id);
-        showBanner('CHEST OPENED! Press [E] near dropped weapon to swap', '#ffdd44');
+        showBanner('CHEST OPENED! Walk over the dropped weapon to collect', '#ffdd44');
       } else {
         const rolledIdx = rollOfflineChestWeapon(ch.data.highTier);
         const chosen = WEAPONS[rolledIdx];
@@ -2808,37 +2925,51 @@
           ch.data.dropZ,
           { x: ch.data.x, y: ch.data.y + 0.9, z: ch.data.z }
         );
-        showBanner(`CHEST DROPPED: ${chosen.name} (${chosen.rarity}) — Press [E] to equip`, chosen.rarityColor);
+        showBanner(`CHEST DROPPED: ${chosen.name} (${chosen.rarity})`, chosen.rarityColor);
       }
+    }
+
+    const pendingOnlinePickups = new Map(); // dropId -> timestamp (prevents duplicate emits while touching)
+
+    function collectDroppedWeapon(dropData) {
+      if (!dropData || localPlayer.dead) return false;
+      if (localPlayer.inventory.includes(dropData.weaponIdx)) return false;
+
+      if (mode === 'online' && socket) {
+        const now = performance.now();
+        const prevTs = pendingOnlinePickups.get(dropData.id) || 0;
+        if (now - prevTs < 650) return false;
+        pendingOnlinePickups.set(dropData.id, now);
+        socket.emit('pw', dropData.id);
+        return true;
+      }
+
+      const newIdx = dropData.weaponIdx;
+      const dx = dropData.x, dy = dropData.y, dz = dropData.z;
+      removeDroppedWeaponVisual(dropData.id);
+      localPlayer.inventory.push(newIdx);
+      setLocalWeapon(newIdx);
+      spawnSparkBurst(dx, dy + 0.7, dz, WEAPONS[newIdx].rarityColor, 14, 3.2, 4.5, 0.08, 0.45, 1.8);
+      spawnShockwaveRing(dx, dy + 0.15, dz, WEAPONS[newIdx].rarityColor, 0.25, 2.0, 0.32, true);
+      SFX.pickup();
+      triggerFlash(WEAPONS[newIdx].rarityColor, 0.22);
+      showBanner(`COLLECTED ${WEAPONS[newIdx].name} (${WEAPONS[newIdx].rarity}) — Press 1-${localPlayer.inventory.length} or SCROLL`, WEAPONS[newIdx].rarityColor);
+      return true;
     }
 
     function tryInteract() {
       if (localPlayer.dead) return;
 
-      // Priority 1: Pick up & swap with nearby dropped weapon
       const nearestDrop = getNearestPickup();
       if (nearestDrop) {
-        const dropData = nearestDrop.data;
-        if (mode === 'online' && socket) {
-          socket.emit('pw', dropData.id);
+        if (localPlayer.inventory.includes(nearestDrop.data.weaponIdx)) {
+          showBanner(`ALREADY CARRYING ${WEAPONS[nearestDrop.data.weaponIdx].name}`, '#aab');
         } else {
-          const newIdx = dropData.weaponIdx;
-          const oldIdx = localPlayer.weaponIdx;
-          const dx = dropData.x, dy = dropData.y, dz = dropData.z;
-          removeDroppedWeaponVisual(dropData.id);
-          setLocalWeapon(newIdx);
-          // Drop your previous weapon at the pickup spot
-          spawnOfflineDroppedWeapon(oldIdx, dx, dy, dz, { x: localPlayer.x, y: localPlayer.y + 0.9, z: localPlayer.z });
-          spawnSparkBurst(dx, dy + 0.7, dz, WEAPONS[newIdx].rarityColor, 14, 3.2, 4.5, 0.08, 0.45, 1.8);
-          spawnShockwaveRing(dx, dy + 0.15, dz, WEAPONS[newIdx].rarityColor, 0.25, 2.0, 0.32, true);
-          SFX.pickup();
-          triggerFlash(WEAPONS[newIdx].rarityColor, 0.22);
-          showBanner(`EQUIPPED ${WEAPONS[newIdx].name} (DROPPED ${WEAPONS[oldIdx].name})`, WEAPONS[newIdx].rarityColor);
+          collectDroppedWeapon(nearestDrop.data);
         }
         return;
       }
 
-      // Priority 2: Open nearby closed chest
       const nearestChest = getNearestClosedChest();
       if (nearestChest) {
         triggerOpenChest(nearestChest);
@@ -2855,10 +2986,12 @@
       const nearestDrop = getNearestPickup();
       if (nearestDrop) {
         const w = WEAPONS[nearestDrop.data.weaponIdx] || WEAPONS[0];
-        prompt.style.borderColor = w.rarityColor;
-        prompt.innerHTML = `Press <span class="key-cap">E</span> to equip <span style="color:${w.rarityColor}">${w.name} (${w.rarity})</span> &mdash; drops ${localPlayer.weapon.name}`;
-        prompt.style.opacity = 1;
-        return;
+        if (localPlayer.inventory.includes(nearestDrop.data.weaponIdx)) {
+          prompt.style.borderColor = '#556';
+          prompt.innerHTML = `Already carrying <span style="color:${w.rarityColor}">${w.name}</span>`;
+          prompt.style.opacity = 1;
+          return;
+        }
       }
 
       const nearestChest = getNearestClosedChest();
@@ -2896,10 +3029,11 @@
       if (targets.length === 0) return null;
 
       const dir = getTrueAimDirection();
+      const maxRange = localPlayer.weapon.range || 48;
       raycaster.set(camera.position, dir);
-      raycaster.far = 180;
+      raycaster.far = maxRange;
       const worldHits = raycaster.intersectObjects(WORLD_MESHES, false);
-      const maxDist = worldHits.length > 0 ? worldHits[0].distance : 180;
+      const maxDist = worldHits.length > 0 ? Math.min(maxRange, worldHits[0].distance) : maxRange;
       const playerHits = raycaster.intersectObjects(targets, false);
       if (playerHits.length > 0 && playerHits[0].distance < maxDist) {
         return playerHits[0].object.userData.part; // 'head' | 'body'
@@ -2940,10 +3074,11 @@
         dir.z += (Math.random() - 0.5) * w.spread;
         dir.normalize();
 
+        const weaponRange = w.range || 48;
         raycaster.set(camera.position, dir);
-        raycaster.far = 180;
+        raycaster.far = weaponRange;
         const worldHits = raycaster.intersectObjects(WORLD_MESHES, false);
-        const maxDist = worldHits.length > 0 ? worldHits[0].distance : 180;
+        const maxDist = worldHits.length > 0 ? Math.min(weaponRange, worldHits[0].distance) : weaponRange;
 
         const playerHits = raycaster.intersectObjects(targets, false);
         let endPoint = camera.position.clone().addScaledVector(dir, maxDist);
@@ -3149,6 +3284,16 @@
           if (d < 2.2) {
             triggerOpenChest(ch);
           }
+        }
+      }
+
+      // Auto-collect dropped weapons on touch (if not already carried)
+      for (const id in droppedWeapons) {
+        const d = droppedWeapons[id].data;
+        if (localPlayer.inventory.includes(d.weaponIdx)) continue;
+        if (Math.abs(localPlayer.y - d.y) > 2.0) continue;
+        if (Math.hypot(localPlayer.x - d.x, localPlayer.z - d.z) < 2.2) {
+          collectDroppedWeapon(d);
         }
       }
 
@@ -3498,6 +3643,7 @@
       for (const dropId of Object.keys(droppedWeapons)) {
         removeDroppedWeaponVisual(dropId);
       }
+      pendingOnlinePickups.clear();
       for (const ch of CHEST_DATA) ch.openUntil = 0;
       lastSentQx = lastSentQy = lastSentQz = lastSentQyaw = null;
     }
@@ -3524,7 +3670,7 @@
       updateRoundTimerDisplay(roundRemainingMs);
       gunGroup.visible = true;
       gunAccentMat.color.set(localPlayer.color);
-      setLocalWeapon(0);
+      setLocalWeapon(0, [0]);
 
       const sp = SPAWN_POINTS[0];
       localPlayer.x = sp.x; localPlayer.y = sp.y; localPlayer.z = sp.z;
@@ -3542,6 +3688,7 @@
           hp: 100, maxHp: 100,
           score: 0, kos: 0, dead: false,
           weaponIdx: 0,
+          inventory: [0],
           targetX: spawn.x, targetZ: spawn.z,
           lastShot: performance.now() + Math.random() * 1000
         };
@@ -3576,14 +3723,21 @@
       if (attacker) { attacker.score += 100; attacker.kos += 1; }
       SFX.ko();
 
-      // KO drops the victim's currently equipped weapon at their location
-      spawnOfflineDroppedWeapon(
-        victim.weaponIdx || 0,
-        victim.x,
-        victim.y,
-        victim.z,
-        { x: victim.x, y: victim.y + 1.1, z: victim.z }
-      );
+      // KO drops ALL collected weapons EXCEPT the basic weapon (idx 0)
+      const extraWeapons = (victim.inventory || []).filter(w => w !== 0);
+      extraWeapons.forEach((wIdx, idx) => {
+        const spreadAng = (idx / Math.max(1, extraWeapons.length)) * Math.PI * 2;
+        const rad = extraWeapons.length > 1 ? 1.1 : 0;
+        spawnOfflineDroppedWeapon(
+          wIdx,
+          victim.x + Math.cos(spreadAng) * rad,
+          victim.y,
+          victim.z + Math.sin(spreadAng) * rad,
+          { x: victim.x, y: victim.y + 1.1, z: victim.z }
+        );
+      });
+      victim.inventory = [0];
+      victim.weaponIdx = 0;
 
       addKillFeed(`${attacker ? attacker.name : 'GRAVITY'} KO'd ${victim.name}${headshot ? ' [HEADSHOT]' : ''}`);
       if (attacker && attacker.id === localPlayer.id && victim.id !== localPlayer.id) {
@@ -3603,12 +3757,13 @@
         const sp = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
         victim.x = sp.x; victim.y = sp.y; victim.z = sp.z;
         victim.hp = victim.maxHp; victim.dead = false;
-        victim.weaponIdx = 0; // Respawn with default weapon
+        victim.weaponIdx = 0;
+        victim.inventory = [0];
         if (victim.id === localPlayer.id) {
           localPlayer.vx = localPlayer.vy = localPlayer.vz = 0;
           localPlayer.peakY = sp.y;
           endLocalKO();
-          setLocalWeapon(0);
+          setLocalWeapon(0, [0]);
         } else if (entities[victim.id]) {
           entities[victim.id].group.position.set(sp.x, sp.y, sp.z);
           resetEntityVisual(entities[victim.id]);
@@ -3653,14 +3808,14 @@
         bot.y = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
         bot.yaw = ang;
 
-        // Bots can swap for higher-tier dropped weapons they walk over
+        // Bots can collect additional non-basic dropped weapons they walk over
         for (const dropId of Object.keys(droppedWeapons)) {
           const d = droppedWeapons[dropId].data;
-          if (d.weaponIdx > (bot.weaponIdx || 0) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.2) {
-            const prev = bot.weaponIdx || 0;
-            bot.weaponIdx = d.weaponIdx;
+          if (!Array.isArray(bot.inventory)) bot.inventory = [0];
+          if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.2) {
+            bot.inventory.push(d.weaponIdx);
+            if (d.weaponIdx > (bot.weaponIdx || 0)) bot.weaponIdx = d.weaponIdx;
             removeDroppedWeaponVisual(dropId);
-            spawnOfflineDroppedWeapon(prev, d.x, d.y, d.z);
             break;
           }
         }
@@ -3896,7 +4051,7 @@
         updateRoundTimerDisplay(roundRemainingMs);
         gunGroup.visible = true;
         gunAccentMat.color.set(localPlayer.color);
-        setLocalWeapon(me.weaponIdx || 0);
+        setLocalWeapon(me.weaponIdx || 0, [0]);
 
         if (Array.isArray(data.chests)) {
           data.chests.forEach((openUntil, idx) => {
@@ -4057,7 +4212,7 @@
           localPlayer.peakY = p[2];
           lastSentQx = null; // Force sync on respawn
           endLocalKO();
-          setLocalWeapon(0);
+          setLocalWeapon(0, [0]);
           updateHUD();
         } else if (entities[id]) {
           const ent = entities[id];
@@ -4092,14 +4247,21 @@
       });
 
       socket.on('we', (info) => {
-        const w = WEAPONS[info[0]] || WEAPONS[0];
-        const prev = WEAPONS[info[1]] || WEAPONS[0];
-        setLocalWeapon(info[0]);
-        spawnSparkBurst(localPlayer.x, localPlayer.y + 0.8, localPlayer.z, w.rarityColor, 14, 3.2, 4.5, 0.08, 0.45, 1.8);
-        spawnShockwaveRing(localPlayer.x, localPlayer.y + 0.15, localPlayer.z, w.rarityColor, 0.25, 2.0, 0.32, true);
-        SFX.pickup();
-        triggerFlash(w.rarityColor, 0.22);
-        showBanner(`EQUIPPED ${w.name} (DROPPED ${prev.name})`, w.rarityColor);
+        const newIdx = info[0];
+        const inv = Array.isArray(info[1]) ? info[1] : [0, newIdx];
+        const w = WEAPONS[newIdx] || WEAPONS[0];
+        const grew = inv.length > localPlayer.inventory.length;
+        setLocalWeapon(newIdx, inv);
+        if (grew) {
+          spawnSparkBurst(localPlayer.x, localPlayer.y + 0.8, localPlayer.z, w.rarityColor, 14, 3.2, 4.5, 0.08, 0.45, 1.8);
+          spawnShockwaveRing(localPlayer.x, localPlayer.y + 0.15, localPlayer.z, w.rarityColor, 0.25, 2.0, 0.32, true);
+          SFX.pickup();
+          triggerFlash(w.rarityColor, 0.22);
+          showBanner(`COLLECTED ${w.name} — Press 1-${inv.length} or SCROLL to switch`, w.rarityColor);
+        } else {
+          SFX.switch();
+          showBanner(`EQUIPPED ${w.name}`, w.rarityColor);
+        }
       });
 
       // Round over -> show 3D dancing winner screen
@@ -4114,6 +4276,16 @@
       document.getElementById('menu').style.display = 'none';
       document.getElementById('hud').style.display = 'block';
       document.getElementById('pause-overlay').style.display = 'none';
+      // Auto-collect dropped weapons on touch (if not already carried)
+      for (const id in droppedWeapons) {
+        const d = droppedWeapons[id].data;
+        if (localPlayer.inventory.includes(d.weaponIdx)) continue;
+        if (Math.abs(localPlayer.y - d.y) > 2.0) continue;
+        if (Math.hypot(localPlayer.x - d.x, localPlayer.z - d.z) < 2.2) {
+          collectDroppedWeapon(d);
+        }
+      }
+
       updateFloorBadge();
       updateHUD();
       initAudio();

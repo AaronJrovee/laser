@@ -734,6 +734,7 @@ function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false) {
       kos: 0,
       dead: false,
       weaponIdx: 0,
+      inventory: [0],
       targetX: spawn.x,
       targetZ: spawn.z,
       lastShot: 0,
@@ -776,6 +777,7 @@ function startLobbyMatch(lobby) {
     p.kos = 0;
     p.dead = false;
     p.weaponIdx = 0;
+    p.inventory = [0];
     p._lx = quantizePos(p.x);
     p._ly = quantizePos(p.y);
     p._lz = quantizePos(p.z);
@@ -876,7 +878,22 @@ function handleKO(lobby, attacker, victim, headshot) {
     attacker.kos += 1;
   }
 
-  spawnDroppedWeapon(lobby, victim.weaponIdx || 0, victim.x, victim.y, victim.z, false);
+  // Drop ALL collected weapons EXCEPT the basic weapon (idx 0)
+  const extraWeapons = (victim.inventory || []).filter(w => w !== 0);
+  extraWeapons.forEach((wIdx, idx) => {
+    const spreadAng = (idx / Math.max(1, extraWeapons.length)) * Math.PI * 2;
+    const rad = extraWeapons.length > 1 ? 1.1 : 0;
+    spawnDroppedWeapon(
+      lobby,
+      wIdx,
+      victim.x + Math.cos(spreadAng) * rad,
+      victim.y,
+      victim.z + Math.sin(spreadAng) * rad,
+      false
+    );
+  });
+  victim.inventory = [0];
+  victim.weaponIdx = 0;
 
   const RESPAWN_MS = 2500;
   // Compact KO packet: [attackerSlot|-1, victimSlot, headshot?1:0, respawnMs]
@@ -898,6 +915,7 @@ function handleKO(lobby, attacker, victim, headshot) {
     victim.hp = victim.maxHp;
     victim.dead = false;
     victim.weaponIdx = 0;
+    victim.inventory = [0];
     victim._lx = quantizePos(victim.x);
     victim._ly = quantizePos(victim.y);
     victim._lz = quantizePos(victim.z);
@@ -936,6 +954,7 @@ io.on('connection', (socket) => {
       kos: 0,
       dead: false,
       weaponIdx: 0,
+      inventory: [0],
       _lx: null, _ly: null, _lz: null, _lyaw: null
     };
     lobby.players[socket.id] = p;
@@ -1004,6 +1023,7 @@ io.on('connection', (socket) => {
   });
 
   // Compact hit tuple: [targetSlot, damage, headshotFlag, kbx*100, kby*100, kbz*100]
+  const WEAPON_RANGES = [48, 44, 26, 34, 82]; // Per-weapon max range (+4u latency tolerance)
   socket.on('h', (arr) => {
     if (!Array.isArray(arr) || arr.length < 3) return;
     const lobby = getPlayingLobby(socket);
@@ -1011,6 +1031,11 @@ io.on('connection', (socket) => {
     const attacker = lobby.players[socket.id];
     const victim = lobby.slotMap.get(arr[0]);
     if (!attacker || !victim || victim.dead) return;
+
+    // Enforce max weapon range so out-of-range shots cannot damage far-away players
+    const maxRange = (WEAPON_RANGES[attacker.weaponIdx || 0] || 48) + 4;
+    const dist = Math.hypot(victim.x - attacker.x, victim.y - attacker.y, victim.z - attacker.z);
+    if (dist > maxRange) return;
 
     const dmg = Math.min(110, Math.max(1, Number(arr[1]) || 15));
     const isHead = !!arr[2];
@@ -1070,6 +1095,7 @@ io.on('connection', (socket) => {
     spawnDroppedWeapon(lobby, weaponIdx, chest.dropX, chest.y, chest.dropZ, true);
   });
 
+  // Collect dropped weapon into multi-weapon inventory (no forced drop of current weapon)
   socket.on('pw', (dropId) => {
     const lobby = getPlayingLobby(socket);
     if (!lobby) return;
@@ -1081,18 +1107,41 @@ io.on('connection', (socket) => {
     const dist = Math.hypot(p.x - drop.x, p.y - drop.y, p.z - drop.z);
     if (dist > 4.5) return;
 
-    const newWeaponIdx = drop.weaponIdx;
-    const oldWeaponIdx = p.weaponIdx || 0;
-    const dropX = drop.x;
-    const dropY = drop.y;
-    const dropZ = drop.z;
+    if (!Array.isArray(p.inventory)) p.inventory = [0];
+    if (p.inventory.includes(drop.weaponIdx)) return; // Already carrying this weapon
 
     removeDroppedWeapon(lobby, dropId);
-    p.weaponIdx = newWeaponIdx;
+    p.inventory.push(drop.weaponIdx);
+    p.weaponIdx = drop.weaponIdx;
 
-    spawnDroppedWeapon(lobby, oldWeaponIdx, dropX, dropY, dropZ, false);
+    socket.emit('we', [p.weaponIdx, p.inventory]);
+  });
 
-    socket.emit('we', [newWeaponIdx, oldWeaponIdx]);
+  // Switch active weapon among collected inventory
+  socket.on('sw', (weaponIdx) => {
+    const lobby = getPlayingLobby(socket);
+    if (!lobby) return;
+    const p = lobby.players[socket.id];
+    if (!p || p.dead || !Array.isArray(p.inventory)) return;
+    const idx = Number(weaponIdx);
+    if (p.inventory.includes(idx)) {
+      p.weaponIdx = idx;
+    }
+  });
+
+  // Optional manual drop of currently held non-basic weapon (G key)
+  socket.on('dw', () => {
+    const lobby = getPlayingLobby(socket);
+    if (!lobby) return;
+    const p = lobby.players[socket.id];
+    if (!p || p.dead || !Array.isArray(p.inventory)) return;
+    const cur = p.weaponIdx || 0;
+    if (cur === 0) return; // Never drop the basic weapon
+    p.inventory = p.inventory.filter(w => w !== cur);
+    if (!p.inventory.includes(0)) p.inventory.unshift(0);
+    p.weaponIdx = p.inventory[p.inventory.length - 1];
+    spawnDroppedWeapon(lobby, cur, p.x, p.y, p.z, false);
+    socket.emit('we', [p.weaponIdx, p.inventory]);
   });
 
   socket.on('disconnect', () => {
@@ -1164,14 +1213,14 @@ setInterval(() => {
       bot.y = getServerGroundHeight(lobby.map, bot.x, bot.y + 0.5, bot.z);
       bot.yaw = angle;
 
-      // Bots can pick up a higher-tier dropped weapon they walk over
+      // Bots can collect additional non-basic dropped weapons they walk over
       for (const dropId of Object.keys(lobby.droppedWeapons)) {
         const d = lobby.droppedWeapons[dropId];
-        if (d.weaponIdx > (bot.weaponIdx || 0) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.2) {
-          const prev = bot.weaponIdx || 0;
-          bot.weaponIdx = d.weaponIdx;
+        if (!Array.isArray(bot.inventory)) bot.inventory = [0];
+        if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.2) {
+          bot.inventory.push(d.weaponIdx);
+          if (d.weaponIdx > (bot.weaponIdx || 0)) bot.weaponIdx = d.weaponIdx;
           removeDroppedWeapon(lobby, dropId);
-          spawnDroppedWeapon(lobby, prev, d.x, d.y, d.z, false);
           break;
         }
       }
