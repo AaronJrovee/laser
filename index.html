@@ -468,7 +468,17 @@
     #hitmarker::before { left: 12px; top: 0; width: 2px; height: 26px; }
     #hitmarker::after { top: 12px; left: 0; width: 26px; height: 2px; }
 
-    /* Announcements (Headshot / Chest / KO) */
+    /* Announcements (HIT! / Headshot / Chest / KO) */
+    #hit-banner {
+      position: absolute; top: 41%; left: 50%;
+      transform: translate(-50%, -50%) scale(0.75);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 26px; font-weight: 900; letter-spacing: 4px;
+      color: #00ffff;
+      text-shadow: 0 0 14px #00ffff, 0 0 28px #0088ff;
+      opacity: 0; transition: all 0.1s ease-out;
+      pointer-events: none;
+    }
     #headshot-banner {
       position: absolute; top: 32%; left: 50%;
       transform: translate(-50%, -50%) scale(0.8);
@@ -737,7 +747,7 @@
   <div id="lobby-screen">
     <div id="lobby-header">
       <div id="lobby-title">ARENA #1</div>
-      <div id="lobby-subtitle">LOCKED ONCE STARTED &bull; 2+ READY LAUNCHES EARLY &bull; BOTS FILL EMPTY SLOTS</div>
+      <div id="lobby-subtitle">2+ PLAYERS START 1:00 TIMER &bull; ALL PRESENT READY STARTS NOW &bull; LOCKS ON START</div>
     </div>
 
     <div id="lobby-timer-bar">
@@ -778,6 +788,10 @@
           <option value="turn">Turn (Shift+A/D Strafe)</option>
           <option value="strafe">Strafe (Standard FPS)</option>
         </select>
+      </div>
+      <div class="setting-row">
+        <label for="opt-music">Music Volume (<span id="opt-music-val">55%</span>)</label>
+        <input id="opt-music" type="range" min="0" max="100" step="5" value="55" />
       </div>
     </div>
     <button class="menu-btn" id="btn-resume">RESUME</button>
@@ -833,6 +847,7 @@
 
     <div id="crosshair"></div>
     <div id="hitmarker"></div>
+    <div id="hit-banner">HIT!</div>
     <div id="headshot-banner">HEADSHOT!</div>
     <div id="banner-sub"></div>
     <div id="interact-prompt"></div>
@@ -967,6 +982,7 @@
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       }
       if (audioCtx.state === 'suspended') audioCtx.resume();
+      MUSIC.start();
     }
 
     function playFilteredTone(freqStart, freqEnd, duration, type = 'sawtooth', gainVal = 0.16, filterStart = 1200, filterEnd = 180, delay = 0) {
@@ -1102,6 +1118,148 @@
         playFilteredTone(523.2, 523.2, 0.65, 'triangle', 0.2, 2000, 900, 0.42);
       }
     };
+
+    // =========================================================
+    // PROCEDURAL SYNTHWAVE ARENA MUSIC ENGINE (0 BYTES BANDWIDTH)
+    // =========================================================
+    const MUSIC = (() => {
+      let masterGain = null;
+      let timerId = null;
+      let step = 0;
+      let volume = Math.max(0, Math.min(1, (parseFloat(localStorage.getItem('laser_musicVol')) ?? 55) / 100));
+      if (Number.isNaN(volume)) volume = 0.55;
+      let modeState = 'menu'; // 'menu' | 'combat' | 'ko'
+
+      // Driving D-minor cyber synthwave progression (4 bars x 16 16th-notes = 64 steps)
+      // Bar 0: Dm (D2), Bar 1: Bb (Bb1), Bar 2: C (C2), Bar 3: A (A1)
+      const bassRoots = [73.42, 58.27, 65.41, 55.00];
+      const arpOffsets = [1, 1.5, 2, 1.5, 1, 2, 1.5, 1.189];
+      const leadNotes = [
+        293.66, 0, 349.23, 0, 440.00, 0, 349.23, 392.00,
+        440.00, 0, 523.25, 0, 440.00, 0, 349.23, 0,
+        349.23, 0, 440.00, 0, 466.16, 0, 440.00, 392.00,
+        349.23, 0, 329.63, 0, 293.66, 0, 261.63, 0
+      ];
+
+      function ensureBus() {
+        if (!audioCtx) return null;
+        if (!masterGain) {
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = volume * 0.24;
+          masterGain.connect(audioCtx.destination);
+        }
+        return masterGain;
+      }
+
+      function synthNote(freq, dur, type, vol, cutoffStart, cutoffEnd, t) {
+        const bus = ensureBus();
+        if (!bus || volume <= 0.001) return;
+        const osc = audioCtx.createOscillator();
+        const flt = audioCtx.createBiquadFilter();
+        const g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        flt.type = 'lowpass';
+        flt.Q.setValueAtTime(2.0, t);
+        flt.frequency.setValueAtTime(cutoffStart, t);
+        flt.frequency.exponentialRampToValueAtTime(Math.max(80, cutoffEnd), t + dur);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(flt); flt.connect(g); g.connect(bus);
+        osc.start(t); osc.stop(t + dur + 0.02);
+      }
+
+      function synthKick(t, vol) {
+        const bus = ensureBus();
+        if (!bus || volume <= 0.001) return;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(125, t);
+        osc.frequency.exponentialRampToValueAtTime(34, t + 0.14);
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        osc.connect(g); g.connect(bus);
+        osc.start(t); osc.stop(t + 0.18);
+      }
+
+      function synthHat(t, vol) {
+        const bus = ensureBus();
+        if (!bus || !noiseBuffer || volume <= 0.001) return;
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const hp = audioCtx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(5500, t);
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+        src.connect(hp); hp.connect(g); g.connect(bus);
+        src.start(t); src.stop(t + 0.055);
+      }
+
+      function tickStep() {
+        if (!audioCtx || audioCtx.state !== 'running' || volume <= 0.001) return;
+        const t = audioCtx.currentTime + 0.02;
+        const bar = Math.floor(step / 16) % 4;
+        const beatStep = step % 16;
+        const root = bassRoots[bar];
+        const inCombat = modeState === 'combat';
+        const isKO = modeState === 'ko';
+
+        // Driving 8th-note synthwave bassline
+        if (beatStep % 2 === 0) {
+          const oct = (beatStep % 4 === 2) ? 2 : 1;
+          const cutoff = inCombat ? 920 : (isKO ? 320 : 540);
+          synthNote(root * oct, 0.21, 'sawtooth', isKO ? 0.16 : 0.26, cutoff, 160, t);
+        }
+
+        // Deep electronic kick & soft crisp hi-hat in combat (subtle pulse in menu)
+        if (inCombat) {
+          if (beatStep % 4 === 0) synthKick(t, 0.58);
+          if (beatStep % 4 === 2) synthHat(t, 0.12);
+          if (beatStep === 14) synthHat(t, 0.08);
+        } else if (!isKO && beatStep % 8 === 0) {
+          synthKick(t, 0.28);
+        }
+
+        // Atmospheric cyber arpeggio + combat lead melody
+        if (inCombat) {
+          const arpMult = arpOffsets[beatStep % arpOffsets.length];
+          synthNote(root * 4 * arpMult, 0.11, 'triangle', 0.09, 1800, 500, t);
+          if (beatStep % 2 === 0) {
+            const leadFreq = leadNotes[(Math.floor(step / 2)) % leadNotes.length];
+            if (leadFreq > 0) {
+              synthNote(leadFreq, 0.24, 'square', 0.075, 1600, 420, t);
+            }
+          }
+        } else if (!isKO && beatStep % 4 === 0) {
+          const arpMult = arpOffsets[(beatStep / 2) % arpOffsets.length];
+          synthNote(root * 4 * arpMult, 0.34, 'sine', 0.11, 1100, 380, t);
+        }
+
+        step = (step + 1) % 64;
+      }
+
+      return {
+        start() {
+          ensureBus();
+          if (timerId) return;
+          // 124 BPM -> 16th note = 121ms
+          timerId = setInterval(tickStep, 121);
+        },
+        setVolume(pct) {
+          volume = Math.max(0, Math.min(1, pct / 100));
+          localStorage.setItem('laser_musicVol', Math.round(volume * 100));
+          if (masterGain && audioCtx) {
+            masterGain.gain.setTargetAtTime(volume * 0.24, audioCtx.currentTime, 0.04);
+          }
+        },
+        getVolumePct() { return Math.round(volume * 100); },
+        setMode(m) { modeState = m; }
+      };
+    })();
 
     // =========================================================
     // PROCEDURAL TEXTURES (GRAY BRICKS & DARK GRAY FLOOR)
@@ -1877,14 +2035,31 @@
     }
 
     // =========================================================
-    // GLOWING NEON LASER BEAMS
+    // GLOWING NEON LASER BEAMS (CLIPPED AGAINST WALLS & FLOORS)
     // =========================================================
     const activeBeams = [];
+    const beamClipRaycaster = new THREE.Raycaster();
+
     function spawnLaserBeam(from, to, colorHex) {
       const start = new THREE.Vector3(from.x, from.y, from.z);
       const end   = new THREE.Vector3(to.x, to.y, to.z);
-      const dist  = start.distanceTo(end);
+      const dirVec = end.clone().sub(start);
+      let dist = dirVec.length();
       if (dist < 0.05) return;
+
+      // Clip beam against arena walls, pillars, and floors so lasers never pass through walls
+      const dirNorm = dirVec.divideScalar(dist);
+      const clipStart = start.clone().addScaledVector(dirNorm, 0.06);
+      if (dist > 0.1) {
+        beamClipRaycaster.set(clipStart, dirNorm);
+        beamClipRaycaster.far = dist - 0.06;
+        const wallHits = beamClipRaycaster.intersectObjects(WORLD_MESHES, false);
+        if (wallHits.length > 0) {
+          end.copy(wallHits[0].point);
+          dist = start.distanceTo(end);
+          if (dist < 0.05) return;
+        }
+      }
 
       const geo = new THREE.CylinderGeometry(0.045, 0.045, dist, 6);
       const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.95 });
@@ -1923,6 +2098,8 @@
     const optSensVal = document.getElementById('opt-sens-val');
     const optInvert = document.getElementById('opt-invert');
     const optAdMode = document.getElementById('opt-ad-mode');
+    const optMusic = document.getElementById('opt-music');
+    const optMusicVal = document.getElementById('opt-music-val');
     const hudControlsEl = document.getElementById('hud-controls');
 
     function syncSettingsUI() {
@@ -1930,6 +2107,9 @@
       optSensVal.textContent = settings.sens.toFixed(2) + 'x';
       optInvert.checked = settings.invertY;
       optAdMode.value = settings.adMode;
+      const mPct = MUSIC.getVolumePct();
+      optMusic.value = mPct;
+      optMusicVal.textContent = mPct + '%';
       hudControlsEl.innerHTML = settings.adMode === 'turn'
         ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT+A/D: Strafe &bull; MOUSE: Look &amp; Aim<br/>SPACE: Jump &bull; CLICK: Shoot &bull; E: Swap Weapon &bull; ESC: Settings'
         : 'WASD: Move &bull; SHIFT: Boost &bull; SPACE: Jump &bull; MOUSE: Look &amp; Aim<br/>CLICK: Shoot &bull; E: Swap Weapon &bull; ESC: Pause &amp; Settings';
@@ -1951,6 +2131,10 @@
       localStorage.setItem('laser_adMode_v2', settings.adMode);
       syncSettingsUI();
     });
+    optMusic.addEventListener('input', () => {
+      MUSIC.setVolume(parseInt(optMusic.value, 10) || 0);
+      optMusicVal.textContent = MUSIC.getVolumePct() + '%';
+    });
 
     // Local KO state & countdown ring elements
     const KO_RING_CIRCUMFERENCE = 2 * Math.PI * 58;
@@ -1965,6 +2149,7 @@
       mouseDown = false;
       localKOStart = performance.now();
       localKODuration = durationMs;
+      MUSIC.setMode('ko');
       muzzleFlashLife = 0;
       muzzleFlashCore.visible = false;
       muzzleFlashGlow.visible = false;
@@ -1978,6 +2163,7 @@
 
     function endLocalKO() {
       localPlayer.dead = false;
+      if (isPlaying) MUSIC.setMode('combat');
       gunGroup.visible = true;
       document.getElementById('crosshair').style.opacity = '1';
       koOverlayEl.classList.remove('active');
@@ -2122,9 +2308,23 @@
       setTimeout(() => { f.style.opacity = 0; }, 90);
     }
 
+    let hitBannerTimer = null;
+    function showHitText(dmg) {
+      const el = document.getElementById('hit-banner');
+      el.textContent = dmg ? `HIT! -${dmg}` : 'HIT!';
+      el.style.opacity = 1;
+      el.style.transform = 'translate(-50%, -50%) scale(1.16)';
+      clearTimeout(hitBannerTimer);
+      hitBannerTimer = setTimeout(() => {
+        el.style.opacity = 0;
+        el.style.transform = 'translate(-50%, -50%) scale(0.75)';
+      }, 420);
+    }
+
     let hsTimer = null;
-    function showHeadshotText() {
+    function showHeadshotText(dmg) {
       const el = document.getElementById('headshot-banner');
+      el.textContent = dmg ? `HEADSHOT! -${dmg}` : 'HEADSHOT!';
       el.style.opacity = 1;
       el.style.transform = 'translate(-50%, -50%) scale(1.12)';
       clearTimeout(hsTimer);
@@ -2417,9 +2617,10 @@
           flashHitmarker(isHead);
           if (isHead) {
             SFX.head();
-            showHeadshotText();
+            showHeadshotText(dmg);
           } else {
             SFX.hit();
+            showHitText(dmg);
           }
 
           if (mode === 'online' && socket) {
@@ -2866,6 +3067,7 @@
       winnerOverlayEl.classList.remove('ready-click');
       winnerContinueEl.classList.remove('visible');
 
+      MUSIC.setMode('menu');
       SFX.victory();
 
       // Enable clicking to return home after 2 seconds (prevents accidental click-through right at round end)
@@ -2924,6 +3126,7 @@
       }
 
       mode = null;
+      MUSIC.setMode('menu');
       document.getElementById('hud').style.display = 'none';
       document.getElementById('pause-overlay').style.display = 'none';
       document.getElementById('lobby-screen').style.display = 'none';
@@ -3103,12 +3306,24 @@
           }
         }
 
-        // Shoot nearest target
-        let nearest = null, bestD = 28;
+        // Shoot nearest target with clear line-of-sight (bots never shoot through walls)
+        const botOrigin = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
+        let nearest = null, bestD = 30;
         for (const t of allTargets) {
           if (t.id === bot.id || t.dead) continue;
           const d = Math.hypot(t.x - bot.x, t.y - bot.y, t.z - bot.z);
-          if (d < bestD) { bestD = d; nearest = t; }
+          if (d >= bestD) continue;
+          const targetPt = new THREE.Vector3(t.x, t.y + 1.3, t.z);
+          const dirToT = targetPt.clone().sub(botOrigin);
+          const distToT = dirToT.length();
+          if (distToT < 0.2) { bestD = d; nearest = t; continue; }
+          losRaycaster.set(botOrigin, dirToT.divideScalar(distToT));
+          losRaycaster.far = distToT;
+          const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
+          if (block.length === 0 || block[0].distance >= distToT - 0.18) {
+            bestD = d;
+            nearest = t;
+          }
         }
 
         if (nearest && now - bot.lastShot > 900 + Math.random() * 650) {
@@ -3117,14 +3332,28 @@
           const didHit = Math.random() < (bestD < 14 ? 0.45 : 0.25);
           const spread = didHit ? 0.2 : 2.0;
 
-          spawnLaserBeam(
-            { x: bot.x, y: bot.y + 1.4, z: bot.z },
-            { x: nearest.x + (Math.random() - 0.5) * spread, y: nearest.y + 1.25, z: nearest.z + (Math.random() - 0.5) * spread },
-            bot.color
+          const aimEnd = new THREE.Vector3(
+            nearest.x + (Math.random() - 0.5) * spread,
+            nearest.y + 1.25,
+            nearest.z + (Math.random() - 0.5) * spread
           );
-          spawnWorldMuzzleFlash({ x: bot.x, y: bot.y + 1.4, z: bot.z }, bot.color);
+          const shotDir = aimEnd.clone().sub(botOrigin);
+          const shotDist = shotDir.length();
+          let blockedByWall = false;
+          if (shotDist > 0.1) {
+            losRaycaster.set(botOrigin, shotDir.divideScalar(shotDist));
+            losRaycaster.far = shotDist;
+            const wallHits = losRaycaster.intersectObjects(WORLD_MESHES, false);
+            if (wallHits.length > 0 && wallHits[0].distance < shotDist - 0.12) {
+              aimEnd.copy(wallHits[0].point);
+              blockedByWall = true;
+            }
+          }
 
-          if (didHit) {
+          spawnLaserBeam(botOrigin, aimEnd, bot.color);
+          spawnWorldMuzzleFlash(botOrigin, bot.color);
+
+          if (didHit && !blockedByWall) {
             const isHead = Math.random() < 0.14;
             const dmg = isHead ? 22 : 11;
             const len = Math.max(0.1, Math.hypot(nearest.x - bot.x, nearest.z - bot.z));
@@ -3160,6 +3389,11 @@
 
     function updateLobbyClockUI() {
       if (!inWaitingLobby) return;
+      if (lobbyCountdownEndsAt === null) {
+        lobbyTimerEl.textContent = 'WAIT 2+';
+        lobbyTimerEl.style.color = '#7ee8ff';
+        return;
+      }
       const rem = Math.max(0, lobbyCountdownEndsAt - Date.now());
       lobbyTimerEl.textContent = formatLobbyClock(rem);
       lobbyTimerEl.style.color = rem <= 10000 ? '#ff3355' : '#ffdd44';
@@ -3173,10 +3407,13 @@
 
     function renderLobbyScreen(lobby) {
       lobbyTitleEl.textContent = lobby.name || 'ARENA LOBBY';
-      lobbyCountdownEndsAt = Date.now() + (lobby.countdownRemainingMs || 0);
+      lobbyCountdownEndsAt = lobby.countdownRemainingMs === null || lobby.countdownRemainingMs === undefined
+        ? null
+        : Date.now() + lobby.countdownRemainingMs;
       updateLobbyClockUI();
 
-      lobbyReadyCountEl.textContent = `${lobby.readyCount} / ${lobby.minReady}`;
+      const requiredReady = Math.max(lobby.minPlayers || 2, lobby.players.length);
+      lobbyReadyCountEl.textContent = `${lobby.readyCount} / ${requiredReady}`;
 
       const me = lobby.players.find(p => p.id === myOnlineSocketId);
       const amReady = !!(me && me.ready);
@@ -3512,6 +3749,7 @@
       updateFloorBadge();
       updateHUD();
       initAudio();
+      MUSIC.setMode('combat');
       requestOptimalPointerLock();
       // If browser blocked lock (e.g. async online connect), reveal Click-to-Play without a 1-frame flash
       setTimeout(() => {

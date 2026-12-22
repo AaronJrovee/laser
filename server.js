@@ -121,6 +121,116 @@ const RAMPS = [
   { minX: 11.5,  maxX: 16.5,  minZ: 20,  maxZ: 36,  startZ: 36,  endZ: 20,  startY: 6, endY: 12 }
 ];
 
+// Solid world AABBs (walls, pillars, cover, and floor slabs) so server bots never shoot through walls
+function makeBoxAABB(x, y, z, w, h, d) {
+  return { minX: x - w / 2, maxX: x + w / 2, minY: y - h / 2, maxY: y + h / 2, minZ: z - d / 2, maxZ: z + d / 2 };
+}
+
+const WORLD_AABBS = [
+  // Perimeter walls
+  makeBoxAABB(0, 12, -60, 122, 24, 2),
+  makeBoxAABB(0, 12, 60, 122, 24, 2),
+  makeBoxAABB(-60, 12, 0, 2, 24, 122),
+  makeBoxAABB(60, 12, 0, 2, 24, 122),
+  // Floor 1 support pillars & tactical cover
+  makeBoxAABB(-10, 2.75, -10, 2.2, 5.5, 2.2),
+  makeBoxAABB(10, 2.75, -10, 2.2, 5.5, 2.2),
+  makeBoxAABB(-10, 2.75, 10, 2.2, 5.5, 2.2),
+  makeBoxAABB(10, 2.75, 10, 2.2, 5.5, 2.2),
+  makeBoxAABB(-22, 2.1, -22, 8, 4.2, 1.5),
+  makeBoxAABB(22, 2.1, 22, 8, 4.2, 1.5),
+  makeBoxAABB(22, 2.1, -22, 8, 4.2, 1.5),
+  makeBoxAABB(-22, 2.1, 22, 8, 4.2, 1.5),
+  makeBoxAABB(0, 1.7, -24, 9, 3.4, 1.5),
+  makeBoxAABB(0, 1.7, 24, 9, 3.4, 1.5),
+  makeBoxAABB(-24, 1.7, 0, 1.5, 3.4, 9),
+  makeBoxAABB(24, 1.7, 0, 1.5, 3.4, 9),
+  makeBoxAABB(-46, 2.2, -48, 8, 4.4, 1.5),
+  makeBoxAABB(46, 2.2, 48, 8, 4.4, 1.5),
+  makeBoxAABB(46, 2.2, -48, 8, 4.4, 1.5),
+  makeBoxAABB(-46, 2.2, 48, 8, 4.4, 1.5),
+  // Floor 2 cover parapets
+  makeBoxAABB(-34.4, 6.75, -13, 0.8, 1.5, 10),
+  makeBoxAABB(-34.4, 6.75, 13, 0.8, 1.5, 10),
+  makeBoxAABB(34.4, 6.75, -13, 0.8, 1.5, 10),
+  makeBoxAABB(34.4, 6.75, 13, 0.8, 1.5, 10),
+  makeBoxAABB(12, 6.75, -36.4, 10, 1.5, 0.8),
+  makeBoxAABB(-12, 6.75, 36.4, 10, 1.5, 0.8),
+  // Floor 3 cover parapets
+  makeBoxAABB(0, 12.8, -8.6, 8, 1.6, 0.7),
+  makeBoxAABB(0, 12.8, 8.6, 8, 1.6, 0.7),
+  makeBoxAABB(-36.4, 12.8, -7.2, 0.7, 1.6, 6),
+  makeBoxAABB(-36.4, 12.8, 7.2, 0.7, 1.6, 6),
+  makeBoxAABB(36.4, 12.8, -7.2, 0.7, 1.6, 6),
+  makeBoxAABB(36.4, 12.8, 7.2, 0.7, 1.6, 6),
+  // Floor 2 & Floor 3 solid slabs
+  ...PLATFORMS.map(p => ({ minX: p.minX, maxX: p.maxX, minY: p.topY - 0.5, maxY: p.topY, minZ: p.minZ, maxZ: p.maxZ }))
+];
+
+// Fast 3D segment-vs-AABB raycast; returns null if clear LOS, or closest hit point { x, y, z, t }
+function raycastServerWorld(from, to) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dz = to.z - from.z;
+  let bestT = 1.0;
+  let hit = false;
+
+  for (let i = 0; i < WORLD_AABBS.length; i++) {
+    const b = WORLD_AABBS[i];
+    let tmin = 0.0;
+    let tmax = bestT;
+
+    if (Math.abs(dx) < 1e-8) {
+      if (from.x < b.minX || from.x > b.maxX) continue;
+    } else {
+      const invD = 1 / dx;
+      let t1 = (b.minX - from.x) * invD;
+      let t2 = (b.maxX - from.x) * invD;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) continue;
+    }
+
+    if (Math.abs(dy) < 1e-8) {
+      if (from.y < b.minY || from.y > b.maxY) continue;
+    } else {
+      const invD = 1 / dy;
+      let t1 = (b.minY - from.y) * invD;
+      let t2 = (b.maxY - from.y) * invD;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) continue;
+    }
+
+    if (Math.abs(dz) < 1e-8) {
+      if (from.z < b.minZ || from.z > b.maxZ) continue;
+    } else {
+      const invD = 1 / dz;
+      let t1 = (b.minZ - from.z) * invD;
+      let t2 = (b.maxZ - from.z) * invD;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) continue;
+    }
+
+    if (tmin > 0.001 && tmin < bestT) {
+      bestT = tmin;
+      hit = true;
+    }
+  }
+
+  if (!hit) return null;
+  return {
+    x: from.x + dx * bestT,
+    y: from.y + dy * bestT,
+    z: from.z + dz * bestT,
+    t: bestT
+  };
+}
+
 function getServerGroundHeight(x, y, z) {
   let ground = 0;
   for (const p of PLATFORMS) {
@@ -262,7 +372,7 @@ function createLobby() {
     name: `ARENA #${num}`,
     status: 'waiting', // 'waiting' | 'playing' | 'ended'
     createdAt: Date.now(),
-    countdownEndsAt: Date.now() + LOBBY_WAIT_MS,
+    countdownEndsAt: null, // Starts only when 2+ human players are present
     roundEndsAt: 0,
     players: {},
     slotMap: new Map(), // uint8 slot -> player
@@ -319,11 +429,30 @@ function serializeLobby(lobby) {
     name: lobby.name,
     status: lobby.status,
     maxPlayers: MAX_LOBBY,
-    minReady: MIN_READY_TO_START,
+    minPlayers: MIN_READY_TO_START,
+    minReady: Math.max(MIN_READY_TO_START, humans.length),
     readyCount,
-    countdownRemainingMs: Math.max(0, lobby.countdownEndsAt - Date.now()),
+    countdownRemainingMs: lobby.countdownEndsAt !== null ? Math.max(0, lobby.countdownEndsAt - Date.now()) : null,
     players: humans
   };
+}
+
+// Enforce: 2+ players required to run the 1-min timer; 2+ players & ALL present ready starts immediately
+function syncWaitingLobbyState(lobby) {
+  if (!lobby || lobby.status !== 'waiting') return false;
+  const humans = getHumanPlayers(lobby);
+  if (humans.length < MIN_READY_TO_START) {
+    lobby.countdownEndsAt = null;
+    return false;
+  }
+  if (lobby.countdownEndsAt === null) {
+    lobby.countdownEndsAt = Date.now() + LOBBY_WAIT_MS;
+  }
+  if (humans.every(p => p.ready)) {
+    startLobbyMatch(lobby);
+    return true;
+  }
+  return false;
 }
 
 function broadcastLobbyUpdate(lobby) {
@@ -505,7 +634,9 @@ function removePlayerFromLobby(socket) {
   }
 
   if (lobby.status === 'waiting') {
-    broadcastLobbyUpdate(lobby);
+    if (!syncWaitingLobbyState(lobby)) {
+      broadcastLobbyUpdate(lobby);
+    }
   } else if (lobby.status === 'playing') {
     io.to(lobby.id).emit('playerLeft', socket.id);
     fillLobbyWithBots(lobby, new Set(), true);
@@ -596,6 +727,8 @@ io.on('connection', (socket) => {
     socket.data.lobbyId = lobby.id;
     socket.join(lobby.id);
 
+    syncWaitingLobbyState(lobby);
+
     socket.emit('lobbyJoined', {
       selfId: socket.id,
       lobby: serializeLobby(lobby)
@@ -615,10 +748,8 @@ io.on('connection', (socket) => {
     p.ready = !p.ready;
     broadcastLobbyUpdate(lobby);
 
-    const readyCount = getHumanPlayers(lobby).filter(x => x.ready).length;
-    if (readyCount >= MIN_READY_TO_START) {
-      startLobbyMatch(lobby);
-    }
+    // Start immediately only if 2+ players are present AND ALL present players are ready
+    syncWaitingLobbyState(lobby);
   });
 
   socket.on('leaveLobby', () => {
@@ -766,11 +897,12 @@ setInterval(() => {
     }
 
     if (lobby.status === 'waiting') {
-      if (getHumanPlayers(lobby).length === 0) {
+      const humans = getHumanPlayers(lobby);
+      if (humans.length === 0) {
         lobbies.delete(lobby.id);
         continue;
       }
-      if (now >= lobby.countdownEndsAt) {
+      if (humans.length >= MIN_READY_TO_START && lobby.countdownEndsAt !== null && now >= lobby.countdownEndsAt) {
         startLobbyMatch(lobby);
       }
       continue;
@@ -827,13 +959,16 @@ setInterval(() => {
         }
       }
 
-      // Find closest living enemy in this lobby
+      // Find closest living enemy in this lobby with unobstructed line-of-sight (never shoot through walls)
+      const botEye = { x: bot.x, y: bot.y + 1.4, z: bot.z };
       let nearest = null;
-      let bestDist = 28;
+      let bestDist = 30;
       for (const other of list) {
         if (other.id === bot.id || other.dead) continue;
         const d = Math.hypot(other.x - bot.x, other.y - bot.y, other.z - bot.z);
-        if (d < bestDist) {
+        if (d >= bestDist) continue;
+        const targetChest = { x: other.x, y: other.y + 1.3, z: other.z };
+        if (raycastServerWorld(botEye, targetChest) === null) {
           bestDist = d;
           nearest = other;
         }
@@ -846,15 +981,21 @@ setInterval(() => {
         const didHit = Math.random() < hitChance;
         const spread = didHit ? 0.25 : 2.2;
 
-        const from = { x: bot.x, y: bot.y + 1.4, z: bot.z };
-        const to = {
+        const from = botEye;
+        let to = {
           x: nearest.x + (Math.random() - 0.5) * spread,
-          y: nearest.y + 1.2 + (Math.random() - 0.5) * 0.6,
+          y: nearest.y + 1.25 + (Math.random() - 0.5) * (didHit ? 0.3 : 0.6),
           z: nearest.z + (Math.random() - 0.5) * spread
         };
+        const wallHit = raycastServerWorld(from, to);
+        let actualHit = didHit;
+        if (wallHit) {
+          to = { x: wallHit.x, y: wallHit.y, z: wallHit.z };
+          actualHit = false;
+        }
         io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, from, [to]));
 
-        if (didHit) {
+        if (actualHit) {
           const headshot = Math.random() < 0.15;
           const dmg = headshot ? 24 : 12;
           nearest.hp = Math.max(0, nearest.hp - dmg);
