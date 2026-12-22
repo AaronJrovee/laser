@@ -18,9 +18,10 @@ const io = new Server(server, {
 
 const PORT = process.env.PORT || 3000;
 const MAX_LOBBY = 10;
-const LOBBY_WAIT_MS = 60 * 1000; // 1 minute countdown before auto-start
-const MIN_READY_TO_START = 2;    // Start immediately when 2+ players are ready
-const TICK_MS = 83;              // ~12 Hz bandwidth-optimized network tick
+const LOBBY_WAIT_MS = 60 * 1000;     // 1 minute countdown before auto-start
+const ROUND_DURATION_MS = 5 * 60 * 1000; // 5 minute match round timer
+const MIN_READY_TO_START = 2;        // Start immediately when 2+ players are ready
+const TICK_MS = 83;                  // ~12 Hz bandwidth-optimized network tick
 
 // =========================================================
 // PRE-COMPRESSED STATIC INDEX.HTML (BROTLI + GZIP + ETAG)
@@ -259,9 +260,10 @@ function createLobby() {
   const lobby = {
     id,
     name: `ARENA #${num}`,
-    status: 'waiting', // 'waiting' | 'playing'
+    status: 'waiting', // 'waiting' | 'playing' | 'ended'
     createdAt: Date.now(),
     countdownEndsAt: Date.now() + LOBBY_WAIT_MS,
+    roundEndsAt: 0,
     players: {},
     slotMap: new Map(), // uint8 slot -> player
     nextSlot: 0,
@@ -410,6 +412,7 @@ function startLobbyMatch(lobby) {
   }
 
   lobby.status = 'playing';
+  lobby.roundEndsAt = Date.now() + ROUND_DURATION_MS;
 
   const shuffledIndices = SPAWN_POINTS.map((_, idx) => idx).sort(() => Math.random() - 0.5);
   const usedSpawnIndices = new Set();
@@ -448,10 +451,36 @@ function startLobbyMatch(lobby) {
   io.to(lobby.id).emit('matchStart', {
     lobbyId: lobby.id,
     lobbyName: lobby.name,
+    roundRemainingMs: ROUND_DURATION_MS,
     players: publicPlayers,
     chests: lobby.chests.map(c => c.openUntil),
     droppedWeapons: Object.values(lobby.droppedWeapons).map(d => [d.id, d.weaponIdx, d.x, d.y, d.z, d.fromChest ? 1 : 0])
   });
+}
+
+function endLobbyRound(lobby) {
+  if (!lobby || lobby.status !== 'playing') return;
+  lobby.status = 'ended';
+
+  const sorted = Object.values(lobby.players).sort((a, b) => (b.score - a.score) || (b.kos - a.kos));
+  const top = sorted[0] || { name: 'CHAMPION', color: '#00ffff', score: 0, kos: 0 };
+
+  io.to(lobby.id).emit('ro', {
+    winner: {
+      name: top.name,
+      color: top.color,
+      score: top.score,
+      kos: top.kos
+    },
+    standings: sorted.slice(0, 5).map(p => [p.name, p.color, p.score, p.kos])
+  });
+
+  // Clean up ended lobby automatically after a short grace window
+  setTimeout(() => {
+    if (lobbies.get(lobby.id) === lobby) {
+      lobbies.delete(lobby.id);
+    }
+  }, 15000);
 }
 
 function removePlayerFromLobby(socket) {
@@ -477,7 +506,7 @@ function removePlayerFromLobby(socket) {
 
   if (lobby.status === 'waiting') {
     broadcastLobbyUpdate(lobby);
-  } else {
+  } else if (lobby.status === 'playing') {
     io.to(lobby.id).emit('playerLeft', socket.id);
     fillLobbyWithBots(lobby, new Set(), true);
   }
@@ -731,6 +760,11 @@ setInterval(() => {
   const botStep = 0.24 * (TICK_MS / 50); // Preserve identical bot walk speed at 12 Hz
 
   for (const lobby of lobbies.values()) {
+    if (lobby.status === 'ended') {
+      if (getHumanPlayers(lobby).length === 0) lobbies.delete(lobby.id);
+      continue;
+    }
+
     if (lobby.status === 'waiting') {
       if (getHumanPlayers(lobby).length === 0) {
         lobbies.delete(lobby.id);
@@ -739,6 +773,12 @@ setInterval(() => {
       if (now >= lobby.countdownEndsAt) {
         startLobbyMatch(lobby);
       }
+      continue;
+    }
+
+    // End match when 5-minute round timer expires
+    if (lobby.roundEndsAt && now >= lobby.roundEndsAt) {
+      endLobbyRound(lobby);
       continue;
     }
 

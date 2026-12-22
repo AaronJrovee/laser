@@ -331,6 +331,34 @@
       box-shadow: 0 0 10px rgba(0, 255, 255, 0.25);
     }
 
+    /* Top-Center 5-Minute Round Timer */
+    #round-timer {
+      position: absolute; top: 20px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(6, 10, 18, 0.82);
+      border: 2px solid #00ffff;
+      border-radius: 6px;
+      padding: 6px 20px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 3px;
+      color: #ffffff;
+      text-shadow: 0 0 14px rgba(0, 255, 255, 0.75);
+      box-shadow: 0 0 18px rgba(0, 255, 255, 0.28);
+    }
+    #round-timer.urgent {
+      border-color: #ff2a55;
+      color: #ff4466;
+      text-shadow: 0 0 16px rgba(255, 42, 85, 0.9);
+      box-shadow: 0 0 22px rgba(255, 42, 85, 0.45);
+      animation: timerPulse 0.7s ease-in-out infinite alternate;
+    }
+    @keyframes timerPulse {
+      from { transform: translateX(-50%) scale(1); }
+      to   { transform: translateX(-50%) scale(1.06); }
+    }
+
     /* Scoreboard Top Right */
     #scoreboard {
       position: absolute; top: 20px; right: 20px;
@@ -598,6 +626,93 @@
       accent-color: #00ffff;
       cursor: pointer;
     }
+
+    /* WINNER SCREEN OVERLAY (TRANSPARENT OVER LIVE 3D DANCING WINNER STAGE) */
+    #winner-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      pointer-events: auto;
+      cursor: default;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 34px 24px 36px;
+      background: radial-gradient(circle at center, rgba(0, 0, 0, 0) 28%, rgba(3, 6, 14, 0.74) 100%);
+    }
+    #winner-overlay.ready-click {
+      cursor: pointer;
+    }
+    #winner-header {
+      text-align: center;
+    }
+    #winner-kicker {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 6px;
+      color: #ffdd44;
+      text-shadow: 0 0 16px rgba(255, 200, 0, 0.7);
+      margin-bottom: 6px;
+    }
+    #winner-name {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 56px;
+      font-weight: 900;
+      letter-spacing: 6px;
+      color: #00ffff;
+      text-shadow: 0 0 24px #00ffff, 0 0 54px rgba(0, 170, 255, 0.7);
+    }
+    #winner-stats {
+      margin-top: 8px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      color: #d6e4f2;
+    }
+    #winner-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      width: 100%;
+    }
+    #winner-standings {
+      width: 360px;
+      max-width: 92vw;
+      background: rgba(6, 10, 18, 0.76);
+      border: 1px solid #2b3f57;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 15px;
+    }
+    .standing-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 0;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    #winner-continue {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 4px;
+      color: #ffffff;
+      text-shadow: 0 0 14px #00ffff;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+    }
+    #winner-continue.visible {
+      opacity: 1;
+      animation: continuePulse 1.1s ease-in-out infinite alternate;
+    }
+    @keyframes continuePulse {
+      from { opacity: 0.55; transform: scale(0.98); }
+      to   { opacity: 1; transform: scale(1.03); }
+    }
   </style>
 </head>
 <body>
@@ -666,6 +781,20 @@
       </div>
     </div>
     <button class="menu-btn" id="btn-resume">RESUME</button>
+    <button class="menu-btn leave" id="btn-quit">QUIT TO MENU</button>
+  </div>
+
+  <!-- WINNER SCREEN OVERLAY (3D DANCING WINNER + USERNAME) -->
+  <div id="winner-overlay">
+    <div id="winner-header">
+      <div id="winner-kicker">ROUND COMPLETE &bull; CHAMPION</div>
+      <div id="winner-name">PLAYER</div>
+      <div id="winner-stats">0 PTS &bull; 0 KOS</div>
+    </div>
+    <div id="winner-bottom">
+      <div id="winner-standings"></div>
+      <div id="winner-continue">CLICK ANYWHERE TO RETURN HOME</div>
+    </div>
   </div>
 
   <!-- SCREEN FLASH -->
@@ -692,6 +821,8 @@
     </div>
 
     <div id="floor-badge">FLOOR 1 — ARENA</div>
+
+    <div id="round-timer">05:00</div>
 
     <div id="killfeed"></div>
 
@@ -960,6 +1091,15 @@
         playSubPunch(160, 26, 0.55, 0.34);
         playFilteredTone(220, 34, 0.52, 'sawtooth', 0.18, 850, 80);
         playNoiseBurst(0.22, 520, 0.12);
+      },
+      victory: () => {
+        // Warm celebratory sci-fi synth fanfare
+        playSubPunch(130, 65, 0.35, 0.24, 0);
+        playFilteredTone(261.6, 261.6, 0.22, 'triangle', 0.16, 1200, 600, 0);
+        playFilteredTone(329.6, 329.6, 0.22, 'triangle', 0.16, 1400, 700, 0.14);
+        playFilteredTone(392.0, 392.0, 0.24, 'triangle', 0.17, 1600, 800, 0.28);
+        playSubPunch(196, 98, 0.55, 0.28, 0.42);
+        playFilteredTone(523.2, 523.2, 0.65, 'triangle', 0.2, 2000, 900, 0.42);
       }
     };
 
@@ -1934,6 +2074,10 @@
       e.stopPropagation();
       resumeFromPause();
     });
+    document.getElementById('btn-quit').addEventListener('click', (e) => {
+      e.stopPropagation();
+      returnToMainMenu('');
+    });
 
     // Optimal raw FPS mouse look with spike protection & full pitch/yaw clamping
     const BASE_MOUSE_SENS = 0.0020;
@@ -2507,6 +2651,285 @@
 
     const slotToId = {}; // uint8 slot -> entity/localPlayer id
     let lastSentQx = null, lastSentQy = null, lastSentQz = null, lastSentQyaw = null;
+    const offlineRespawnTimers = new Set();
+
+    // =========================================================
+    // 5-MINUTE ROUND TIMER & 3D DANCING WINNER SCREEN
+    // =========================================================
+    const ROUND_DURATION_MS = 5 * 60 * 1000;
+    const roundTimerEl = document.getElementById('round-timer');
+    const winnerOverlayEl = document.getElementById('winner-overlay');
+    const winnerNameEl = document.getElementById('winner-name');
+    const winnerStatsEl = document.getElementById('winner-stats');
+    const winnerStandingsEl = document.getElementById('winner-standings');
+    const winnerContinueEl = document.getElementById('winner-continue');
+
+    let roundRemainingMs = ROUND_DURATION_MS;
+    let roundEndsAt = 0;
+    let winnerScreenActive = false;
+    let winnerCanContinue = false;
+    let winnerUnlockTimer = null;
+    let winnerPhase = 0;
+    let winnerStage = null; // { root, bodyPivot, headPivot, armL, armR, legL, legR, ring, sparks }
+
+    function formatRoundClock(ms) {
+      const totalSec = Math.max(0, Math.ceil(ms / 1000));
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function updateRoundTimerDisplay(ms) {
+      roundTimerEl.textContent = formatRoundClock(ms);
+      roundTimerEl.classList.toggle('urgent', ms <= 30000);
+    }
+
+    function clearWinnerStage() {
+      if (winnerStage) {
+        scene.remove(winnerStage.root);
+        winnerStage = null;
+      }
+      clearTimeout(winnerUnlockTimer);
+      winnerUnlockTimer = null;
+      winnerScreenActive = false;
+      winnerCanContinue = false;
+      winnerOverlayEl.style.display = 'none';
+      winnerOverlayEl.classList.remove('ready-click');
+      winnerContinueEl.classList.remove('visible');
+    }
+
+    function buildWinnerStage(colorHex) {
+      clearWinnerStage();
+      const root = new THREE.Group();
+      root.position.set(0, 120, 0);
+
+      const neonCol = new THREE.Color(colorHex || '#00ffff');
+      const armorMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, metalness: 0.7, roughness: 0.3 });
+      const neonMat = new THREE.MeshBasicMaterial({ color: neonCol });
+      const podiumMat = new THREE.MeshStandardMaterial({ color: 0x141923, metalness: 0.6, roughness: 0.4 });
+
+      // Glowing Victory Podium
+      const podium = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, 0.5, 32), podiumMat);
+      podium.position.y = -0.25;
+      root.add(podium);
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(2.55, 2.85, 40),
+        new THREE.MeshBasicMaterial({ color: neonCol, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.02;
+      root.add(ring);
+
+      const innerRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.5, 1.62, 32),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+      );
+      innerRing.rotation.x = -Math.PI / 2;
+      innerRing.position.y = 0.03;
+      root.add(innerRing);
+
+      // Dedicated dramatic showcase lights
+      const keyLight = new THREE.PointLight(neonCol, 2.2, 22);
+      keyLight.position.set(2.8, 4.2, 3.8);
+      const fillLight = new THREE.PointLight(0xffffff, 1.3, 20);
+      fillLight.position.set(-3.2, 3.5, 3.2);
+      const rimLight = new THREE.PointLight(0xff00ff, 1.4, 18);
+      rimLight.position.set(0, 4.5, -3.5);
+      root.add(keyLight, fillLight, rimLight);
+
+      // Articulated Winner Character (for victory dance!)
+      const bodyPivot = new THREE.Group();
+      bodyPivot.position.set(0, 0.85, 0);
+      root.add(bodyPivot);
+
+      // Torso + chest core
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.96, 0.5), armorMat);
+      torso.position.y = 0.48;
+      const chestNeon = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.53), neonMat);
+      chestNeon.position.y = 0.56;
+      const beltNeon = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.09, 0.52), neonMat);
+      beltNeon.position.y = 0.06;
+      bodyPivot.add(torso, chestNeon, beltNeon);
+
+      // Head / Helmet pivot
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, 1.0, 0);
+      const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.54), armorMat);
+      helmet.position.y = 0.27;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.17, 0.57), neonMat);
+      visor.position.y = 0.29;
+      headPivot.add(helmet, visor);
+      bodyPivot.add(headPivot);
+
+      // Left & Right Arm shoulder pivots
+      function makeArm(side) {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.62, 0.86, 0);
+        const shoulder = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.52), neonMat);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.78, 0.28), armorMat);
+        arm.position.y = -0.36;
+        const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.3), neonMat);
+        cuff.position.y = -0.68;
+        pivot.add(shoulder, arm, cuff);
+        return pivot;
+      }
+      const armL = makeArm(-1);
+      const armR = makeArm(1);
+      bodyPivot.add(armL, armR);
+
+      // Left & Right Leg hip pivots
+      function makeLeg(side) {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.24, 0.85, 0);
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.85, 0.35), armorMat);
+        leg.position.y = -0.425;
+        const shinGlow = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.37), neonMat);
+        shinGlow.position.y = -0.68;
+        pivot.add(leg, shinGlow);
+        return pivot;
+      }
+      const legL = makeLeg(-1);
+      const legR = makeLeg(1);
+      root.add(legL, legR);
+
+      // Floating celebratory neon sparks orbiting the podium
+      const sparks = [];
+      for (let i = 0; i < 28; i++) {
+        const sCol = i % 3 === 0 ? 0xffffff : (i % 3 === 1 ? neonCol : 0xffdd44);
+        const sMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.08, 0.08),
+          new THREE.MeshBasicMaterial({ color: sCol })
+        );
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 1.1 + Math.random() * 2.4;
+        const baseY = Math.random() * 3.8;
+        sMesh.position.set(Math.cos(ang) * rad, baseY, Math.sin(ang) * rad);
+        root.add(sMesh);
+        sparks.push({ mesh: sMesh, ang, rad, speed: 0.6 + Math.random() * 1.1, rise: 0.5 + Math.random() * 1.1 });
+      }
+
+      scene.add(root);
+      winnerStage = { root, bodyPivot, headPivot, armL, armR, legL, legR, ring, sparks };
+    }
+
+    function showWinnerScreen(winner, standings) {
+      if (winnerScreenActive) return;
+
+      // Stop active play & unlock pointer cleanly
+      isPlaying = false;
+      isPaused = false;
+      mouseDown = false;
+      localPlayer.dead = false;
+      for (const t of offlineRespawnTimers) clearTimeout(t);
+      offlineRespawnTimers.clear();
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+
+      gunGroup.visible = false;
+      document.getElementById('hud').style.display = 'none';
+      document.getElementById('pause-overlay').style.display = 'none';
+      koOverlayEl.classList.remove('active');
+
+      // Disconnect from ended online match so no lingering socket stays open
+      if (socket) {
+        socket.emit('leaveLobby');
+        socket.disconnect();
+        socket = null;
+      }
+
+      const wName = winner && winner.name ? winner.name : 'CHAMPION';
+      const wColor = winner && winner.color ? winner.color : '#00ffff';
+      const wScore = winner ? (winner.score || 0) : 0;
+      const wKos = winner ? (winner.kos || 0) : 0;
+
+      buildWinnerStage(wColor);
+      winnerScreenActive = true;
+      winnerCanContinue = false;
+      winnerPhase = 0;
+
+      winnerNameEl.textContent = wName;
+      winnerNameEl.style.color = wColor;
+      winnerNameEl.style.textShadow = `0 0 24px ${wColor}, 0 0 54px ${wColor}`;
+      winnerStatsEl.textContent = `${wScore} PTS \u2022 ${wKos} KOS`;
+
+      const rows = (standings || []).map((st, idx) =>
+        `<div class="standing-row" style="color:${st[1]}">
+          <span>#${idx + 1} ${escapeHtml(st[0])}</span>
+          <span>${st[2]} pts (${st[3]} KO)</span>
+        </div>`
+      ).join('');
+      winnerStandingsEl.innerHTML = rows;
+
+      winnerOverlayEl.style.display = 'flex';
+      winnerOverlayEl.classList.remove('ready-click');
+      winnerContinueEl.classList.remove('visible');
+
+      SFX.victory();
+
+      // Enable clicking to return home after 2 seconds (prevents accidental click-through right at round end)
+      winnerUnlockTimer = setTimeout(() => {
+        if (!winnerScreenActive) return;
+        winnerCanContinue = true;
+        winnerOverlayEl.classList.add('ready-click');
+        winnerContinueEl.classList.add('visible');
+      }, 2000);
+    }
+
+    winnerOverlayEl.addEventListener('click', () => {
+      if (winnerScreenActive && winnerCanContinue) {
+        returnToMainMenu('');
+      }
+    });
+
+    function returnToMainMenu(statusText = '') {
+      isPlaying = false;
+      isPaused = false;
+      inWaitingLobby = false;
+      mouseDown = false;
+      for (const k in keys) keys[k] = false;
+
+      clearInterval(lobbyClockInterval);
+      lobbyClockInterval = null;
+      for (const t of offlineRespawnTimers) clearTimeout(t);
+      offlineRespawnTimers.clear();
+
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+
+      if (socket) {
+        socket.emit('leaveLobby');
+        socket.disconnect();
+        socket = null;
+      }
+
+      clearWinnerStage();
+      clearArenaEntities();
+      endLocalKO();
+      gunGroup.visible = true;
+
+      for (let i = activeBeams.length - 1; i >= 0; i--) {
+        scene.remove(activeBeams[i].mesh);
+        activeBeams.splice(i, 1);
+      }
+      for (let i = koParticles.length - 1; i >= 0; i--) {
+        scene.remove(koParticles[i].mesh);
+        koParticles.splice(i, 1);
+      }
+      for (let i = worldMuzzleFlashes.length - 1; i >= 0; i--) {
+        scene.remove(worldMuzzleFlashes[i].sprite);
+        worldMuzzleFlashes.splice(i, 1);
+      }
+
+      mode = null;
+      document.getElementById('hud').style.display = 'none';
+      document.getElementById('pause-overlay').style.display = 'none';
+      document.getElementById('lobby-screen').style.display = 'none';
+      document.getElementById('menu').style.display = 'flex';
+      document.getElementById('status-msg').textContent = statusText;
+    }
 
     function clearArenaEntities() {
       for (const id of Object.keys(entities)) {
@@ -2527,6 +2950,7 @@
     const BOT_NAMES = ['VEX-01', 'NOVA-7', 'KAIRO', 'ZED-9', 'LYRA', 'ORION', 'PULSE', 'CIPHER', 'ECHO-4'];
 
     function startOfflineMode() {
+      clearWinnerStage();
       clearArenaEntities();
       mode = 'offline';
       localPlayer.id = 'local';
@@ -2536,6 +2960,10 @@
       localPlayer.score = 0;
       localPlayer.kos = 0;
       localPlayer.dead = false;
+      roundRemainingMs = ROUND_DURATION_MS;
+      roundEndsAt = Date.now() + ROUND_DURATION_MS;
+      updateRoundTimerDisplay(roundRemainingMs);
+      gunGroup.visible = true;
       gunAccentMat.color.set(localPlayer.color);
       setLocalWeapon(0);
 
@@ -2607,7 +3035,9 @@
         startEntityKOFade(entities[victim.id]);
       }
 
-      setTimeout(() => {
+      const tid = setTimeout(() => {
+        offlineRespawnTimers.delete(tid);
+        if (!isPlaying || mode !== 'offline') return;
         const sp = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
         victim.x = sp.x; victim.y = sp.y; victim.z = sp.z;
         victim.hp = victim.maxHp; victim.dead = false;
@@ -2617,13 +3047,14 @@
           localPlayer.peakY = sp.y;
           endLocalKO();
           setLocalWeapon(0);
-        } else {
+        } else if (entities[victim.id]) {
           entities[victim.id].group.position.set(sp.x, sp.y, sp.z);
           resetEntityVisual(entities[victim.id]);
           drawEntityHP(entities[victim.id]);
         }
         updateHUD();
       }, RESPAWN_MS);
+      offlineRespawnTimers.add(tid);
     }
 
     function updateOfflineBots(dt) {
@@ -2852,6 +3283,7 @@
         lobbyClockInterval = null;
         lobbyScreenEl.style.display = 'none';
 
+        clearWinnerStage();
         clearArenaEntities();
         mode = 'online';
         localPlayer.id = myOnlineSocketId || socket.id;
@@ -2862,6 +3294,10 @@
         localPlayer.peakY = localPlayer.y;
         localPlayer.vx = localPlayer.vy = localPlayer.vz = 0;
         localPlayer.pitch = 0;
+        roundRemainingMs = data.roundRemainingMs || ROUND_DURATION_MS;
+        roundEndsAt = Date.now() + roundRemainingMs;
+        updateRoundTimerDisplay(roundRemainingMs);
+        gunGroup.visible = true;
         gunAccentMat.color.set(localPlayer.color);
         setLocalWeapon(me.weaponIdx || 0);
 
@@ -3060,6 +3496,11 @@
         triggerFlash(w.rarityColor, 0.22);
         showBanner(`EQUIPPED ${w.name} (DROPPED ${prev.name})`, w.rarityColor);
       });
+
+      // Round over -> show 3D dancing winner screen
+      socket.on('ro', (data) => {
+        showWinnerScreen(data.winner, data.standings);
+      });
     }
 
     function enterGame() {
@@ -3103,8 +3544,70 @@
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (isPlaying) {
-        if (!isPaused) {
+      if (winnerScreenActive && winnerStage) {
+        // Animate the Winner's celebratory 3D dance & orbiting victory camera!
+        winnerPhase += dt;
+        const beat = winnerPhase * 7.2; // Upbeat dance tempo
+        const bounce = Math.abs(Math.sin(beat)) * 0.16;
+
+        winnerStage.bodyPivot.position.y = 0.85 + bounce;
+        winnerStage.bodyPivot.position.x = Math.sin(beat * 0.5) * 0.18;
+        winnerStage.bodyPivot.rotation.y = Math.sin(beat * 0.5) * 0.42;
+        winnerStage.bodyPivot.rotation.z = Math.sin(beat * 0.5) * 0.12;
+
+        // Happy head bob
+        winnerStage.headPivot.rotation.z = Math.sin(beat) * 0.16;
+        winnerStage.headPivot.rotation.x = Math.sin(beat * 2) * 0.1 - 0.05;
+
+        // Celebratory alternating arms pumping in the air!
+        winnerStage.armL.rotation.x = -2.45 + Math.sin(beat) * 0.55;
+        winnerStage.armL.rotation.z = 0.42 + Math.cos(beat * 0.5) * 0.25;
+        winnerStage.armR.rotation.x = -2.45 - Math.sin(beat) * 0.55;
+        winnerStage.armR.rotation.z = -0.42 - Math.cos(beat * 0.5) * 0.25;
+
+        // Rhythmic stepping legs
+        winnerStage.legL.rotation.x = Math.sin(beat) * 0.45;
+        winnerStage.legR.rotation.x = -Math.sin(beat) * 0.45;
+        winnerStage.legL.rotation.z = Math.max(0, Math.sin(beat * 0.5)) * 0.18;
+        winnerStage.legR.rotation.z = -Math.max(0, -Math.sin(beat * 0.5)) * 0.18;
+
+        // Rotate neon podium ring & rise celebration sparks
+        winnerStage.ring.rotation.z += dt * 1.4;
+        for (const sp of winnerStage.sparks) {
+          sp.ang += sp.speed * dt;
+          sp.mesh.position.x = Math.cos(sp.ang) * sp.rad;
+          sp.mesh.position.z = Math.sin(sp.ang) * sp.rad;
+          sp.mesh.position.y += sp.rise * dt;
+          if (sp.mesh.position.y > 4.2) sp.mesh.position.y = 0.1;
+          sp.mesh.rotation.x += dt * 3;
+          sp.mesh.rotation.y += dt * 4;
+        }
+
+        // Smooth showcase camera gently orbiting the dancing winner
+        const camAng = Math.sin(winnerPhase * 0.45) * 0.55;
+        camera.position.set(Math.sin(camAng) * 4.4, 121.85, Math.cos(camAng) * 4.4);
+        camera.lookAt(0, 121.35, 0);
+      } else if (isPlaying) {
+        // Update 5-minute round timer
+        if (mode === 'offline') {
+          if (!isPaused) {
+            roundRemainingMs = Math.max(0, roundRemainingMs - dt * 1000);
+            updateRoundTimerDisplay(roundRemainingMs);
+            if (roundRemainingMs <= 0) {
+              const allPlayers = [localPlayer, ...Object.values(entities).map(e => e.data)]
+                .sort((a, b) => (b.score - a.score) || (b.kos - a.kos));
+              const top = allPlayers[0] || localPlayer;
+              showWinnerScreen(
+                { name: top.name, color: top.color, score: top.score, kos: top.kos },
+                allPlayers.slice(0, 5).map(p => [p.name, p.color, p.score, p.kos])
+              );
+            }
+          }
+        } else if (mode === 'online') {
+          updateRoundTimerDisplay(Math.max(0, roundEndsAt - Date.now()));
+        }
+
+        if (!isPaused && isPlaying) {
           if (mouseDown) tryShoot();
           updateLocalPhysics(dt);
           if (mode === 'offline') updateOfflineBots(dt);
@@ -3203,6 +3706,7 @@
         camera.rotation.order = 'YXZ';
         camera.rotation.y = localPlayer.yaw;
         camera.rotation.x = localPlayer.pitch;
+        camera.rotation.z = 0;
         camera.updateMatrixWorld();
 
         // Update HP bar visibility strictly based on line-of-sight
