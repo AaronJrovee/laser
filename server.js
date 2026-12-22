@@ -480,12 +480,25 @@ function sanitizeUsername(raw, socketId) {
 
 function rollChestWeapon(highTier) {
   if (highTier) {
+    // Floor 3 Gold Chest favors Legendary (4, 8) and Epic (2, 6, 7)
     const r = Math.random();
-    if (r < 0.45) return 4;
-    if (r < 0.80) return 2;
-    return Math.random() < 0.5 ? 1 : 3;
+    if (r < 0.25) return 4; // Hyper Railgun
+    if (r < 0.48) return 8; // Arc Shredder
+    if (r < 0.66) return 6; // Solar DMR
+    if (r < 0.84) return 7; // Plasma Minigun
+    return 2;               // Nova Scatter
   }
-  return 1 + Math.floor(Math.random() * 4);
+  // Standard chests roll across all 9 lootable weapons (1..9) with rarity weighting
+  const r = Math.random();
+  if (r < 0.14) return 9; // Ion Pistol (Uncommon)
+  if (r < 0.28) return 1; // Twin Striker (Rare)
+  if (r < 0.42) return 3; // Vortex SMG (Rare)
+  if (r < 0.56) return 5; // Triple Pulse (Rare)
+  if (r < 0.68) return 2; // Nova Scatter (Epic)
+  if (r < 0.79) return 6; // Solar DMR (Epic)
+  if (r < 0.89) return 7; // Plasma Minigun (Epic)
+  if (r < 0.95) return 4; // Hyper Railgun (Legendary)
+  return 8;               // Arc Shredder (Legendary)
 }
 
 // =========================================================
@@ -681,7 +694,7 @@ function spawnDroppedWeapon(lobby, weaponIdx, x, y, z, fromChest = false) {
 
   const drop = {
     id,
-    weaponIdx: Math.max(0, Math.min(4, Number(weaponIdx) || 0)),
+    weaponIdx: Math.max(0, Math.min(9, Number(weaponIdx) || 0)),
     x: Math.round(clampedX * 10) / 10,
     y: Math.round(safeY * 10) / 10,
     z: Math.round(clampedZ * 10) / 10,
@@ -1023,7 +1036,7 @@ io.on('connection', (socket) => {
   });
 
   // Compact hit tuple: [targetSlot, damage, headshotFlag, kbx*100, kby*100, kbz*100]
-  const WEAPON_RANGES = [48, 44, 26, 34, 82]; // Per-weapon max range (+4u latency tolerance)
+  const WEAPON_RANGES = [48, 44, 26, 34, 92, 58, 78, 40, 22, 46]; // Per-weapon max range (+4u latency tolerance)
   socket.on('h', (arr) => {
     if (!Array.isArray(arr) || arr.length < 3) return;
     const lobby = getPlayingLobby(socket);
