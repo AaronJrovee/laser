@@ -62,121 +62,347 @@ const NEON_COLORS = [
   '#ffff00', '#ff0055', '#aa00ff', '#00ffaa', '#ff3399'
 ];
 
-// Multi-floor spawn points across spacious 120x120 arena (Floor 1 + Floor 2 balconies)
-const SPAWN_POINTS = [
-  { x: -52, y: 0, z: 52 },  { x: 52, y: 0, z: -52 },
-  { x: 0, y: 0, z: -53 },   { x: 0, y: 0, z: 53 },
-  { x: -54, y: 0, z: 0 },   { x: 54, y: 0, z: 0 },
-  { x: -44, y: 6, z: -12 }, { x: 44, y: 6, z: 12 },
-  { x: -12, y: 6, z: -44 }, { x: 12, y: 6, z: 44 }
-];
-
 const BOT_NAMES = [
   'VEX-01', 'NOVA-7', 'KAIRO', 'ZED-9', 'LYRA',
   'ORION', 'PULSE', 'CIPHER', 'ECHO-4', 'NEXUS'
 ];
 
-function createFreshChests() {
-  return [
-    { id: 0, x: -52, y: 0,  z: -52, dropX: -49.5, dropZ: -49.5, openUntil: 0, highTier: false },
-    { id: 1, x: 52,  y: 0,  z: 52,  dropX: 49.5,  dropZ: 49.5,  openUntil: 0, highTier: false },
-    { id: 2, x: -50, y: 6,  z: 0,   dropX: -47,   dropZ: 0,     openUntil: 0, highTier: false },
-    { id: 3, x: 50,  y: 6,  z: 0,   dropX: 47,    dropZ: 0,     openUntil: 0, highTier: false },
-    { id: 4, x: 0,   y: 6,  z: -49, dropX: 0,     dropZ: -46,   openUntil: 0, highTier: false },
-    { id: 5, x: 0,   y: 6,  z: 49,  dropX: 0,     dropZ: 46,    openUntil: 0, highTier: false },
-    { id: 6, x: 0,   y: 12, z: 0,   dropX: 0,     dropZ: 2.8,   openUntil: 0, highTier: true }
-  ];
+// =========================================================
+// DETERMINISTIC SEEDED RANDOM MAP GENERATOR (SHARED WITH CLIENT)
+// =========================================================
+function createRNG(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-// Platforms & ramps mirrored from 120x120 client arena so server bots stay grounded
-const PLATFORMS = [
-  // Floor 2 (y = 6)
-  { minX: -54, maxX: -34, minZ: -22, maxZ: 22,  topY: 6 },
-  { minX: 34,  maxX: 54,  minZ: -22, maxZ: 22,  topY: 6 },
-  { minX: -22, maxX: 22,  minZ: -52, maxZ: -36, topY: 6 },
-  { minX: -22, maxX: 22,  minZ: 36,  maxZ: 52,  topY: 6 },
-  { minX: -11, maxX: 11,  minZ: -11, maxZ: 11,  topY: 6 },
-  { minX: -34, maxX: -11, minZ: -3.5, maxZ: 3.5, topY: 6 },
-  { minX: 11,  maxX: 34,  minZ: -3.5, maxZ: 3.5, topY: 6 },
-  { minX: -3.5, maxX: 3.5, minZ: -36, maxZ: -11, topY: 6 },
-  { minX: -3.5, maxX: 3.5, minZ: 11,  maxZ: 36,  topY: 6 },
-  // Floor 3 (y = 12)
-  { minX: -9,  maxX: 9,   minZ: -9,  maxZ: 9,   topY: 12 },
-  { minX: -17, maxX: -9,  minZ: -20, maxZ: -5,  topY: 12 },
-  { minX: 9,   maxX: 17,  minZ: 5,   maxZ: 20,  topY: 12 },
-  { minX: -52, maxX: -36, minZ: -11, maxZ: 11,  topY: 12 },
-  { minX: 36,  maxX: 52,  minZ: -11, maxZ: 11,  topY: 12 },
-  { minX: -36, maxX: -9,  minZ: -2.75, maxZ: 2.75, topY: 12 },
-  { minX: 9,   maxX: 36,  minZ: -2.75, maxZ: 2.75, topY: 12 }
-];
-
-const RAMPS = [
-  // Floor 1 -> Floor 2
-  { minX: -47,   maxX: -41,   minZ: -36, maxZ: -22, startZ: -36, endZ: -22, startY: 0, endY: 6 },
-  { minX: -47,   maxX: -41,   minZ: 22,  maxZ: 36,  startZ: 36,  endZ: 22,  startY: 0, endY: 6 },
-  { minX: 41,    maxX: 47,    minZ: -36, maxZ: -22, startZ: -36, endZ: -22, startY: 0, endY: 6 },
-  { minX: 41,    maxX: 47,    minZ: 22,  maxZ: 36,  startZ: 36,  endZ: 22,  startY: 0, endY: 6 },
-  // Floor 2 -> Floor 3
-  { minX: -16.5, maxX: -11.5, minZ: -36, maxZ: -20, startZ: -36, endZ: -20, startY: 6, endY: 12 },
-  { minX: 11.5,  maxX: 16.5,  minZ: 20,  maxZ: 36,  startZ: 36,  endZ: 20,  startY: 6, endY: 12 }
-];
-
-// Solid world AABBs (walls, pillars, cover, and floor slabs) so server bots never shoot through walls
 function makeBoxAABB(x, y, z, w, h, d) {
   return { minX: x - w / 2, maxX: x + w / 2, minY: y - h / 2, maxY: y + h / 2, minZ: z - d / 2, maxZ: z + d / 2 };
 }
 
-const WORLD_AABBS = [
-  // Perimeter walls
-  makeBoxAABB(0, 12, -60, 122, 24, 2),
-  makeBoxAABB(0, 12, 60, 122, 24, 2),
-  makeBoxAABB(-60, 12, 0, 2, 24, 122),
-  makeBoxAABB(60, 12, 0, 2, 24, 122),
-  // Floor 1 support pillars & tactical cover
-  makeBoxAABB(-10, 2.75, -10, 2.2, 5.5, 2.2),
-  makeBoxAABB(10, 2.75, -10, 2.2, 5.5, 2.2),
-  makeBoxAABB(-10, 2.75, 10, 2.2, 5.5, 2.2),
-  makeBoxAABB(10, 2.75, 10, 2.2, 5.5, 2.2),
-  makeBoxAABB(-22, 2.1, -22, 8, 4.2, 1.5),
-  makeBoxAABB(22, 2.1, 22, 8, 4.2, 1.5),
-  makeBoxAABB(22, 2.1, -22, 8, 4.2, 1.5),
-  makeBoxAABB(-22, 2.1, 22, 8, 4.2, 1.5),
-  makeBoxAABB(0, 1.7, -24, 9, 3.4, 1.5),
-  makeBoxAABB(0, 1.7, 24, 9, 3.4, 1.5),
-  makeBoxAABB(-24, 1.7, 0, 1.5, 3.4, 9),
-  makeBoxAABB(24, 1.7, 0, 1.5, 3.4, 9),
-  makeBoxAABB(-46, 2.2, -48, 8, 4.4, 1.5),
-  makeBoxAABB(46, 2.2, 48, 8, 4.4, 1.5),
-  makeBoxAABB(46, 2.2, -48, 8, 4.4, 1.5),
-  makeBoxAABB(-46, 2.2, 48, 8, 4.4, 1.5),
-  // Floor 2 cover parapets
-  makeBoxAABB(-34.4, 6.75, -13, 0.8, 1.5, 10),
-  makeBoxAABB(-34.4, 6.75, 13, 0.8, 1.5, 10),
-  makeBoxAABB(34.4, 6.75, -13, 0.8, 1.5, 10),
-  makeBoxAABB(34.4, 6.75, 13, 0.8, 1.5, 10),
-  makeBoxAABB(12, 6.75, -36.4, 10, 1.5, 0.8),
-  makeBoxAABB(-12, 6.75, 36.4, 10, 1.5, 0.8),
-  // Floor 3 cover parapets
-  makeBoxAABB(0, 12.8, -8.6, 8, 1.6, 0.7),
-  makeBoxAABB(0, 12.8, 8.6, 8, 1.6, 0.7),
-  makeBoxAABB(-36.4, 12.8, -7.2, 0.7, 1.6, 6),
-  makeBoxAABB(-36.4, 12.8, 7.2, 0.7, 1.6, 6),
-  makeBoxAABB(36.4, 12.8, -7.2, 0.7, 1.6, 6),
-  makeBoxAABB(36.4, 12.8, 7.2, 0.7, 1.6, 6),
-  // Floor 2 & Floor 3 solid slabs
-  ...PLATFORMS.map(p => ({ minX: p.minX, maxX: p.maxX, minY: p.topY - 0.5, maxY: p.topY, minZ: p.minZ, maxZ: p.maxZ }))
-];
+function generateMapLayout(seed) {
+  const rng = createRNG(seed);
+  const randRange = (min, max) => min + rng() * (max - min);
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+
+  const rot = Math.floor(rng() * 4); // 0, 90, 180, 270 deg arena rotation
+  const themes = [
+    { f2: 0x00ffff, f3: 0xff00ff, l1: 0x00ffff, l2: 0xff00ff },
+    { f2: 0x39ff14, f3: 0xff6600, l1: 0x39ff14, l2: 0xff6600 },
+    { f2: 0x00aaff, f3: 0xffdd00, l1: 0x00aaff, l2: 0xffbb00 },
+    { f2: 0xaa44ff, f3: 0x00ffaa, l1: 0xaa44ff, l2: 0x00ffaa }
+  ];
+  const theme = pick(themes);
+
+  const rotPt = (x, z) => {
+    if (rot === 1) return { x: -z, z: x };
+    if (rot === 2) return { x: -x, z: -z };
+    if (rot === 3) return { x: z, z: -x };
+    return { x, z };
+  };
+  const rotDims = (w, d) => (rot % 2 === 1 ? { w: d, d: w } : { w, d });
+
+  const boxes = [];
+  const aabbs = [];
+  const platforms = [];
+  const ramps = [];
+  const stairs = [];
+  const chests = [];
+  const spawns = [];
+  const clearZones = []; // Keep staircases, chests & spawns 100% unobstructed
+
+  function pushBox(x, y, z, w, h, d, isFloor = false, neonColor = null) {
+    const p = rotPt(x, z);
+    const dm = rotDims(w, d);
+    boxes.push({ x: p.x, y, z: p.z, w: dm.w, h, d: dm.d, isFloor, neonColor });
+    const aabb = makeBoxAABB(p.x, y, p.z, dm.w, h, dm.d);
+    aabbs.push(aabb);
+    if (isFloor) {
+      platforms.push({ minX: aabb.minX, maxX: aabb.maxX, minZ: aabb.minZ, maxZ: aabb.maxZ, topY: aabb.maxY });
+    }
+  }
+
+  function pushStair(x, z, width, length, yBottom, yTop, axis, dir, railColor) {
+    const p = rotPt(x, z);
+    let rAxis = axis;
+    let rDir = dir;
+    if (rot === 1) {
+      if (axis === 'z') { rAxis = 'x'; rDir = -dir; } else { rAxis = 'z'; rDir = dir; }
+    } else if (rot === 2) {
+      rDir = -dir;
+    } else if (rot === 3) {
+      if (axis === 'z') { rAxis = 'x'; rDir = dir; } else { rAxis = 'z'; rDir = -dir; }
+    }
+    stairs.push({ x: p.x, z: p.z, width, length, yBottom, yTop, axis: rAxis, dir: rDir, railColor });
+
+    if (rAxis === 'z') {
+      const startZ = p.z - rDir * (length / 2);
+      const endZ = p.z + rDir * (length / 2);
+      ramps.push({
+        minX: p.x - width / 2, maxX: p.x + width / 2,
+        minZ: Math.min(startZ, endZ), maxZ: Math.max(startZ, endZ),
+        axis: 'z', startVal: startZ, endVal: endZ, startY: yBottom, endY: yTop
+      });
+    } else {
+      const startX = p.x - rDir * (length / 2);
+      const endX = p.x + rDir * (length / 2);
+      ramps.push({
+        minX: Math.min(startX, endX), maxX: Math.max(startX, endX),
+        minZ: p.z - width / 2, maxZ: p.z + width / 2,
+        axis: 'x', startVal: startX, endVal: endX, startY: yBottom, endY: yTop
+      });
+    }
+
+    // Reserve wide runway clearance in unrotated coords
+    if (axis === 'z') {
+      clearZones.push({ minX: x - width / 2 - 2.5, maxX: x + width / 2 + 2.5, minZ: z - length / 2 - 5, maxZ: z + length / 2 + 5 });
+    } else {
+      clearZones.push({ minX: x - length / 2 - 5, maxX: x + length / 2 + 5, minZ: z - width / 2 - 2.5, maxZ: z + width / 2 + 2.5 });
+    }
+  }
+
+  function pushChest(x, y, z, dropX, dropZ, rotY, highTier) {
+    const p = rotPt(x, z);
+    const dp = rotPt(dropX, dropZ);
+    chests.push({
+      id: chests.length,
+      x: p.x, y, z: p.z,
+      dropX: dp.x, dropZ: dp.z,
+      rotY: rotY - rot * (Math.PI / 2),
+      openUntil: 0,
+      highTier: !!highTier
+    });
+    if (y === 0) {
+      clearZones.push({ minX: Math.min(x, dropX) - 2.5, maxX: Math.max(x, dropX) + 2.5, minZ: Math.min(z, dropZ) - 2.5, maxZ: Math.max(z, dropZ) + 2.5 });
+    }
+  }
+
+  function pushSpawn(x, y, z) {
+    const p = rotPt(x, z);
+    spawns.push({ x: p.x, y, z: p.z });
+    if (y === 0) clearZones.push({ minX: x - 3.5, maxX: x + 3.5, minZ: z - 3.5, maxZ: z + 3.5 });
+  }
+
+  function overlapsClearZone(x, z, w, d) {
+    const minX = x - w / 2 - 1.2, maxX = x + w / 2 + 1.2;
+    const minZ = z - d / 2 - 1.2, maxZ = z + d / 2 + 1.2;
+    for (const cz of clearZones) {
+      if (maxX > cz.minX && minX < cz.maxX && maxZ > cz.minZ && minZ < cz.maxZ) return true;
+    }
+    return false;
+  }
+
+  // Outer perimeter brick walls (120x120)
+  pushBox(0, 12, -60, 122, 24, 2);
+  pushBox(0, 12, 60, 122, 24, 2);
+  pushBox(-60, 12, 0, 2, 24, 122);
+  pushBox(60, 12, 0, 2, 24, 122);
+
+  // Randomized Floor 2 dimensions
+  const hubSize = pick([20, 22, 24]);
+  const hubHalf = hubSize / 2;
+  const sideBalcW = pick([18, 20]);
+  const sideBalcL = pick([40, 44]);
+  const sideBalcX = 54 - sideBalcW / 2; // outer edge at +-54
+  const sideInnerX = sideBalcX - sideBalcW / 2;
+  const nsBalcW = pick([40, 44]);
+  const nsBalcD = pick([14, 16]);
+  const nsBalcZ = 52 - nsBalcD / 2; // outer edge at +-52
+  const nsInnerZ = nsBalcZ - nsBalcD / 2;
+  const bridgeW = pick([6.5, 7.5, 8.5]);
+
+  // Floor 2 Platforms (y = 6)
+  pushBox(-sideBalcX, 5.75, 0, sideBalcW, 0.5, sideBalcL, true, theme.f2);
+  pushBox(sideBalcX, 5.75, 0, sideBalcW, 0.5, sideBalcL, true, theme.f2);
+  pushBox(0, 5.75, -nsBalcZ, nsBalcW, 0.5, nsBalcD, true, theme.f2);
+  pushBox(0, 5.75, nsBalcZ, nsBalcW, 0.5, nsBalcD, true, theme.f2);
+  pushBox(0, 5.75, 0, hubSize, 0.5, hubSize, true, theme.f2);
+
+  // 4 Floor 2 Bridges
+  const sideBridgeLen = sideInnerX - hubHalf;
+  const nsBridgeLen = nsInnerZ - hubHalf;
+  pushBox(-(hubHalf + sideBridgeLen / 2), 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
+  pushBox(hubHalf + sideBridgeLen / 2, 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
+  pushBox(0, 5.75, -(hubHalf + nsBridgeLen / 2), bridgeW, 0.5, nsBridgeLen, true, theme.f2);
+  pushBox(0, 5.75, hubHalf + nsBridgeLen / 2, bridgeW, 0.5, nsBridgeLen, true, theme.f2);
+
+  // 4 Unobstructed Staircases: Floor 1 -> Floor 2
+  const stairL = 14;
+  const stairZ = sideBalcL / 2 + stairL / 2;
+  pushStair(-sideBalcX, -stairZ, 6, stairL, 0, 6, 'z', 1, theme.f2);
+  pushStair(-sideBalcX, stairZ, 6, stairL, 0, 6, 'z', -1, theme.f2);
+  pushStair(sideBalcX, -stairZ, 6, stairL, 0, 6, 'z', 1, theme.f2);
+  pushStair(sideBalcX, stairZ, 6, stairL, 0, 6, 'z', -1, theme.f2);
+
+  // Floor 2 Waist-High Cover + 2 Secret Balcony Sniper Cubbies!
+  pushBox(-(sideInnerX + 0.4), 6.75, -12, 0.8, 1.5, 9);
+  pushBox(-(sideInnerX + 0.4), 6.75, 12, 0.8, 1.5, 9);
+  pushBox(sideInnerX + 0.4, 6.75, -12, 0.8, 1.5, 9);
+  pushBox(sideInnerX + 0.4, 6.75, 12, 0.8, 1.5, 9);
+
+  // Secret Floor 2 Sniper Cubbies tucked at back corners of North & South Balconies (enclosed hideouts with peek slits!)
+  pushBox(16, 7.6, -(nsBalcZ - 2.2), 8, 3.2, 0.8);
+  pushBox(12, 7.6, -(nsBalcZ + 1.5), 0.8, 3.2, 7.5);
+  pushBox(-16, 7.6, nsBalcZ - 2.2, 8, 3.2, 0.8);
+  pushBox(-12, 7.6, nsBalcZ + 1.5, 0.8, 3.2, 7.5);
+
+  // Floor 3 Platforms (y = 12): Center Tower + Upper Balconies + Skybridges
+  const towerSize = pick([16, 18]);
+  const towerHalf = towerSize / 2;
+  const skyW = pick([5, 6]);
+  pushBox(0, 11.75, 0, towerSize, 0.5, towerSize, true, theme.f3);
+  pushBox(-44, 11.75, 0, 16, 0.5, 22, true, theme.f3);
+  pushBox(44, 11.75, 0, 16, 0.5, 22, true, theme.f3);
+  const skyLen = 36 - towerHalf;
+  pushBox(-(towerHalf + skyLen / 2), 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
+  pushBox(towerHalf + skyLen / 2, 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
+
+  // Floor 2 -> Floor 3 Staircases + Landings (always flush & unobstructed)
+  const f3StairStartZ = nsInnerZ;
+  const f3StairLen = 16;
+  const f3StairEndZ = f3StairStartZ - f3StairLen;
+  const f3LandingLen = Math.max(8, f3StairEndZ - (towerHalf - 4));
+  const f3LandingCenterZ = f3StairEndZ - f3LandingLen / 2;
+  pushBox(-(towerHalf + 4), 11.75, -f3LandingCenterZ, 8, 0.5, f3LandingLen, true, theme.f3);
+  pushBox(towerHalf + 4, 11.75, f3LandingCenterZ, 8, 0.5, f3LandingLen, true, theme.f3);
+  pushStair(-(towerHalf + 5), -(f3StairStartZ - f3StairLen / 2), 5, f3StairLen, 6, 12, 'z', 1, theme.f3);
+  pushStair(towerHalf + 5, f3StairStartZ - f3StairLen / 2, 5, f3StairLen, 6, 12, 'z', -1, theme.f3);
+
+  // Floor 3 Cover Parapets
+  pushBox(0, 12.8, -(towerHalf - 0.4), 7, 1.6, 0.7);
+  pushBox(0, 12.8, towerHalf - 0.4, 7, 1.6, 0.7);
+  pushBox(-36.4, 12.8, -7.2, 0.7, 1.6, 6);
+  pushBox(-36.4, 12.8, 7.2, 0.7, 1.6, 6);
+  pushBox(36.4, 12.8, -7.2, 0.7, 1.6, 6);
+  pushBox(36.4, 12.8, 7.2, 0.7, 1.6, 6);
+
+  // Floor 1 Support Pillars under Center Hub
+  const pilOff = hubHalf - 1.2;
+  pushBox(-pilOff, 2.75, -pilOff, 2.2, 5.5, 2.2);
+  pushBox(pilOff, 2.75, -pilOff, 2.2, 5.5, 2.2);
+  pushBox(-pilOff, 2.75, pilOff, 2.2, 5.5, 2.2);
+  pushBox(pilOff, 2.75, pilOff, 2.2, 5.5, 2.2);
+
+  // =========================================================
+  // SECRET HIDING SPOTS (FLOOR 1)
+  // =========================================================
+  // 1) Secret Under-Tower Shadow Vault (center ground floor, dark ambush room with staggered doorways!)
+  const vaultWallW = hubSize - 7.5;
+  pushBox(-2.2, 2.75, -(pilOff), vaultWallW, 5.5, 1.1);
+  pushBox(2.2, 2.75, pilOff, vaultWallW, 5.5, 1.1);
+  pushBox(-(pilOff), 2.75, 2.2, 1.1, 5.5, vaultWallW);
+  pushBox(pilOff, 2.75, -2.2, 1.1, 5.5, vaultWallW);
+  clearZones.push({ minX: -hubHalf - 2, maxX: hubHalf + 2, minZ: -hubHalf - 2, maxZ: hubHalf + 2 });
+
+  // 2) 4 Secret Corner Ambush Rooms (enclosed nooks tucked in perimeter corners with narrow entry & peek slit!)
+  const cornerSpecs = [
+    { sx: -1, sz: -1 }, { sx: 1, sz: 1 }, { sx: 1, sz: -1 }, { sx: -1, sz: 1 }
+  ];
+  for (const cs of cornerSpecs) {
+    const cx = cs.sx * 53;
+    const cz = cs.sz * 53;
+    // Front low wall + upper header leaves a sneaky peek/fire slit at y = 1.4..2.5!
+    pushBox(cx, 0.7, cs.sz * 47.5, 10, 1.4, 1.0);
+    pushBox(cx, 4.0, cs.sz * 47.5, 10, 2.8, 1.0);
+    // Side wall with a narrow 3.2-unit hidden doorway at the back corner!
+    pushBox(cs.sx * 47.5, 2.7, cs.sz * 51.2, 1.0, 5.4, 6.8);
+    // Roof slab over the corner hiding room so balcony players can't see inside!
+    pushBox(cx, 5.3, cz, 12, 0.5, 12);
+    clearZones.push({ minX: Math.min(cx - 7, cs.sx * 46), maxX: Math.max(cx + 7, cs.sx * 46), minZ: Math.min(cz - 7, cs.sz * 46), maxZ: Math.max(cz + 7, cs.sz * 46) });
+  }
+
+  // 3) 2 Hidden Under-Balcony Shadow Bunkers (tucked beneath West & East Floor 2 overhangs!)
+  for (const side of [-1, 1]) {
+    const bx = side * (sideBalcX + 2.5);
+    const bz = (side === -1 ? 1 : -1) * (rng() < 0.5 ? 10 : -10);
+    pushBox(bx - side * 5.2, 2.75, bz, 1.0, 5.5, 8.5);
+    pushBox(bx, 2.75, bz + 4.5, 9.5, 5.5, 1.0);
+    pushBox(bx, 0.75, bz - 4.5, 6.2, 1.5, 1.0); // Low ambush peek wall + doorway gap
+    clearZones.push({ minX: bx - 7, maxX: bx + 7, minZ: bz - 7, maxZ: bz + 7 });
+  }
+
+  // Spawns (Floor 1 open lanes + Floor 2 balconies)
+  pushSpawn(0, 0, -45);
+  pushSpawn(0, 0, 45);
+  pushSpawn(-28, 0, -28);
+  pushSpawn(28, 0, 28);
+  pushSpawn(28, 0, -28);
+  pushSpawn(-28, 0, 28);
+  pushSpawn(-sideBalcX, 6, -10);
+  pushSpawn(sideBalcX, 6, 10);
+  pushSpawn(-8, 6, -nsBalcZ);
+  pushSpawn(8, 6, nsBalcZ);
+
+  // 8 Chests (including chests hidden in Secret Corner Rooms & Under-Tower Vault!)
+  pushChest(-54, 0, -54, -51.5, -51.5, Math.PI * 0.25, false); // NW Secret Corner Room
+  pushChest(54, 0, 54, 51.5, 51.5, -Math.PI * 0.75, false);    // SE Secret Corner Room
+  pushChest(0, 0, 0, 2.4, 0, Math.PI * 0.5, false);            // Secret Under-Tower Center Vault!
+  pushChest(-(sideBalcX + 4), 6, 0, -(sideBalcX + 1), 0, Math.PI * 0.5, false);
+  pushChest(sideBalcX + 4, 6, 0, sideBalcX + 1, 0, -Math.PI * 0.5, false);
+  pushChest(0, 6, -(nsBalcZ + 3), 0, -(nsBalcZ), 0, false);
+  pushChest(0, 6, nsBalcZ + 3, 0, nsBalcZ, Math.PI, false);
+  pushChest(0, 12, 0, 0, 2.8, 0, true);                        // Floor 3 Gold High-Tier Chest
+
+  // Procedural Random Floor 1 Cover Walls, L-Bunkers & Pillars (strictly outside clearZones!)
+  const coverCount = 12 + Math.floor(rng() * 7);
+  for (let i = 0; i < coverCount; i++) {
+    const cx = Math.round(randRange(-36, 36));
+    const cz = Math.round(randRange(-36, 36));
+    const shape = Math.floor(rng() * 3); // 0=wall, 1=L-cover, 2=pillar
+    const horiz = rng() < 0.5;
+    const w = shape === 2 ? 3.2 : (horiz ? randRange(6, 10) : 1.5);
+    const d = shape === 2 ? 3.2 : (horiz ? 1.5 : randRange(6, 10));
+    const h = shape === 2 ? 5.4 : randRange(3.2, 4.4);
+    if (overlapsClearZone(cx, cz, w + 2, d + 2)) continue;
+    pushBox(cx, h / 2, cz, w, h, d);
+    clearZones.push({ minX: cx - w / 2 - 2.5, maxX: cx + w / 2 + 2.5, minZ: cz - d / 2 - 2.5, maxZ: cz + d / 2 + 2.5 });
+    if (shape === 1) {
+      const lx = cx + (horiz ? w / 2 : 3.2);
+      const lz = cz + (horiz ? 3.2 : d / 2);
+      const lw = horiz ? 1.5 : 5.5;
+      const ld = horiz ? 5.5 : 1.5;
+      if (!overlapsClearZone(lx, lz, lw, ld)) {
+        pushBox(lx, h / 2, lz, lw, h, ld);
+      }
+    }
+  }
+
+  return { seed, rot, theme, boxes, aabbs, platforms, ramps, stairs, chests, spawns };
+}
+
+function getServerGroundHeight(map, x, y, z) {
+  let ground = 0;
+  for (const p of map.platforms) {
+    if (x >= p.minX && x <= p.maxX && z >= p.minZ && z <= p.maxZ) {
+      if (p.topY <= y + 1.0 && p.topY > ground) ground = p.topY;
+    }
+  }
+  for (const r of map.ramps) {
+    if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
+      const val = r.axis === 'z' ? z : x;
+      const t = Math.max(0, Math.min(1, (val - r.startVal) / (r.endVal - r.startVal)));
+      const ry = r.startY + t * (r.endY - r.startY);
+      if (ry <= y + 1.2 && ry > ground) ground = ry;
+    }
+  }
+  return ground;
+}
 
 // Fast 3D segment-vs-AABB raycast; returns null if clear LOS, or closest hit point { x, y, z, t }
-function raycastServerWorld(from, to) {
+function raycastServerWorld(map, from, to) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dz = to.z - from.z;
   let bestT = 1.0;
   let hit = false;
+  const aabbs = map.aabbs;
 
-  for (let i = 0; i < WORLD_AABBS.length; i++) {
-    const b = WORLD_AABBS[i];
+  for (let i = 0; i < aabbs.length; i++) {
+    const b = aabbs[i];
     let tmin = 0.0;
     let tmax = bestT;
 
@@ -231,25 +457,9 @@ function raycastServerWorld(from, to) {
   };
 }
 
-function getServerGroundHeight(x, y, z) {
-  let ground = 0;
-  for (const p of PLATFORMS) {
-    if (x >= p.minX && x <= p.maxX && z >= p.minZ && z <= p.maxZ) {
-      if (p.topY <= y + 1.0 && p.topY > ground) ground = p.topY;
-    }
-  }
-  for (const r of RAMPS) {
-    if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
-      const t = Math.max(0, Math.min(1, (z - r.startZ) / (r.endZ - r.startZ)));
-      const ry = r.startY + t * (r.endY - r.startY);
-      if (ry <= y + 1.2 && ry > ground) ground = ry;
-    }
-  }
-  return ground;
-}
-
-function randomSpawn() {
-  return { ...SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)] };
+function randomSpawn(map) {
+  const list = map.spawns;
+  return { ...list[Math.floor(Math.random() * list.length)] };
 }
 
 function wrapAngle(a) {
@@ -367,9 +577,13 @@ let nextLobbyNumber = 1;
 function createLobby() {
   const num = nextLobbyNumber++;
   const id = `lobby_${num}`;
+  const mapSeed = Math.floor(Math.random() * 2147483646) + 1;
+  const map = generateMapLayout(mapSeed);
   const lobby = {
     id,
     name: `ARENA #${num}`,
+    mapSeed,
+    map,
     status: 'waiting', // 'waiting' | 'playing' | 'ended'
     createdAt: Date.now(),
     countdownEndsAt: null, // Starts only when 2+ human players are present
@@ -377,7 +591,7 @@ function createLobby() {
     players: {},
     slotMap: new Map(), // uint8 slot -> player
     nextSlot: 0,
-    chests: createFreshChests(),
+    chests: map.chests,
     droppedWeapons: {},
     nextDropSeq: 1
   };
@@ -463,7 +677,7 @@ function spawnDroppedWeapon(lobby, weaponIdx, x, y, z, fromChest = false) {
   const id = `d${lobby.nextDropSeq++}`;
   const clampedX = Math.max(-57.5, Math.min(57.5, Number(x) || 0));
   const clampedZ = Math.max(-57.5, Math.min(57.5, Number(z) || 0));
-  const safeY = getServerGroundHeight(clampedX, Math.max(0, Number(y) || 0) + 0.5, clampedZ);
+  const safeY = getServerGroundHeight(lobby.map, clampedX, Math.max(0, Number(y) || 0) + 0.5, clampedZ);
 
   const drop = {
     id,
@@ -490,13 +704,14 @@ function removeDroppedWeapon(lobby, dropId) {
 function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false) {
   let botCounter = Object.values(lobby.players).filter(p => p.isBot).length;
   let spawnIdxCursor = 0;
+  const spawns = lobby.map.spawns;
   const nextFreeSpawn = () => {
-    while (usedSpawnIndices.has(spawnIdxCursor) && spawnIdxCursor < SPAWN_POINTS.length) {
+    while (usedSpawnIndices.has(spawnIdxCursor) && spawnIdxCursor < spawns.length) {
       spawnIdxCursor++;
     }
-    return spawnIdxCursor < SPAWN_POINTS.length
-      ? { ...SPAWN_POINTS[spawnIdxCursor++] }
-      : randomSpawn();
+    return spawnIdxCursor < spawns.length
+      ? { ...spawns[spawnIdxCursor++] }
+      : randomSpawn(lobby.map);
   };
 
   while (Object.keys(lobby.players).length < MAX_LOBBY) {
@@ -543,13 +758,14 @@ function startLobbyMatch(lobby) {
   lobby.status = 'playing';
   lobby.roundEndsAt = Date.now() + ROUND_DURATION_MS;
 
-  const shuffledIndices = SPAWN_POINTS.map((_, idx) => idx).sort(() => Math.random() - 0.5);
+  const spawns = lobby.map.spawns;
+  const shuffledIndices = spawns.map((_, idx) => idx).sort(() => Math.random() - 0.5);
   const usedSpawnIndices = new Set();
 
   humans.forEach((p, idx) => {
     const spIdx = shuffledIndices[idx % shuffledIndices.length];
     usedSpawnIndices.add(spIdx);
-    const sp = SPAWN_POINTS[spIdx];
+    const sp = spawns[spIdx];
     p.x = sp.x;
     p.y = sp.y;
     p.z = sp.z;
@@ -580,6 +796,7 @@ function startLobbyMatch(lobby) {
   io.to(lobby.id).emit('matchStart', {
     lobbyId: lobby.id,
     lobbyName: lobby.name,
+    mapSeed: lobby.mapSeed,
     roundRemainingMs: ROUND_DURATION_MS,
     players: publicPlayers,
     chests: lobby.chests.map(c => c.openUntil),
@@ -674,7 +891,7 @@ function handleKO(lobby, attacker, victim, headshot) {
 
   setTimeout(() => {
     if (!lobbies.has(lobby.id) || !lobby.players[victim.id]) return;
-    const spawn = randomSpawn();
+    const spawn = randomSpawn(lobby.map);
     victim.x = spawn.x;
     victim.y = spawn.y;
     victim.z = spawn.z;
@@ -700,7 +917,7 @@ io.on('connection', (socket) => {
     const lobby = findOrCreateOpenLobby();
     const slot = allocateSlot(lobby);
     const name = sanitizeUsername(payload.username, socket.id);
-    const spawn = randomSpawn();
+    const spawn = randomSpawn(lobby.map);
 
     const p = {
       id: socket.id,
@@ -811,8 +1028,8 @@ io.on('connection', (socket) => {
         kb ? Math.round(kb.z * 100) : 0
       ]);
     } else if (kb) {
-      victim.x = Math.max(-57, Math.min(57, victim.x + kb.x * 2));
-      victim.z = Math.max(-57, Math.min(57, victim.z + kb.z * 2));
+      victim.x = Math.max(-57, Math.min(57, victim.x + kb.x * 2.6));
+      victim.z = Math.max(-57, Math.min(57, victim.z + kb.z * 2.6));
     }
 
     if (victim.hp <= 0) {
@@ -944,7 +1161,7 @@ setInterval(() => {
       const angle = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
       bot.x = Math.max(-57, Math.min(57, bot.x + Math.sin(angle) * botStep));
       bot.z = Math.max(-57, Math.min(57, bot.z + Math.cos(angle) * botStep));
-      bot.y = getServerGroundHeight(bot.x, bot.y + 0.5, bot.z);
+      bot.y = getServerGroundHeight(lobby.map, bot.x, bot.y + 0.5, bot.z);
       bot.yaw = angle;
 
       // Bots can pick up a higher-tier dropped weapon they walk over
@@ -968,7 +1185,7 @@ setInterval(() => {
         const d = Math.hypot(other.x - bot.x, other.y - bot.y, other.z - bot.z);
         if (d >= bestDist) continue;
         const targetChest = { x: other.x, y: other.y + 1.3, z: other.z };
-        if (raycastServerWorld(botEye, targetChest) === null) {
+        if (raycastServerWorld(lobby.map, botEye, targetChest) === null) {
           bestDist = d;
           nearest = other;
         }
@@ -987,7 +1204,7 @@ setInterval(() => {
           y: nearest.y + 1.25 + (Math.random() - 0.5) * (didHit ? 0.3 : 0.6),
           z: nearest.z + (Math.random() - 0.5) * spread
         };
-        const wallHit = raycastServerWorld(from, to);
+        const wallHit = raycastServerWorld(lobby.map, from, to);
         let actualHit = didHit;
         if (wallHit) {
           to = { x: wallHit.x, y: wallHit.y, z: wallHit.z };
@@ -1002,7 +1219,7 @@ setInterval(() => {
           bot.score += headshot ? 25 : 10;
 
           const len = Math.max(0.1, Math.hypot(nearest.x - bot.x, nearest.z - bot.z));
-          const kb = { x: (nearest.x - bot.x) / len * 0.7, y: 0.25, z: (nearest.z - bot.z) / len * 0.7 };
+          const kb = { x: (nearest.x - bot.x) / len * 0.9, y: 0.32, z: (nearest.z - bot.z) / len * 0.9 };
 
           if (!nearest.isBot) {
             io.to(nearest.id).emit('dm', [

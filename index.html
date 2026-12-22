@@ -488,6 +488,46 @@
       text-shadow: 0 0 18px #ff5500, 0 0 36px #ff0000;
       opacity: 0; transition: all 0.15s ease;
     }
+    /* Dramatic KO Declaration Banner when you eliminate an opponent */
+    #ko-declaration {
+      position: absolute; top: 24%; left: 50%;
+      transform: translate(-50%, -50%) scale(0.65);
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: transform 0.16s cubic-bezier(0.18, 0.89, 0.32, 1.28), opacity 0.2s ease;
+    }
+    #ko-declaration.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.0);
+    }
+    #ko-decl-main {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 46px;
+      font-weight: 900;
+      letter-spacing: 8px;
+      color: #ff2a55;
+      text-shadow: 0 0 22px #ff2a55, 0 0 46px #ff0044, 0 0 8px #ffffff;
+    }
+    #ko-decl-sub {
+      margin-top: 2px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: #ffffff;
+      text-shadow: 0 0 12px #00ffff;
+    }
+    #ko-decl-streak {
+      margin-top: 4px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      color: #ffdd00;
+      text-shadow: 0 0 14px #ff8800;
+      min-height: 18px;
+    }
     #banner-sub {
       position: absolute; top: 22%; left: 50%;
       transform: translateX(-50%);
@@ -849,6 +889,11 @@
     <div id="hitmarker"></div>
     <div id="hit-banner">HIT!</div>
     <div id="headshot-banner">HEADSHOT!</div>
+    <div id="ko-declaration">
+      <div id="ko-decl-main">KO!</div>
+      <div id="ko-decl-sub">ELIMINATED PLAYER +100</div>
+      <div id="ko-decl-streak"></div>
+    </div>
     <div id="banner-sub"></div>
     <div id="interact-prompt"></div>
 
@@ -886,7 +931,7 @@
         fireRate: 260,
         pellets: 1,
         spread: 0.006,
-        knockback: 0.45,
+        knockback: 0.58,
         speedMult: 1.0,
         shake: 0.05
       },
@@ -901,7 +946,7 @@
         fireRate: 150,
         pellets: 2,
         spread: 0.022,
-        knockback: 0.35,
+        knockback: 0.46,
         speedMult: 1.08,
         shake: 0.06
       },
@@ -916,7 +961,7 @@
         fireRate: 620,
         pellets: 5,
         spread: 0.075,
-        knockback: 1.15,
+        knockback: 1.48,
         speedMult: 0.96,
         shake: 0.14
       },
@@ -931,7 +976,7 @@
         fireRate: 95,
         pellets: 1,
         spread: 0.028,
-        knockback: 0.22,
+        knockback: 0.30,
         speedMult: 1.22,
         shake: 0.04
       },
@@ -946,7 +991,7 @@
         fireRate: 880,
         pellets: 1,
         spread: 0.001,
-        knockback: 1.6,
+        knockback: 2.0,
         speedMult: 0.95,
         shake: 0.22
       }
@@ -957,13 +1002,9 @@
       '#ffff00', '#ff0055', '#aa00ff', '#00ffaa', '#ff3399'
     ];
 
-    // Multi-floor spawn points across spacious 120x120 arena (Floor 1 + Floor 2 balconies)
-    const SPAWN_POINTS = [
-      { x: -52, y: 0, z: 52 },  { x: 52, y: 0, z: -52 },
-      { x: 0, y: 0, z: -53 },   { x: 0, y: 0, z: 53 },
-      { x: -54, y: 0, z: 0 },   { x: 54, y: 0, z: 0 },
-      { x: -44, y: 6, z: -12 }, { x: 44, y: 6, z: 12 },
-      { x: -12, y: 6, z: -44 }, { x: 12, y: 6, z: 44 }
+    // Dynamic spawn points populated by rebuildMap(seed)
+    let SPAWN_POINTS = [
+      { x: 0, y: 0, z: -45 }, { x: 0, y: 0, z: 45 }
     ];
 
     // =========================================================
@@ -1336,6 +1377,8 @@
     const COLLIDERS = []; // { minX, maxX, minY, maxY, minZ, maxZ }
     const RAMPS = [];     // { minX, maxX, minZ, maxZ, axis, startVal, endVal, startY, endY }
     const WORLD_MESHES = [];
+    let mapGroup = new THREE.Group();
+    scene.add(mapGroup);
 
     function addBox(x, y, z, w, h, d, isFloor = false, neonTrimColor = null) {
       let mat;
@@ -1352,7 +1395,7 @@
       }
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       mesh.position.set(x, y, z);
-      scene.add(mesh);
+      mapGroup.add(mesh);
       WORLD_MESHES.push(mesh);
       COLLIDERS.push({
         minX: x - w / 2, maxX: x + w / 2,
@@ -1374,14 +1417,13 @@
         s3.position.set(x - w / 2, yTrim, z);
         const s4 = new THREE.Mesh(new THREE.BoxGeometry(trimT, trimH, d + trimT), trimMat);
         s4.position.set(x + w / 2, yTrim, z);
-        scene.add(s1, s2, s3, s4);
+        mapGroup.add(s1, s2, s3, s4);
       }
 
       return mesh;
     }
 
     function addStaircase(x, z, width, length, yBottom, yTop, axis, dir, railColor = 0x00ffff) {
-      // Visual steps + glowing guide rails + smooth invisible ramp
       const steps = 14;
       const stepH = (yTop - yBottom) / steps;
       const stepL = length / steps;
@@ -1408,11 +1450,10 @@
           m.position.set(cx, yBottom + h - stepH / 2, z);
           edge.position.set(cx - dir * (stepL / 2 - 0.04), yBottom + h + 0.01, z);
         }
-        scene.add(m, edge);
+        mapGroup.add(m, edge);
         WORLD_MESHES.push(m);
       }
 
-      // Glowing side handrails along the ramp slope
       const slopeLen = Math.hypot(length, yTop - yBottom);
       const slopeAngle = Math.atan2(yTop - yBottom, length);
       for (const side of [-1, 1]) {
@@ -1425,7 +1466,7 @@
           rail.rotation.y = Math.PI / 2;
           rail.rotation.x = -dir * slopeAngle;
         }
-        scene.add(rail);
+        mapGroup.add(rail);
       }
 
       if (axis === 'z') {
@@ -1447,114 +1488,274 @@
       }
     }
 
-    function buildMap() {
-      // Spacious Ground Floor (120 x 120)
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), floorMat);
-      ground.rotation.x = -Math.PI / 2;
-      scene.add(ground);
-      WORLD_MESHES.push(ground);
-
-      // Outer Arena Perimeter Brick Walls
-      addBox(0, 12, -60, 122, 24, 2);
-      addBox(0, 12, 60, 122, 24, 2);
-      addBox(-60, 12, 0, 2, 24, 122);
-      addBox(60, 12, 0, 2, 24, 122);
-
-      // =====================================================
-      // FLOOR 1 (y = 0): Support pillars & spacious tactical cover
-      // (All staircase approaches kept completely unobstructed)
-      // =====================================================
-      addBox(-10, 2.75, -10, 2.2, 5.5, 2.2);
-      addBox(10, 2.75, -10, 2.2, 5.5, 2.2);
-      addBox(-10, 2.75, 10, 2.2, 5.5, 2.2);
-      addBox(10, 2.75, 10, 2.2, 5.5, 2.2);
-
-      // Mid-arena quadrant cover walls
-      addBox(-22, 2.1, -22, 8, 4.2, 1.5);
-      addBox(22, 2.1, 22, 8, 4.2, 1.5);
-      addBox(22, 2.1, -22, 8, 4.2, 1.5);
-      addBox(-22, 2.1, 22, 8, 4.2, 1.5);
-
-      // Under-bridge low cover walls
-      addBox(0, 1.7, -24, 9, 3.4, 1.5);
-      addBox(0, 1.7, 24, 9, 3.4, 1.5);
-      addBox(-24, 1.7, 0, 1.5, 3.4, 9);
-      addBox(24, 1.7, 0, 1.5, 3.4, 9);
-
-      // Outer quadrant bunkers (well clear of stairs & chests)
-      addBox(-46, 2.2, -48, 8, 4.4, 1.5);
-      addBox(46, 2.2, 48, 8, 4.4, 1.5);
-      addBox(46, 2.2, -48, 8, 4.4, 1.5);
-      addBox(-46, 2.2, 48, 8, 4.4, 1.5);
-
-      // =====================================================
-      // FLOOR 2 (y = 6): 4 Wide Balconies + Center Hub + 4 Bridges
-      // =====================================================
-      const f2Neon = 0x00ffff;
-      addBox(-44, 5.75, 0, 20, 0.5, 44, true, f2Neon);  // West Balcony
-      addBox(44, 5.75, 0, 20, 0.5, 44, true, f2Neon);   // East Balcony
-      addBox(0, 5.75, -44, 44, 0.5, 16, true, f2Neon);  // North Balcony
-      addBox(0, 5.75, 44, 44, 0.5, 16, true, f2Neon);   // South Balcony
-      addBox(0, 5.75, 0, 22, 0.5, 22, true, f2Neon);    // Center Hub
-
-      // 4 Wide Connecting Bridges on Floor 2
-      addBox(-22.5, 5.75, 0, 23, 0.5, 7, true, f2Neon);  // West Bridge
-      addBox(22.5, 5.75, 0, 23, 0.5, 7, true, f2Neon);   // East Bridge
-      addBox(0, 5.75, -23.5, 7, 0.5, 25, true, f2Neon);  // North Bridge
-      addBox(0, 5.75, 23.5, 7, 0.5, 25, true, f2Neon);   // South Bridge
-
-      // Floor 2 Balcony Cover Parapets (waist-high cover for balcony firefights)
-      addBox(-34.4, 6.75, -13, 0.8, 1.5, 10);
-      addBox(-34.4, 6.75, 13, 0.8, 1.5, 10);
-      addBox(34.4, 6.75, -13, 0.8, 1.5, 10);
-      addBox(34.4, 6.75, 13, 0.8, 1.5, 10);
-      addBox(12, 6.75, -36.4, 10, 1.5, 0.8);
-      addBox(-12, 6.75, 36.4, 10, 1.5, 0.8);
-
-      // 4 Wide Unobstructed Staircases: Floor 1 (y=0) -> Floor 2 (y=6)
-      addStaircase(-44, -29, 6, 14, 0, 6, 'z', 1, 0x00ffff);   // NW Stairs -> West Balcony
-      addStaircase(-44, 29, 6, 14, 0, 6, 'z', -1, 0x00ffff);   // SW Stairs -> West Balcony
-      addStaircase(44, -29, 6, 14, 0, 6, 'z', 1, 0x00ffff);    // NE Stairs -> East Balcony
-      addStaircase(44, 29, 6, 14, 0, 6, 'z', -1, 0x00ffff);    // SE Stairs -> East Balcony
-
-      // =====================================================
-      // FLOOR 3 (y = 12): Upper Sniper Tower + Upper Balconies + Skybridges
-      // =====================================================
-      const f3Neon = 0xff00ff;
-      addBox(0, 11.75, 0, 18, 0.5, 18, true, f3Neon);          // Center Sniper Tower
-      addBox(-13, 11.75, -12.5, 8, 0.5, 15, true, f3Neon);     // North Stair Landing Walkway
-      addBox(13, 11.75, 12.5, 8, 0.5, 15, true, f3Neon);       // South Stair Landing Walkway
-      addBox(-44, 11.75, 0, 16, 0.5, 22, true, f3Neon);        // West Upper Balcony
-      addBox(44, 11.75, 0, 16, 0.5, 22, true, f3Neon);         // East Upper Balcony
-      addBox(-22.5, 11.75, 0, 27, 0.5, 5.5, true, f3Neon);     // West Skybridge
-      addBox(22.5, 11.75, 0, 27, 0.5, 5.5, true, f3Neon);      // East Skybridge
-
-      // Floor 3 low cover parapets
-      addBox(0, 12.8, -8.6, 8, 1.6, 0.7);
-      addBox(0, 12.8, 8.6, 8, 1.6, 0.7);
-      addBox(-36.4, 12.8, -7.2, 0.7, 1.6, 6);
-      addBox(-36.4, 12.8, 7.2, 0.7, 1.6, 6);
-      addBox(36.4, 12.8, -7.2, 0.7, 1.6, 6);
-      addBox(36.4, 12.8, 7.2, 0.7, 1.6, 6);
-
-      // 2 Wide Unobstructed Staircases: Floor 2 (y=6) -> Floor 3 (y=12)
-      addStaircase(-14, -28, 5, 16, 6, 12, 'z', 1, 0xff00ff);  // North Balcony -> F3 North Landing
-      addStaircase(14, 28, 5, 16, 6, 12, 'z', -1, 0xff00ff);   // South Balcony -> F3 South Landing
+    // =========================================================
+    // DETERMINISTIC SEEDED RANDOM MAP & SECRET HIDING SPOTS GENERATOR
+    // (Matches server.js bit-for-bit so all players share the exact arena)
+    // =========================================================
+    function createRNG(seed) {
+      let s = (seed >>> 0) || 1;
+      return () => {
+        s = (s + 0x6D2B79F5) >>> 0;
+        let t = Math.imul(s ^ (s >>> 15), 1 | s);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
     }
-    buildMap();
 
-    // =========================================================
-    // BROWN & GOLD CHESTS (ACROSS ALL 3 FLOORS)
-    // =========================================================
-    const CHEST_DATA = [
-      { id: 0, x: -52, y: 0,  z: -52, dropX: -49.5, dropZ: -49.5, rotY: Math.PI * 0.25,  openUntil: 0, highTier: false },
-      { id: 1, x: 52,  y: 0,  z: 52,  dropX: 49.5,  dropZ: 49.5,  rotY: -Math.PI * 0.75, openUntil: 0, highTier: false },
-      { id: 2, x: -50, y: 6,  z: 0,   dropX: -47,   dropZ: 0,     rotY: Math.PI * 0.5,   openUntil: 0, highTier: false },
-      { id: 3, x: 50,  y: 6,  z: 0,   dropX: 47,    dropZ: 0,     rotY: -Math.PI * 0.5,  openUntil: 0, highTier: false },
-      { id: 4, x: 0,   y: 6,  z: -49, dropX: 0,     dropZ: -46,   rotY: 0,               openUntil: 0, highTier: false },
-      { id: 5, x: 0,   y: 6,  z: 49,  dropX: 0,     dropZ: 46,    rotY: Math.PI,         openUntil: 0, highTier: false },
-      { id: 6, x: 0,   y: 12, z: 0,   dropX: 0,     dropZ: 2.8,   rotY: 0,               openUntil: 0, highTier: true }
-    ];
+    function generateMapLayout(seed) {
+      const rng = createRNG(seed);
+      const randRange = (min, max) => min + rng() * (max - min);
+      const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+
+      const rot = Math.floor(rng() * 4);
+      const themes = [
+        { f2: 0x00ffff, f3: 0xff00ff, l1: 0x00ffff, l2: 0xff00ff },
+        { f2: 0x39ff14, f3: 0xff6600, l1: 0x39ff14, l2: 0xff6600 },
+        { f2: 0x00aaff, f3: 0xffdd00, l1: 0x00aaff, l2: 0xffbb00 },
+        { f2: 0xaa44ff, f3: 0x00ffaa, l1: 0xaa44ff, l2: 0x00ffaa }
+      ];
+      const theme = pick(themes);
+
+      const rotPt = (x, z) => {
+        if (rot === 1) return { x: -z, z: x };
+        if (rot === 2) return { x: -x, z: -z };
+        if (rot === 3) return { x: z, z: -x };
+        return { x, z };
+      };
+      const rotDims = (w, d) => (rot % 2 === 1 ? { w: d, d: w } : { w, d });
+
+      const boxes = [];
+      const stairs = [];
+      const chests = [];
+      const spawns = [];
+      const clearZones = [];
+
+      function pushBox(x, y, z, w, h, d, isFloor = false, neonColor = null) {
+        const p = rotPt(x, z);
+        const dm = rotDims(w, d);
+        boxes.push({ x: p.x, y, z: p.z, w: dm.w, h, d: dm.d, isFloor, neonColor });
+      }
+
+      function pushStair(x, z, width, length, yBottom, yTop, axis, dir, railColor) {
+        const p = rotPt(x, z);
+        let rAxis = axis;
+        let rDir = dir;
+        if (rot === 1) {
+          if (axis === 'z') { rAxis = 'x'; rDir = -dir; } else { rAxis = 'z'; rDir = dir; }
+        } else if (rot === 2) {
+          rDir = -dir;
+        } else if (rot === 3) {
+          if (axis === 'z') { rAxis = 'x'; rDir = dir; } else { rAxis = 'z'; rDir = -dir; }
+        }
+        stairs.push({ x: p.x, z: p.z, width, length, yBottom, yTop, axis: rAxis, dir: rDir, railColor });
+        if (axis === 'z') {
+          clearZones.push({ minX: x - width / 2 - 2.5, maxX: x + width / 2 + 2.5, minZ: z - length / 2 - 5, maxZ: z + length / 2 + 5 });
+        } else {
+          clearZones.push({ minX: x - length / 2 - 5, maxX: x + length / 2 + 5, minZ: z - width / 2 - 2.5, maxZ: z + width / 2 + 2.5 });
+        }
+      }
+
+      function pushChest(x, y, z, dropX, dropZ, rotY, highTier) {
+        const p = rotPt(x, z);
+        const dp = rotPt(dropX, dropZ);
+        chests.push({
+          id: chests.length,
+          x: p.x, y, z: p.z,
+          dropX: dp.x, dropZ: dp.z,
+          rotY: rotY - rot * (Math.PI / 2),
+          openUntil: 0,
+          highTier: !!highTier
+        });
+        if (y === 0) {
+          clearZones.push({ minX: Math.min(x, dropX) - 2.5, maxX: Math.max(x, dropX) + 2.5, minZ: Math.min(z, dropZ) - 2.5, maxZ: Math.max(z, dropZ) + 2.5 });
+        }
+      }
+
+      function pushSpawn(x, y, z) {
+        const p = rotPt(x, z);
+        spawns.push({ x: p.x, y, z: p.z });
+        if (y === 0) clearZones.push({ minX: x - 3.5, maxX: x + 3.5, minZ: z - 3.5, maxZ: z + 3.5 });
+      }
+
+      function overlapsClearZone(x, z, w, d) {
+        const minX = x - w / 2 - 1.2, maxX = x + w / 2 + 1.2;
+        const minZ = z - d / 2 - 1.2, maxZ = z + d / 2 + 1.2;
+        for (const cz of clearZones) {
+          if (maxX > cz.minX && minX < cz.maxX && maxZ > cz.minZ && minZ < cz.maxZ) return true;
+        }
+        return false;
+      }
+
+      // Perimeter walls
+      pushBox(0, 12, -60, 122, 24, 2);
+      pushBox(0, 12, 60, 122, 24, 2);
+      pushBox(-60, 12, 0, 2, 24, 122);
+      pushBox(60, 12, 0, 2, 24, 122);
+
+      // Randomized Floor 2 dimensions
+      const hubSize = pick([20, 22, 24]);
+      const hubHalf = hubSize / 2;
+      const sideBalcW = pick([18, 20]);
+      const sideBalcL = pick([40, 44]);
+      const sideBalcX = 54 - sideBalcW / 2;
+      const sideInnerX = sideBalcX - sideBalcW / 2;
+      const nsBalcW = pick([40, 44]);
+      const nsBalcD = pick([14, 16]);
+      const nsBalcZ = 52 - nsBalcD / 2;
+      const nsInnerZ = nsBalcZ - nsBalcD / 2;
+      const bridgeW = pick([6.5, 7.5, 8.5]);
+
+      // Floor 2 Balconies & Center Hub
+      pushBox(-sideBalcX, 5.75, 0, sideBalcW, 0.5, sideBalcL, true, theme.f2);
+      pushBox(sideBalcX, 5.75, 0, sideBalcW, 0.5, sideBalcL, true, theme.f2);
+      pushBox(0, 5.75, -nsBalcZ, nsBalcW, 0.5, nsBalcD, true, theme.f2);
+      pushBox(0, 5.75, nsBalcZ, nsBalcW, 0.5, nsBalcD, true, theme.f2);
+      pushBox(0, 5.75, 0, hubSize, 0.5, hubSize, true, theme.f2);
+
+      // 4 Floor 2 Bridges
+      const sideBridgeLen = sideInnerX - hubHalf;
+      const nsBridgeLen = nsInnerZ - hubHalf;
+      pushBox(-(hubHalf + sideBridgeLen / 2), 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
+      pushBox(hubHalf + sideBridgeLen / 2, 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
+      pushBox(0, 5.75, -(hubHalf + nsBridgeLen / 2), bridgeW, 0.5, nsBridgeLen, true, theme.f2);
+      pushBox(0, 5.75, hubHalf + nsBridgeLen / 2, bridgeW, 0.5, nsBridgeLen, true, theme.f2);
+
+      // 4 Unobstructed Staircases: Floor 1 -> Floor 2
+      const stairL = 14;
+      const stairZ = sideBalcL / 2 + stairL / 2;
+      pushStair(-sideBalcX, -stairZ, 6, stairL, 0, 6, 'z', 1, theme.f2);
+      pushStair(-sideBalcX, stairZ, 6, stairL, 0, 6, 'z', -1, theme.f2);
+      pushStair(sideBalcX, -stairZ, 6, stairL, 0, 6, 'z', 1, theme.f2);
+      pushStair(sideBalcX, stairZ, 6, stairL, 0, 6, 'z', -1, theme.f2);
+
+      // Floor 2 Cover Parapets + 2 Secret Balcony Sniper Cubbies
+      pushBox(-(sideInnerX + 0.4), 6.75, -12, 0.8, 1.5, 9);
+      pushBox(-(sideInnerX + 0.4), 6.75, 12, 0.8, 1.5, 9);
+      pushBox(sideInnerX + 0.4, 6.75, -12, 0.8, 1.5, 9);
+      pushBox(sideInnerX + 0.4, 6.75, 12, 0.8, 1.5, 9);
+      pushBox(16, 7.6, -(nsBalcZ - 2.2), 8, 3.2, 0.8);
+      pushBox(12, 7.6, -(nsBalcZ + 1.5), 0.8, 3.2, 7.5);
+      pushBox(-16, 7.6, nsBalcZ - 2.2, 8, 3.2, 0.8);
+      pushBox(-12, 7.6, nsBalcZ + 1.5, 0.8, 3.2, 7.5);
+
+      // Floor 3 Tower, Upper Balconies & Skybridges
+      const towerSize = pick([16, 18]);
+      const towerHalf = towerSize / 2;
+      const skyW = pick([5, 6]);
+      pushBox(0, 11.75, 0, towerSize, 0.5, towerSize, true, theme.f3);
+      pushBox(-44, 11.75, 0, 16, 0.5, 22, true, theme.f3);
+      pushBox(44, 11.75, 0, 16, 0.5, 22, true, theme.f3);
+      const skyLen = 36 - towerHalf;
+      pushBox(-(towerHalf + skyLen / 2), 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
+      pushBox(towerHalf + skyLen / 2, 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
+
+      // Floor 2 -> Floor 3 Staircases + Landings
+      const f3StairStartZ = nsInnerZ;
+      const f3StairLen = 16;
+      const f3StairEndZ = f3StairStartZ - f3StairLen;
+      const f3LandingLen = Math.max(8, f3StairEndZ - (towerHalf - 4));
+      const f3LandingCenterZ = f3StairEndZ - f3LandingLen / 2;
+      pushBox(-(towerHalf + 4), 11.75, -f3LandingCenterZ, 8, 0.5, f3LandingLen, true, theme.f3);
+      pushBox(towerHalf + 4, 11.75, f3LandingCenterZ, 8, 0.5, f3LandingLen, true, theme.f3);
+      pushStair(-(towerHalf + 5), -(f3StairStartZ - f3StairLen / 2), 5, f3StairLen, 6, 12, 'z', 1, theme.f3);
+      pushStair(towerHalf + 5, f3StairStartZ - f3StairLen / 2, 5, f3StairLen, 6, 12, 'z', -1, theme.f3);
+
+      // Floor 3 Cover Parapets
+      pushBox(0, 12.8, -(towerHalf - 0.4), 7, 1.6, 0.7);
+      pushBox(0, 12.8, towerHalf - 0.4, 7, 1.6, 0.7);
+      pushBox(-36.4, 12.8, -7.2, 0.7, 1.6, 6);
+      pushBox(-36.4, 12.8, 7.2, 0.7, 1.6, 6);
+      pushBox(36.4, 12.8, -7.2, 0.7, 1.6, 6);
+      pushBox(36.4, 12.8, 7.2, 0.7, 1.6, 6);
+
+      // Floor 1 Center Pillars + Secret Under-Tower Shadow Vault
+      const pilOff = hubHalf - 1.2;
+      pushBox(-pilOff, 2.75, -pilOff, 2.2, 5.5, 2.2);
+      pushBox(pilOff, 2.75, -pilOff, 2.2, 5.5, 2.2);
+      pushBox(-pilOff, 2.75, pilOff, 2.2, 5.5, 2.2);
+      pushBox(pilOff, 2.75, pilOff, 2.2, 5.5, 2.2);
+
+      const vaultWallW = hubSize - 7.5;
+      pushBox(-2.2, 2.75, -pilOff, vaultWallW, 5.5, 1.1);
+      pushBox(2.2, 2.75, pilOff, vaultWallW, 5.5, 1.1);
+      pushBox(-pilOff, 2.75, 2.2, 1.1, 5.5, vaultWallW);
+      pushBox(pilOff, 2.75, -2.2, 1.1, 5.5, vaultWallW);
+      clearZones.push({ minX: -hubHalf - 2, maxX: hubHalf + 2, minZ: -hubHalf - 2, maxZ: hubHalf + 2 });
+
+      // 4 Secret Corner Ambush Rooms (enclosed hideouts with roof & firing peek slit!)
+      const cornerSpecs = [
+        { sx: -1, sz: -1 }, { sx: 1, sz: 1 }, { sx: 1, sz: -1 }, { sx: -1, sz: 1 }
+      ];
+      for (const cs of cornerSpecs) {
+        const cx = cs.sx * 53;
+        const cz = cs.sz * 53;
+        pushBox(cx, 0.7, cs.sz * 47.5, 10, 1.4, 1.0);
+        pushBox(cx, 4.0, cs.sz * 47.5, 10, 2.8, 1.0);
+        pushBox(cs.sx * 47.5, 2.7, cs.sz * 51.2, 1.0, 5.4, 6.8);
+        pushBox(cx, 5.3, cz, 12, 0.5, 12);
+        clearZones.push({ minX: Math.min(cx - 7, cs.sx * 46), maxX: Math.max(cx + 7, cs.sx * 46), minZ: Math.min(cz - 7, cs.sz * 46), maxZ: Math.max(cz + 7, cs.sz * 46) });
+      }
+
+      // 2 Hidden Under-Balcony Shadow Bunkers
+      for (const side of [-1, 1]) {
+        const bx = side * (sideBalcX + 2.5);
+        const bz = (side === -1 ? 1 : -1) * (rng() < 0.5 ? 10 : -10);
+        pushBox(bx - side * 5.2, 2.75, bz, 1.0, 5.5, 8.5);
+        pushBox(bx, 2.75, bz + 4.5, 9.5, 5.5, 1.0);
+        pushBox(bx, 0.75, bz - 4.5, 6.2, 1.5, 1.0);
+        clearZones.push({ minX: bx - 7, maxX: bx + 7, minZ: bz - 7, maxZ: bz + 7 });
+      }
+
+      // 10 Spawns
+      pushSpawn(0, 0, -45);
+      pushSpawn(0, 0, 45);
+      pushSpawn(-28, 0, -28);
+      pushSpawn(28, 0, 28);
+      pushSpawn(28, 0, -28);
+      pushSpawn(-28, 0, 28);
+      pushSpawn(-sideBalcX, 6, -10);
+      pushSpawn(sideBalcX, 6, 10);
+      pushSpawn(-8, 6, -nsBalcZ);
+      pushSpawn(8, 6, nsBalcZ);
+
+      // 8 Chests (including Secret Corner Rooms & Under-Tower Vault)
+      pushChest(-54, 0, -54, -51.5, -51.5, Math.PI * 0.25, false);
+      pushChest(54, 0, 54, 51.5, 51.5, -Math.PI * 0.75, false);
+      pushChest(0, 0, 0, 2.4, 0, Math.PI * 0.5, false);
+      pushChest(-(sideBalcX + 4), 6, 0, -(sideBalcX + 1), 0, Math.PI * 0.5, false);
+      pushChest(sideBalcX + 4, 6, 0, sideBalcX + 1, 0, -Math.PI * 0.5, false);
+      pushChest(0, 6, -(nsBalcZ + 3), 0, -nsBalcZ, 0, false);
+      pushChest(0, 6, nsBalcZ + 3, 0, nsBalcZ, Math.PI, false);
+      pushChest(0, 12, 0, 0, 2.8, 0, true);
+
+      // Random Floor 1 Cover Walls, L-Bunkers & Pillars
+      const coverCount = 12 + Math.floor(rng() * 7);
+      for (let i = 0; i < coverCount; i++) {
+        const cx = Math.round(randRange(-36, 36));
+        const cz = Math.round(randRange(-36, 36));
+        const shape = Math.floor(rng() * 3);
+        const horiz = rng() < 0.5;
+        const w = shape === 2 ? 3.2 : (horiz ? randRange(6, 10) : 1.5);
+        const d = shape === 2 ? 3.2 : (horiz ? 1.5 : randRange(6, 10));
+        const h = shape === 2 ? 5.4 : randRange(3.2, 4.4);
+        if (overlapsClearZone(cx, cz, w + 2, d + 2)) continue;
+        pushBox(cx, h / 2, cz, w, h, d);
+        clearZones.push({ minX: cx - w / 2 - 2.5, maxX: cx + w / 2 + 2.5, minZ: cz - d / 2 - 2.5, maxZ: cz + d / 2 + 2.5 });
+        if (shape === 1) {
+          const lx = cx + (horiz ? w / 2 : 3.2);
+          const lz = cz + (horiz ? 3.2 : d / 2);
+          const lw = horiz ? 1.5 : 5.5;
+          const ld = horiz ? 5.5 : 1.5;
+          if (!overlapsClearZone(lx, lz, lw, ld)) {
+            pushBox(lx, h / 2, lz, lw, h, ld);
+          }
+        }
+      }
+
+      return { seed, rot, theme, boxes, stairs, chests, spawns };
+    }
+
+    let CHEST_DATA = [];
     const chestMeshes = [];
 
     function buildChests() {
@@ -1589,11 +1790,43 @@
         lidPivot.add(lid, lidGold);
         group.add(lidPivot);
 
-        scene.add(group);
+        mapGroup.add(group);
         chestMeshes.push({ data: c, group, lidPivot });
       });
     }
-    buildChests();
+
+    function rebuildMap(seed) {
+      scene.remove(mapGroup);
+      mapGroup = new THREE.Group();
+      scene.add(mapGroup);
+
+      COLLIDERS.length = 0;
+      RAMPS.length = 0;
+      WORLD_MESHES.length = 0;
+      chestMeshes.length = 0;
+
+      const layout = generateMapLayout(seed);
+      SPAWN_POINTS = layout.spawns;
+      CHEST_DATA = layout.chests;
+
+      pt1.color.setHex(layout.theme.l1);
+      pt2.color.setHex(layout.theme.l2);
+
+      // Spacious Ground Floor (120 x 120)
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), floorMat);
+      ground.rotation.x = -Math.PI / 2;
+      mapGroup.add(ground);
+      WORLD_MESHES.push(ground);
+
+      for (const b of layout.boxes) {
+        addBox(b.x, b.y, b.z, b.w, b.h, b.d, b.isFloor, b.neonColor);
+      }
+      for (const st of layout.stairs) {
+        addStaircase(st.x, st.z, st.width, st.length, st.yBottom, st.yTop, st.axis, st.dir, st.railColor);
+      }
+      buildChests();
+    }
+    rebuildMap(Math.floor(Math.random() * 2147483646) + 1);
 
     // =========================================================
     // DROPPED WEAPON PICKUPS IN THE 3D WORLD
@@ -1851,25 +2084,90 @@
     // =========================================================
     const entities = {}; // id -> { data, group, headMesh, bodyMesh, hpSprite, hpCanvas, hpCtx, hpTex, materials, fadingOut, fadeTimer }
     const koParticles = [];
+    const fxRings = [];
+    const fxLights = [];
+    const MAX_FX_PARTICLES = 220;
 
-    function spawnKOParticles(x, y, z, colorHex) {
+    function spawnShockwaveRing(x, y, z, colorHex, startRadius = 0.2, endRadius = 2.6, duration = 0.35, horizontal = true) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(colorHex),
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.72, 1.0, 24), mat);
+      mesh.position.set(x, y, z);
+      if (horizontal) mesh.rotation.x = -Math.PI / 2;
+      else mesh.lookAt(camera.position);
+      mesh.scale.setScalar(startRadius);
+      scene.add(mesh);
+      fxRings.push({ mesh, mat, startRadius, endRadius, life: duration, maxLife: duration, billboard: !horizontal });
+    }
+
+    function spawnFXLight(x, y, z, colorHex, intensity = 3.5, distance = 16, duration = 0.24) {
+      if (fxLights.length >= 4) {
+        const old = fxLights.shift();
+        scene.remove(old.light);
+      }
+      const light = new THREE.PointLight(new THREE.Color(colorHex), intensity, distance);
+      light.position.set(x, y, z);
+      scene.add(light);
+      fxLights.push({ light, maxIntensity: intensity, life: duration, maxLife: duration });
+    }
+
+    function spawnSparkBurst(x, y, z, colorHex, count = 8, speed = 4.2, gravity = 8.0, sizeBase = 0.06, lifeBase = 0.32, upwardBias = 1.2) {
       const col = new THREE.Color(colorHex);
-      for (let i = 0; i < 16; i++) {
-        const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95 });
-        const size = 0.08 + Math.random() * 0.1;
-        const m = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), mat);
-        m.position.set(x + (Math.random() - 0.5) * 0.7, y + 0.6 + Math.random() * 1.4, z + (Math.random() - 0.5) * 0.7);
+      const white = new THREE.Color(0xffffff);
+      for (let i = 0; i < count; i++) {
+        if (koParticles.length >= MAX_FX_PARTICLES) {
+          const oldest = koParticles.shift();
+          scene.remove(oldest.mesh);
+        }
+        const useWhite = i % 3 === 0;
+        const mat = new THREE.MeshBasicMaterial({
+          color: useWhite ? white : col,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const sz = sizeBase * (0.7 + Math.random() * 0.7);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), mat);
+        m.position.set(x + (Math.random() - 0.5) * 0.22, y + (Math.random() - 0.5) * 0.22, z + (Math.random() - 0.5) * 0.22);
         scene.add(m);
+        const maxLife = lifeBase * (0.75 + Math.random() * 0.5);
         koParticles.push({
           mesh: m,
           mat,
-          vx: (Math.random() - 0.5) * 3.8,
-          vy: 1.0 + Math.random() * 3.2,
-          vz: (Math.random() - 0.5) * 3.8,
-          life: 0.75 + Math.random() * 0.3,
-          maxLife: 0.95
+          vx: (Math.random() - 0.5) * speed * 2,
+          vy: upwardBias + (Math.random() - 0.3) * speed * 1.3,
+          vz: (Math.random() - 0.5) * speed * 2,
+          gravity,
+          life: maxLife,
+          maxLife
         });
       }
+    }
+
+    function spawnKOParticles(x, y, z, colorHex) {
+      // Dramatic neon shard explosion + expanding shockwave ring + dynamic flash
+      spawnSparkBurst(x, y + 1.2, z, colorHex, 28, 5.2, 5.0, 0.12, 0.85, 2.2);
+      spawnShockwaveRing(x, y + 0.2, z, colorHex, 0.35, 4.2, 0.48, true);
+      spawnShockwaveRing(x, y + 1.3, z, '#ffffff', 0.2, 2.5, 0.32, false);
+      spawnFXLight(x, y + 1.4, z, colorHex, 4.8, 22, 0.35);
+    }
+
+    function spawnChestBurst(x, y, z) {
+      spawnSparkBurst(x, y + 1.0, z, '#ffdd44', 18, 3.4, 3.2, 0.09, 0.72, 3.2);
+      spawnShockwaveRing(x, y + 0.15, z, '#ffbb00', 0.3, 3.2, 0.45, true);
+      spawnFXLight(x, y + 1.4, z, '#ffdd44', 3.6, 16, 0.32);
+    }
+
+    function spawnRespawnFX(x, y, z, colorHex) {
+      spawnSparkBurst(x, y + 0.8, z, colorHex, 14, 2.2, -2.5, 0.09, 0.65, 2.8);
+      spawnShockwaveRing(x, y + 0.12, z, colorHex, 0.25, 2.4, 0.42, true);
     }
 
     function createArmorAvatar(p) {
@@ -1963,6 +2261,7 @@
       ent.group.rotation.x = 0;
       for (const m of ent.materials) m.opacity = 1;
       ent.group.visible = true;
+      spawnRespawnFX(ent.group.position.x, ent.group.position.y, ent.group.position.z, ent.data.color);
     }
 
     function drawEntityHP(ent) {
@@ -2050,6 +2349,7 @@
       // Clip beam against arena walls, pillars, and floors so lasers never pass through walls
       const dirNorm = dirVec.divideScalar(dist);
       const clipStart = start.clone().addScaledVector(dirNorm, 0.06);
+      let hitWall = false;
       if (dist > 0.1) {
         beamClipRaycaster.set(clipStart, dirNorm);
         beamClipRaycaster.far = dist - 0.06;
@@ -2057,8 +2357,15 @@
         if (wallHits.length > 0) {
           end.copy(wallHits[0].point);
           dist = start.distanceTo(end);
+          hitWall = true;
           if (dist < 0.05) return;
         }
+      }
+
+      // Wall/floor impact sparks + quick glow ring
+      if (hitWall || dist < 115) {
+        spawnSparkBurst(end.x, end.y, end.z, colorHex, hitWall ? 6 : 4, 3.0, 9.0, 0.055, 0.24, 0.8);
+        if (hitWall) spawnShockwaveRing(end.x, end.y, end.z, colorHex, 0.08, 0.55, 0.18, false);
       }
 
       const geo = new THREE.CylinderGeometry(0.045, 0.045, dist, 6);
@@ -2146,10 +2453,10 @@
 
     function startLocalKO(durationMs = 2500) {
       localPlayer.dead = true;
+      localKOStreak = 0;
       mouseDown = false;
       localKOStart = performance.now();
       localKODuration = durationMs;
-      MUSIC.setMode('ko');
       muzzleFlashLife = 0;
       muzzleFlashCore.visible = false;
       muzzleFlashGlow.visible = false;
@@ -2334,6 +2641,38 @@
       }, 800);
     }
 
+    let koDeclTimer = null;
+    let localKOStreak = 0;
+    function showKODeclaration(victimName, isHeadshot) {
+      localKOStreak++;
+      const el = document.getElementById('ko-declaration');
+      const mainEl = document.getElementById('ko-decl-main');
+      const subEl = document.getElementById('ko-decl-sub');
+      const streakEl = document.getElementById('ko-decl-streak');
+
+      mainEl.textContent = isHeadshot ? 'HEADSHOT KO!' : 'KO!';
+      mainEl.style.color = isHeadshot ? '#ffdd00' : '#ff2a55';
+      mainEl.style.textShadow = isHeadshot
+        ? '0 0 24px #ffaa00, 0 0 48px #ff2200, 0 0 8px #ffffff'
+        : '0 0 22px #ff2a55, 0 0 46px #ff0044, 0 0 8px #ffffff';
+      subEl.textContent = `ELIMINATED ${victimName}  +100 PTS`;
+
+      if (localKOStreak === 2) streakEl.textContent = 'DOUBLE KO!';
+      else if (localKOStreak === 3) streakEl.textContent = 'TRIPLE KO!';
+      else if (localKOStreak >= 4) streakEl.textContent = `${localKOStreak} KO STREAK!`;
+      else streakEl.textContent = '';
+
+      el.classList.remove('show');
+      void el.offsetWidth; // Reflow to replay slam animation cleanly
+      el.classList.add('show');
+      triggerFlash(isHeadshot ? '#ffdd00' : '#00ffff', 0.16);
+
+      clearTimeout(koDeclTimer);
+      koDeclTimer = setTimeout(() => {
+        el.classList.remove('show');
+      }, 1750);
+    }
+
     let subTimer = null;
     function showBanner(msg, color = '#00ffff') {
       const el = document.getElementById('banner-sub');
@@ -2453,6 +2792,7 @@
       if (now < ch.data.openUntil) return;
       ch.data.openUntil = now + 18000;
       SFX.chest();
+      spawnChestBurst(ch.data.x, ch.data.y, ch.data.z);
       triggerFlash('#ffbb00', 0.22);
 
       if (mode === 'online' && socket) {
@@ -2489,6 +2829,8 @@
           setLocalWeapon(newIdx);
           // Drop your previous weapon at the pickup spot
           spawnOfflineDroppedWeapon(oldIdx, dx, dy, dz, { x: localPlayer.x, y: localPlayer.y + 0.9, z: localPlayer.z });
+          spawnSparkBurst(dx, dy + 0.7, dz, WEAPONS[newIdx].rarityColor, 14, 3.2, 4.5, 0.08, 0.45, 1.8);
+          spawnShockwaveRing(dx, dy + 0.15, dz, WEAPONS[newIdx].rarityColor, 0.25, 2.0, 0.32, true);
           SFX.pickup();
           triggerFlash(WEAPONS[newIdx].rarityColor, 0.22);
           showBanner(`EQUIPPED ${WEAPONS[newIdx].name} (DROPPED ${WEAPONS[oldIdx].name})`, WEAPONS[newIdx].rarityColor);
@@ -2618,9 +2960,12 @@
           if (isHead) {
             SFX.head();
             showHeadshotText(dmg);
+            spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, '#ffdd00', 14, 4.6, 6.5, 0.08, 0.36, 1.5);
+            spawnShockwaveRing(hit.point.x, hit.point.y, hit.point.z, '#ffdd00', 0.12, 1.15, 0.24, false);
           } else {
             SFX.hit();
             showHitText(dmg);
+            spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, localPlayer.color, 9, 3.6, 7.5, 0.065, 0.28, 1.0);
           }
 
           if (mode === 'online' && socket) {
@@ -2818,9 +3163,9 @@
       SFX.hurt();
 
       if (knockback) {
-        localPlayer.vx += knockback.x * 16;
-        localPlayer.vy += (knockback.y || 0.2) * 8;
-        localPlayer.vz += knockback.z * 16;
+        localPlayer.vx += knockback.x * 20;
+        localPlayer.vy += (knockback.y || 0.25) * 10;
+        localPlayer.vz += knockback.z * 20;
       }
 
       if (isFall) showBanner(`FALL DAMAGE -${dmg}`, '#ff4444');
@@ -3124,6 +3469,16 @@
         scene.remove(worldMuzzleFlashes[i].sprite);
         worldMuzzleFlashes.splice(i, 1);
       }
+      for (let i = fxRings.length - 1; i >= 0; i--) {
+        scene.remove(fxRings[i].mesh);
+        fxRings.splice(i, 1);
+      }
+      for (let i = fxLights.length - 1; i >= 0; i--) {
+        scene.remove(fxLights[i].light);
+        fxLights.splice(i, 1);
+      }
+      localKOStreak = 0;
+      document.getElementById('ko-declaration').classList.remove('show');
 
       mode = null;
       MUSIC.setMode('menu');
@@ -3155,6 +3510,7 @@
     function startOfflineMode() {
       clearWinnerStage();
       clearArenaEntities();
+      rebuildMap(Math.floor(Math.random() * 2147483646) + 1);
       mode = 'offline';
       localPlayer.id = 'local';
       localPlayer.name = getChosenUsername('YOU');
@@ -3204,8 +3560,8 @@
         takeLocalDamage(dmg, knockback, false);
       } else {
         if (knockback) {
-          victim.x = Math.max(-57, Math.min(57, victim.x + knockback.x * 2.2));
-          victim.z = Math.max(-57, Math.min(57, victim.z + knockback.z * 2.2));
+          victim.x = Math.max(-57, Math.min(57, victim.x + knockback.x * 2.8));
+          victim.z = Math.max(-57, Math.min(57, victim.z + knockback.z * 2.8));
         }
         drawEntityHP(entities[victim.id]);
       }
@@ -3230,6 +3586,9 @@
       );
 
       addKillFeed(`${attacker ? attacker.name : 'GRAVITY'} KO'd ${victim.name}${headshot ? ' [HEADSHOT]' : ''}`);
+      if (attacker && attacker.id === localPlayer.id && victim.id !== localPlayer.id) {
+        showKODeclaration(victim.name, headshot);
+      }
 
       const RESPAWN_MS = 2500;
       if (victim.id === localPlayer.id) {
@@ -3357,7 +3716,7 @@
             const isHead = Math.random() < 0.14;
             const dmg = isHead ? 22 : 11;
             const len = Math.max(0.1, Math.hypot(nearest.x - bot.x, nearest.z - bot.z));
-            const kb = { x: (nearest.x - bot.x) / len * 0.65, y: 0.2, z: (nearest.z - bot.z) / len * 0.65 };
+            const kb = { x: (nearest.x - bot.x) / len * 0.85, y: 0.28, z: (nearest.z - bot.z) / len * 0.85 };
             applyOfflineDamage(bot, nearest, dmg, isHead, kb);
           }
         }
@@ -3522,6 +3881,7 @@
 
         clearWinnerStage();
         clearArenaEntities();
+        if (data.mapSeed) rebuildMap(data.mapSeed);
         mode = 'online';
         localPlayer.id = myOnlineSocketId || socket.id;
         const me = data.players[localPlayer.id];
@@ -3656,9 +4016,9 @@
         const kby = (d[3] || 0) / 100;
         const kbz = (d[4] || 0) / 100;
         if (kbx || kby || kbz) {
-          localPlayer.vx += kbx * 16;
-          localPlayer.vy += (kby || 0.2) * 8;
-          localPlayer.vz += kbz * 16;
+          localPlayer.vx += kbx * 20;
+          localPlayer.vy += (kby || 0.25) * 10;
+          localPlayer.vz += kbz * 20;
         }
         if (d[1]) showBanner('HIT BY HEADSHOT!', '#ff3344');
         updateHUD();
@@ -3675,6 +4035,9 @@
         const victimName = victimObj ? victimObj.name : 'PLAYER';
 
         addKillFeed(`${attackerName} KO'd ${victimName}${k[2] ? ' [HEADSHOT]' : ''}`);
+        if (attackerId === localPlayer.id && victimId !== localPlayer.id) {
+          showKODeclaration(victimName, !!k[2]);
+        }
         if (victimId === localPlayer.id) {
           startLocalKO(k[3] || 2500);
         } else if (entities[victimId]) {
@@ -3708,7 +4071,10 @@
 
       socket.on('co', (c) => {
         const ch = CHEST_DATA.find(x => x.id === c[0]);
-        if (ch) ch.openUntil = c[1];
+        if (ch) {
+          ch.openUntil = c[1];
+          spawnChestBurst(ch.x, ch.y, ch.z);
+        }
       });
 
       socket.on('ws', (tuple) => {
@@ -3729,6 +4095,8 @@
         const w = WEAPONS[info[0]] || WEAPONS[0];
         const prev = WEAPONS[info[1]] || WEAPONS[0];
         setLocalWeapon(info[0]);
+        spawnSparkBurst(localPlayer.x, localPlayer.y + 0.8, localPlayer.z, w.rarityColor, 14, 3.2, 4.5, 0.08, 0.45, 1.8);
+        spawnShockwaveRing(localPlayer.x, localPlayer.y + 0.15, localPlayer.z, w.rarityColor, 0.25, 2.0, 0.32, true);
         SFX.pickup();
         triggerFlash(w.rarityColor, 0.22);
         showBanner(`EQUIPPED ${w.name} (DROPPED ${prev.name})`, w.rarityColor);
@@ -4021,7 +4389,7 @@
         }
       }
 
-      // Update KO dissolve neon particles
+      // Update KO / impact / sparkle particles
       for (let i = koParticles.length - 1; i >= 0; i--) {
         const pt = koParticles[i];
         pt.life -= dt;
@@ -4032,10 +4400,40 @@
           pt.mesh.position.x += pt.vx * dt;
           pt.mesh.position.y += pt.vy * dt;
           pt.mesh.position.z += pt.vz * dt;
-          pt.vy -= 3.2 * dt;
-          pt.mesh.rotation.x += dt * 4;
-          pt.mesh.rotation.y += dt * 5;
-          pt.mat.opacity = Math.max(0, pt.life / pt.maxLife);
+          pt.vy -= (pt.gravity !== undefined ? pt.gravity : 4.2) * dt;
+          pt.mesh.rotation.x += dt * 5;
+          pt.mesh.rotation.y += dt * 6;
+          const frac = Math.max(0, pt.life / pt.maxLife);
+          pt.mat.opacity = frac;
+          pt.mesh.scale.setScalar(0.35 + 0.65 * frac);
+        }
+      }
+
+      // Update expanding shockwave rings
+      for (let i = fxRings.length - 1; i >= 0; i--) {
+        const r = fxRings[i];
+        r.life -= dt;
+        if (r.life <= 0) {
+          scene.remove(r.mesh);
+          fxRings.splice(i, 1);
+        } else {
+          const prog = 1 - (r.life / r.maxLife);
+          const sc = r.startRadius + (r.endRadius - r.startRadius) * (1 - Math.pow(1 - prog, 2));
+          r.mesh.scale.setScalar(sc);
+          r.mat.opacity = (1 - prog) * 0.9;
+          if (r.billboard) r.mesh.lookAt(camera.position);
+        }
+      }
+
+      // Fade dynamic FX flash lights
+      for (let i = fxLights.length - 1; i >= 0; i--) {
+        const fl = fxLights[i];
+        fl.life -= dt;
+        if (fl.life <= 0) {
+          scene.remove(fl.light);
+          fxLights.splice(i, 1);
+        } else {
+          fl.light.intensity = fl.maxIntensity * (fl.life / fl.maxLife);
         }
       }
 
