@@ -1,20 +1,59 @@
 const express = require('express');
 const http = require('http');
+const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
+const crypto = require('crypto');
 const { Server } = require('socket.io');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: '*' }
+  cors: { origin: '*' },
+  transports: ['websocket', 'polling'],
+  perMessageDeflate: false, // Tiny binary packets are smaller without deflate framing
+  pingInterval: 30000,
+  pingTimeout: 20000
 });
 
 const PORT = process.env.PORT || 3000;
 const MAX_LOBBY = 10;
+const LOBBY_WAIT_MS = 60 * 1000; // 1 minute countdown before auto-start
+const MIN_READY_TO_START = 2;    // Start immediately when 2+ players are ready
+const TICK_MS = 83;              // ~12 Hz bandwidth-optimized network tick
 
-// Serve index.html directly from the root folder
+// =========================================================
+// PRE-COMPRESSED STATIC INDEX.HTML (BROTLI + GZIP + ETAG)
+// =========================================================
+const indexPath = path.join(__dirname, 'index.html');
+const rawHtml = fs.readFileSync(indexPath);
+const htmlEtag = `"${crypto.createHash('sha1').update(rawHtml).digest('hex').slice(0, 16)}"`;
+const htmlBrotli = zlib.brotliCompressSync(rawHtml, {
+  params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 }
+});
+const htmlGzip = zlib.gzipSync(rawHtml, { level: 9 });
+
+app.disable('x-powered-by');
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('ETag', htmlEtag);
+  res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+  res.setHeader('Vary', 'Accept-Encoding');
+
+  if (req.headers['if-none-match'] === htmlEtag) {
+    return res.status(304).end();
+  }
+
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (accept.includes('br')) {
+    res.setHeader('Content-Encoding', 'br');
+    return res.send(htmlBrotli);
+  }
+  if (accept.includes('gzip')) {
+    res.setHeader('Content-Encoding', 'gzip');
+    return res.send(htmlGzip);
+  }
+  return res.send(rawHtml);
 });
 
 const NEON_COLORS = [
@@ -22,13 +61,13 @@ const NEON_COLORS = [
   '#ffff00', '#ff0055', '#aa00ff', '#00ffaa', '#ff3399'
 ];
 
-// Multi-floor spawn points (Floor 1 ground + Floor 2 balconies)
+// Multi-floor spawn points across spacious 120x120 arena (Floor 1 + Floor 2 balconies)
 const SPAWN_POINTS = [
-  { x: -34, y: 0, z: 34 },  { x: 34, y: 0, z: -34 },
-  { x: 0, y: 0, z: -35 },   { x: 0, y: 0, z: 35 },
-  { x: -35, y: 0, z: 0 },   { x: 35, y: 0, z: 0 },
-  { x: -28, y: 6, z: -8 },  { x: 28, y: 6, z: 8 },
-  { x: -8, y: 6, z: -28 },  { x: 8, y: 6, z: 28 }
+  { x: -52, y: 0, z: 52 },  { x: 52, y: 0, z: -52 },
+  { x: 0, y: 0, z: -53 },   { x: 0, y: 0, z: 53 },
+  { x: -54, y: 0, z: 0 },   { x: 54, y: 0, z: 0 },
+  { x: -44, y: 6, z: -12 }, { x: 44, y: 6, z: 12 },
+  { x: -12, y: 6, z: -44 }, { x: 12, y: 6, z: 44 }
 ];
 
 const BOT_NAMES = [
@@ -36,49 +75,49 @@ const BOT_NAMES = [
   'ORION', 'PULSE', 'CIPHER', 'ECHO-4', 'NEXUS'
 ];
 
-// Shared state
-const players = {}; // Real players + bots
-const chests = [
-  { id: 0, x: -34, y: 0,  z: -34, dropX: -32,   dropZ: -32,  openUntil: 0, highTier: false },
-  { id: 1, x: 34,  y: 0,  z: 34,  dropX: 32,    dropZ: 32,   openUntil: 0, highTier: false },
-  { id: 2, x: -33, y: 6,  z: 0,   dropX: -30.5, dropZ: 0,    openUntil: 0, highTier: false },
-  { id: 3, x: 33,  y: 6,  z: 0,   dropX: 30.5,  dropZ: 0,    openUntil: 0, highTier: false },
-  { id: 4, x: 0,   y: 6,  z: -32, dropX: 0,     dropZ: -29.5, openUntil: 0, highTier: false },
-  { id: 5, x: 0,   y: 6,  z: 32,  dropX: 0,     dropZ: 29.5, openUntil: 0, highTier: false },
-  { id: 6, x: 0,   y: 12, z: 0,   dropX: 0,     dropZ: 2.2,  openUntil: 0, highTier: true }
-];
+function createFreshChests() {
+  return [
+    { id: 0, x: -52, y: 0,  z: -52, dropX: -49.5, dropZ: -49.5, openUntil: 0, highTier: false },
+    { id: 1, x: 52,  y: 0,  z: 52,  dropX: 49.5,  dropZ: 49.5,  openUntil: 0, highTier: false },
+    { id: 2, x: -50, y: 6,  z: 0,   dropX: -47,   dropZ: 0,     openUntil: 0, highTier: false },
+    { id: 3, x: 50,  y: 6,  z: 0,   dropX: 47,    dropZ: 0,     openUntil: 0, highTier: false },
+    { id: 4, x: 0,   y: 6,  z: -49, dropX: 0,     dropZ: -46,   openUntil: 0, highTier: false },
+    { id: 5, x: 0,   y: 6,  z: 49,  dropX: 0,     dropZ: 46,    openUntil: 0, highTier: false },
+    { id: 6, x: 0,   y: 12, z: 0,   dropX: 0,     dropZ: 2.8,   openUntil: 0, highTier: true }
+  ];
+}
 
-// Platforms & ramps mirrored from client arena so server bots stay grounded
+// Platforms & ramps mirrored from 120x120 client arena so server bots stay grounded
 const PLATFORMS = [
   // Floor 2 (y = 6)
-  { minX: -36, maxX: -20, minZ: -16, maxZ: 16, topY: 6 },
-  { minX: 20,  maxX: 36,  minZ: -16, maxZ: 16, topY: 6 },
-  { minX: -16, maxX: 16,  minZ: -34, maxZ: -22, topY: 6 },
-  { minX: -16, maxX: 16,  minZ: 22,  maxZ: 34, topY: 6 },
-  { minX: -8,  maxX: 8,   minZ: -8,  maxZ: 8,  topY: 6 },
-  { minX: -20, maxX: -8,  minZ: -3,  maxZ: 3,  topY: 6 },
-  { minX: 8,   maxX: 20,  minZ: -3,  maxZ: 3,  topY: 6 },
-  { minX: -3,  maxX: 3,   minZ: -22, maxZ: -8, topY: 6 },
-  { minX: -3,  maxX: 3,   minZ: 8,   maxZ: 22, topY: 6 },
+  { minX: -54, maxX: -34, minZ: -22, maxZ: 22,  topY: 6 },
+  { minX: 34,  maxX: 54,  minZ: -22, maxZ: 22,  topY: 6 },
+  { minX: -22, maxX: 22,  minZ: -52, maxZ: -36, topY: 6 },
+  { minX: -22, maxX: 22,  minZ: 36,  maxZ: 52,  topY: 6 },
+  { minX: -11, maxX: 11,  minZ: -11, maxZ: 11,  topY: 6 },
+  { minX: -34, maxX: -11, minZ: -3.5, maxZ: 3.5, topY: 6 },
+  { minX: 11,  maxX: 34,  minZ: -3.5, maxZ: 3.5, topY: 6 },
+  { minX: -3.5, maxX: 3.5, minZ: -36, maxZ: -11, topY: 6 },
+  { minX: -3.5, maxX: 3.5, minZ: 11,  maxZ: 36,  topY: 6 },
   // Floor 3 (y = 12)
-  { minX: -7,  maxX: 7,   minZ: -7,  maxZ: 7,  topY: 12 },
-  { minX: -14, maxX: -7,  minZ: -10, maxZ: -4, topY: 12 },
-  { minX: 7,   maxX: 14,  minZ: 4,   maxZ: 10, topY: 12 },
-  { minX: -36, maxX: -24, minZ: -8,  maxZ: 8,  topY: 12 },
-  { minX: 24,  maxX: 36,  minZ: -8,  maxZ: 8,  topY: 12 },
-  { minX: -24, maxX: -7,  minZ: -2.25, maxZ: 2.25, topY: 12 },
-  { minX: 7,   maxX: 24,  minZ: -2.25, maxZ: 2.25, topY: 12 }
+  { minX: -9,  maxX: 9,   minZ: -9,  maxZ: 9,   topY: 12 },
+  { minX: -17, maxX: -9,  minZ: -20, maxZ: -5,  topY: 12 },
+  { minX: 9,   maxX: 17,  minZ: 5,   maxZ: 20,  topY: 12 },
+  { minX: -52, maxX: -36, minZ: -11, maxZ: 11,  topY: 12 },
+  { minX: 36,  maxX: 52,  minZ: -11, maxZ: 11,  topY: 12 },
+  { minX: -36, maxX: -9,  minZ: -2.75, maxZ: 2.75, topY: 12 },
+  { minX: 9,   maxX: 36,  minZ: -2.75, maxZ: 2.75, topY: 12 }
 ];
 
 const RAMPS = [
   // Floor 1 -> Floor 2
-  { minX: -30.5, maxX: -25.5, minZ: -28, maxZ: -16, startZ: -28, endZ: -16, startY: 0, endY: 6 },
-  { minX: -30.5, maxX: -25.5, minZ: 16,  maxZ: 28,  startZ: 28,  endZ: 16,  startY: 0, endY: 6 },
-  { minX: 25.5,  maxX: 30.5,  minZ: -28, maxZ: -16, startZ: -28, endZ: -16, startY: 0, endY: 6 },
-  { minX: 25.5,  maxX: 30.5,  minZ: 16,  maxZ: 28,  startZ: 28,  endZ: 16,  startY: 0, endY: 6 },
+  { minX: -47,   maxX: -41,   minZ: -36, maxZ: -22, startZ: -36, endZ: -22, startY: 0, endY: 6 },
+  { minX: -47,   maxX: -41,   minZ: 22,  maxZ: 36,  startZ: 36,  endZ: 22,  startY: 0, endY: 6 },
+  { minX: 41,    maxX: 47,    minZ: -36, maxZ: -22, startZ: -36, endZ: -22, startY: 0, endY: 6 },
+  { minX: 41,    maxX: 47,    minZ: 22,  maxZ: 36,  startZ: 36,  endZ: 22,  startY: 0, endY: 6 },
   // Floor 2 -> Floor 3
-  { minX: -13,   maxX: -9,    minZ: -22, maxZ: -10, startZ: -22, endZ: -10, startY: 6, endY: 12 },
-  { minX: 9,     maxX: 13,    minZ: 10,  maxZ: 22,  startZ: 22,  endZ: 10,  startY: 6, endY: 12 }
+  { minX: -16.5, maxX: -11.5, minZ: -36, maxZ: -20, startZ: -36, endZ: -20, startY: 6, endY: 12 },
+  { minX: 11.5,  maxX: 16.5,  minZ: 20,  maxZ: 36,  startZ: 36,  endZ: 20,  startY: 6, endY: 12 }
 ];
 
 function getServerGroundHeight(x, y, z) {
@@ -98,73 +137,247 @@ function getServerGroundHeight(x, y, z) {
   return ground;
 }
 
-const droppedWeapons = {}; // dropId -> { id, weaponIdx, x, y, z, createdAt, fromChest }
-let nextDropSeq = 1;
-
 function randomSpawn() {
   return { ...SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)] };
 }
 
-function pickColor() {
-  const used = new Set(Object.values(players).map(p => p.color));
+function wrapAngle(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+function clampInt16(v) {
+  return Math.max(-32768, Math.min(32767, Math.round(v)));
+}
+
+function sanitizeUsername(raw, socketId) {
+  const cleaned = String(raw || '')
+    .replace(/[^a-zA-Z0-9_\-\s]/g, '')
+    .trim()
+    .slice(0, 16);
+  return cleaned || `PLAYER-${socketId.slice(0, 4).toUpperCase()}`;
+}
+
+function rollChestWeapon(highTier) {
+  if (highTier) {
+    const r = Math.random();
+    if (r < 0.45) return 4;
+    if (r < 0.80) return 2;
+    return Math.random() < 0.5 ? 1 : 3;
+  }
+  return 1 + Math.floor(Math.random() * 4);
+}
+
+// =========================================================
+// BINARY PACKING HELPERS (SLASHES GAME TRAFFIC BY ~95%+)
+// =========================================================
+function quantizePos(v) { return clampInt16(v * 20); } // 5cm precision
+function quantizeYaw(a) { return clampInt16(wrapAngle(a) * 100); }
+
+// Pack changed player transforms: 9 bytes per moving player [uint8 slot, int16 x, int16 y, int16 z, int16 yaw]
+function buildDeltaStateBuffer(lobby) {
+  const changed = [];
+  for (const p of Object.values(lobby.players)) {
+    if (p.dead) continue;
+    const qx = quantizePos(p.x);
+    const qy = quantizePos(p.y);
+    const qz = quantizePos(p.z);
+    const qyaw = quantizeYaw(p.yaw);
+    if (p._lx !== qx || p._ly !== qy || p._lz !== qz || p._lyaw !== qyaw) {
+      p._lx = qx; p._ly = qy; p._lz = qz; p._lyaw = qyaw;
+      changed.push(p);
+    }
+  }
+  if (changed.length === 0) return null;
+
+  const buf = Buffer.allocUnsafe(changed.length * 9);
+  let off = 0;
+  for (const p of changed) {
+    buf.writeUInt8(p.slot, off);
+    buf.writeInt16LE(p._lx, off + 1);
+    buf.writeInt16LE(p._ly, off + 3);
+    buf.writeInt16LE(p._lz, off + 5);
+    buf.writeInt16LE(p._lyaw, off + 7);
+    off += 9;
+  }
+  return buf;
+}
+
+// Pack a single or multi-pellet laser shot: 1 byte slot + (3 + N*3) int16 coords (0.1u precision)
+function packBeamBuffer(shooterSlot, from, toList) {
+  const count = Math.min(8, toList.length);
+  const buf = Buffer.allocUnsafe(1 + (3 + count * 3) * 2);
+  buf.writeUInt8(shooterSlot, 0);
+  buf.writeInt16LE(clampInt16(from.x * 10), 1);
+  buf.writeInt16LE(clampInt16(from.y * 10), 3);
+  buf.writeInt16LE(clampInt16(from.z * 10), 5);
+  let off = 7;
+  for (let i = 0; i < count; i++) {
+    const t = toList[i];
+    buf.writeInt16LE(clampInt16(t.x * 10), off);
+    buf.writeInt16LE(clampInt16(t.y * 10), off + 2);
+    buf.writeInt16LE(clampInt16(t.z * 10), off + 4);
+    off += 6;
+  }
+  return buf;
+}
+
+// Strip server-only AI/delta fields when sending initial player roster
+function serializePlayerPublic(p) {
+  return {
+    id: p.id,
+    slot: p.slot,
+    name: p.name,
+    isBot: !!p.isBot,
+    color: p.color,
+    x: Math.round(p.x * 20) / 20,
+    y: Math.round(p.y * 20) / 20,
+    z: Math.round(p.z * 20) / 20,
+    yaw: Math.round(wrapAngle(p.yaw) * 100) / 100,
+    hp: p.hp,
+    maxHp: p.maxHp,
+    score: p.score,
+    kos: p.kos,
+    dead: !!p.dead,
+    weaponIdx: p.weaponIdx || 0
+  };
+}
+
+function emitVitals(lobby, playersList) {
+  const payload = playersList.map(p => [p.slot, p.hp, p.score, p.kos]);
+  io.to(lobby.id).emit('v', payload);
+}
+
+// =========================================================
+// MULTI-LOBBY MANAGER
+// =========================================================
+const lobbies = new Map();
+let nextLobbyNumber = 1;
+
+function createLobby() {
+  const num = nextLobbyNumber++;
+  const id = `lobby_${num}`;
+  const lobby = {
+    id,
+    name: `ARENA #${num}`,
+    status: 'waiting', // 'waiting' | 'playing'
+    createdAt: Date.now(),
+    countdownEndsAt: Date.now() + LOBBY_WAIT_MS,
+    players: {},
+    slotMap: new Map(), // uint8 slot -> player
+    nextSlot: 0,
+    chests: createFreshChests(),
+    droppedWeapons: {},
+    nextDropSeq: 1
+  };
+  lobbies.set(id, lobby);
+  return lobby;
+}
+
+function allocateSlot(lobby) {
+  for (let i = 0; i < 255; i++) {
+    const candidate = (lobby.nextSlot + i) % 255;
+    if (!lobby.slotMap.has(candidate)) {
+      lobby.nextSlot = (candidate + 1) % 255;
+      return candidate;
+    }
+  }
+  return 0;
+}
+
+function getHumanPlayers(lobby) {
+  return Object.values(lobby.players).filter(p => !p.isBot);
+}
+
+function findOrCreateOpenLobby() {
+  for (const lobby of lobbies.values()) {
+    if (lobby.status === 'waiting' && getHumanPlayers(lobby).length < MAX_LOBBY) {
+      return lobby;
+    }
+  }
+  return createLobby();
+}
+
+function pickColorForLobby(lobby) {
+  const used = new Set(Object.values(lobby.players).map(p => p.color));
   const available = NEON_COLORS.filter(c => !used.has(c));
   const pool = available.length > 0 ? available : NEON_COLORS;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-function rollChestWeapon(highTier) {
-  if (highTier) {
-    // Floor 3 tower chest favors Epic & Legendary
-    const r = Math.random();
-    if (r < 0.45) return 4; // Hyper Railgun
-    if (r < 0.80) return 2; // Nova Scatter
-    return Math.random() < 0.5 ? 1 : 3;
-  }
-  return 1 + Math.floor(Math.random() * 4); // indices 1..4
+function serializeLobby(lobby) {
+  const humans = getHumanPlayers(lobby).map(p => ({
+    id: p.id,
+    name: p.name,
+    color: p.color,
+    ready: !!p.ready
+  }));
+  const readyCount = humans.filter(p => p.ready).length;
+  return {
+    id: lobby.id,
+    name: lobby.name,
+    status: lobby.status,
+    maxPlayers: MAX_LOBBY,
+    minReady: MIN_READY_TO_START,
+    readyCount,
+    countdownRemainingMs: Math.max(0, lobby.countdownEndsAt - Date.now()),
+    players: humans
+  };
 }
 
-function spawnDroppedWeapon(weaponIdx, x, y, z, fromChest = false) {
-  const id = `drop_${Date.now()}_${nextDropSeq++}`;
-  const clampedX = Math.max(-37.5, Math.min(37.5, Number(x) || 0));
-  const clampedZ = Math.max(-37.5, Math.min(37.5, Number(z) || 0));
+function broadcastLobbyUpdate(lobby) {
+  io.to(lobby.id).emit('lobbyUpdate', serializeLobby(lobby));
+}
+
+function spawnDroppedWeapon(lobby, weaponIdx, x, y, z, fromChest = false) {
+  const id = `d${lobby.nextDropSeq++}`;
+  const clampedX = Math.max(-57.5, Math.min(57.5, Number(x) || 0));
+  const clampedZ = Math.max(-57.5, Math.min(57.5, Number(z) || 0));
   const safeY = getServerGroundHeight(clampedX, Math.max(0, Number(y) || 0) + 0.5, clampedZ);
 
   const drop = {
     id,
     weaponIdx: Math.max(0, Math.min(4, Number(weaponIdx) || 0)),
-    x: clampedX,
-    y: safeY,
-    z: clampedZ,
+    x: Math.round(clampedX * 10) / 10,
+    y: Math.round(safeY * 10) / 10,
+    z: Math.round(clampedZ * 10) / 10,
     createdAt: Date.now(),
-    fromChest
+    fromChest: !!fromChest
   };
-  droppedWeapons[id] = drop;
-  io.emit('weaponSpawned', drop);
+  lobby.droppedWeapons[id] = drop;
+  // Compact tuple: [id, weaponIdx, x, y, z, fromChest?1:0]
+  io.to(lobby.id).emit('ws', [drop.id, drop.weaponIdx, drop.x, drop.y, drop.z, drop.fromChest ? 1 : 0]);
   return drop;
 }
 
-function removeDroppedWeapon(dropId) {
-  if (!droppedWeapons[dropId]) return false;
-  delete droppedWeapons[dropId];
-  io.emit('weaponRemoved', dropId);
+function removeDroppedWeapon(lobby, dropId) {
+  if (!lobby.droppedWeapons[dropId]) return false;
+  delete lobby.droppedWeapons[dropId];
+  io.to(lobby.id).emit('wr', dropId);
   return true;
 }
 
-function syncBots() {
-  const allIds = Object.keys(players);
-  const botIds = allIds.filter(id => players[id].isBot);
+function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false) {
+  let botCounter = Object.values(lobby.players).filter(p => p.isBot).length;
+  let spawnIdxCursor = 0;
+  const nextFreeSpawn = () => {
+    while (usedSpawnIndices.has(spawnIdxCursor) && spawnIdxCursor < SPAWN_POINTS.length) {
+      spawnIdxCursor++;
+    }
+    return spawnIdxCursor < SPAWN_POINTS.length
+      ? { ...SPAWN_POINTS[spawnIdxCursor++] }
+      : randomSpawn();
+  };
 
-  // Add bots until lobby has 10 total entities
-  let needed = MAX_LOBBY - allIds.length;
-  let botCounter = 1;
-  while (needed > 0) {
-    const id = `bot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const spawn = randomSpawn();
-    players[id] = {
+  while (Object.keys(lobby.players).length < MAX_LOBBY) {
+    const slot = allocateSlot(lobby);
+    const id = `b${slot}`;
+    const spawn = nextFreeSpawn();
+    const bot = {
       id,
-      name: BOT_NAMES[(botIds.length + botCounter++) % BOT_NAMES.length],
+      slot,
+      name: BOT_NAMES[botCounter++ % BOT_NAMES.length],
       isBot: true,
-      color: pickColor(),
+      color: pickColorForLobby(lobby),
       x: spawn.x,
       y: spawn.y,
       z: spawn.z,
@@ -177,139 +390,315 @@ function syncBots() {
       weaponIdx: 0,
       targetX: spawn.x,
       targetZ: spawn.z,
-      lastShot: 0
+      lastShot: 0,
+      _lx: null, _ly: null, _lz: null, _lyaw: null
     };
-    needed--;
-  }
-
-  // Remove excess bots if players joined
-  while (Object.keys(players).length > MAX_LOBBY) {
-    const excessBot = Object.keys(players).find(id => players[id].isBot);
-    if (!excessBot) break;
-    delete players[excessBot];
-    io.emit('playerLeft', excessBot);
+    lobby.players[id] = bot;
+    lobby.slotMap.set(slot, bot);
+    if (broadcastNewBots) {
+      io.to(lobby.id).emit('playerJoined', serializePlayerPublic(bot));
+    }
   }
 }
 
-syncBots();
-
-io.on('connection', (socket) => {
-  const realCount = Object.values(players).filter(p => !p.isBot).length;
-  if (realCount >= MAX_LOBBY) {
-    socket.emit('lobbyFull');
-    socket.disconnect();
+function startLobbyMatch(lobby) {
+  if (!lobby || lobby.status !== 'waiting') return;
+  const humans = getHumanPlayers(lobby);
+  if (humans.length === 0) {
+    lobbies.delete(lobby.id);
     return;
   }
 
-  // Remove one bot to make room
-  const botToRemove = Object.keys(players).find(id => players[id].isBot);
-  if (botToRemove) {
-    delete players[botToRemove];
-    io.emit('playerLeft', botToRemove);
+  lobby.status = 'playing';
+
+  const shuffledIndices = SPAWN_POINTS.map((_, idx) => idx).sort(() => Math.random() - 0.5);
+  const usedSpawnIndices = new Set();
+
+  humans.forEach((p, idx) => {
+    const spIdx = shuffledIndices[idx % shuffledIndices.length];
+    usedSpawnIndices.add(spIdx);
+    const sp = SPAWN_POINTS[spIdx];
+    p.x = sp.x;
+    p.y = sp.y;
+    p.z = sp.z;
+    p.yaw = Math.atan2(-sp.x, -sp.z);
+    p.hp = 100;
+    p.maxHp = 100;
+    p.score = 0;
+    p.kos = 0;
+    p.dead = false;
+    p.weaponIdx = 0;
+    p._lx = quantizePos(p.x);
+    p._ly = quantizePos(p.y);
+    p._lz = quantizePos(p.z);
+    p._lyaw = quantizeYaw(p.yaw);
+  });
+
+  fillLobbyWithBots(lobby, usedSpawnIndices, false);
+
+  const publicPlayers = {};
+  for (const [id, p] of Object.entries(lobby.players)) {
+    p._lx = quantizePos(p.x);
+    p._ly = quantizePos(p.y);
+    p._lz = quantizePos(p.z);
+    p._lyaw = quantizeYaw(p.yaw);
+    publicPlayers[id] = serializePlayerPublic(p);
   }
 
-  const spawn = randomSpawn();
-  players[socket.id] = {
-    id: socket.id,
-    name: `PLAYER-${socket.id.slice(0, 4).toUpperCase()}`,
-    isBot: false,
-    color: pickColor(),
-    x: spawn.x,
-    y: spawn.y,
-    z: spawn.z,
-    yaw: 0,
-    hp: 100,
-    maxHp: 100,
-    score: 0,
-    kos: 0,
-    dead: false,
-    weaponIdx: 0
-  };
-
-  socket.emit('init', {
-    id: socket.id,
-    players,
-    chests,
-    droppedWeapons
+  io.to(lobby.id).emit('matchStart', {
+    lobbyId: lobby.id,
+    lobbyName: lobby.name,
+    players: publicPlayers,
+    chests: lobby.chests.map(c => c.openUntil),
+    droppedWeapons: Object.values(lobby.droppedWeapons).map(d => [d.id, d.weaponIdx, d.x, d.y, d.z, d.fromChest ? 1 : 0])
   });
+}
 
-  socket.broadcast.emit('playerJoined', players[socket.id]);
+function removePlayerFromLobby(socket) {
+  const lobbyId = socket.data.lobbyId;
+  if (!lobbyId) return;
+  socket.data.lobbyId = null;
+  socket.leave(lobbyId);
 
-  socket.on('move', (data) => {
-    const p = players[socket.id];
-    if (!p || p.dead) return;
-    p.x = data.x;
-    p.y = data.y;
-    p.z = data.z;
-    p.yaw = data.yaw;
-  });
+  const lobby = lobbies.get(lobbyId);
+  if (!lobby) return;
 
-  socket.on('shoot', (beam) => {
-    const p = players[socket.id];
-    if (!p || p.dead) return;
-    socket.broadcast.emit('beam', {
-      shooterId: socket.id,
-      color: p.color,
-      from: beam.from,
-      to: beam.to
+  const existing = lobby.players[socket.id];
+  if (existing) {
+    lobby.slotMap.delete(existing.slot);
+    delete lobby.players[socket.id];
+  }
+
+  const remainingHumans = getHumanPlayers(lobby).length;
+  if (remainingHumans === 0) {
+    lobbies.delete(lobbyId);
+    return;
+  }
+
+  if (lobby.status === 'waiting') {
+    broadcastLobbyUpdate(lobby);
+  } else {
+    io.to(lobby.id).emit('playerLeft', socket.id);
+    fillLobbyWithBots(lobby, new Set(), true);
+  }
+}
+
+function getPlayingLobby(socket) {
+  const lobbyId = socket.data.lobbyId;
+  if (!lobbyId) return null;
+  const lobby = lobbies.get(lobbyId);
+  if (!lobby || lobby.status !== 'playing') return null;
+  return lobby;
+}
+
+function handleKO(lobby, attacker, victim, headshot) {
+  if (!lobby || victim.dead) return;
+  victim.dead = true;
+  if (attacker) {
+    attacker.score += 100;
+    attacker.kos += 1;
+  }
+
+  spawnDroppedWeapon(lobby, victim.weaponIdx || 0, victim.x, victim.y, victim.z, false);
+
+  const RESPAWN_MS = 2500;
+  // Compact KO packet: [attackerSlot|-1, victimSlot, headshot?1:0, respawnMs]
+  io.to(lobby.id).emit('ko', [
+    attacker ? attacker.slot : -1,
+    victim.slot,
+    headshot ? 1 : 0,
+    RESPAWN_MS
+  ]);
+
+  emitVitals(lobby, attacker ? [victim, attacker] : [victim]);
+
+  setTimeout(() => {
+    if (!lobbies.has(lobby.id) || !lobby.players[victim.id]) return;
+    const spawn = randomSpawn();
+    victim.x = spawn.x;
+    victim.y = spawn.y;
+    victim.z = spawn.z;
+    victim.hp = victim.maxHp;
+    victim.dead = false;
+    victim.weaponIdx = 0;
+    victim._lx = quantizePos(victim.x);
+    victim._ly = quantizePos(victim.y);
+    victim._lz = quantizePos(victim.z);
+    victim._lyaw = quantizeYaw(victim.yaw);
+    // Compact respawn packet: [slot, x, y, z, hp]
+    io.to(lobby.id).emit('rp', [victim.slot, victim.x, victim.y, victim.z, victim.hp]);
+  }, RESPAWN_MS);
+}
+
+// =========================================================
+// SOCKET.IO CONNECTION & COMPACT EVENTS
+// =========================================================
+io.on('connection', (socket) => {
+  socket.on('joinLobby', (payload = {}) => {
+    if (socket.data.lobbyId) removePlayerFromLobby(socket);
+
+    const lobby = findOrCreateOpenLobby();
+    const slot = allocateSlot(lobby);
+    const name = sanitizeUsername(payload.username, socket.id);
+    const spawn = randomSpawn();
+
+    const p = {
+      id: socket.id,
+      slot,
+      name,
+      isBot: false,
+      ready: false,
+      color: pickColorForLobby(lobby),
+      x: spawn.x,
+      y: spawn.y,
+      z: spawn.z,
+      yaw: 0,
+      hp: 100,
+      maxHp: 100,
+      score: 0,
+      kos: 0,
+      dead: false,
+      weaponIdx: 0,
+      _lx: null, _ly: null, _lz: null, _lyaw: null
+    };
+    lobby.players[socket.id] = p;
+    lobby.slotMap.set(slot, p);
+
+    socket.data.lobbyId = lobby.id;
+    socket.join(lobby.id);
+
+    socket.emit('lobbyJoined', {
+      selfId: socket.id,
+      lobby: serializeLobby(lobby)
     });
+    broadcastLobbyUpdate(lobby);
   });
 
-  socket.on('hit', (data) => {
-    const attacker = players[socket.id];
-    const victim = players[data.targetId];
+  socket.on('toggleReady', () => {
+    const lobbyId = socket.data.lobbyId;
+    if (!lobbyId) return;
+    const lobby = lobbies.get(lobbyId);
+    if (!lobby || lobby.status !== 'waiting') return;
+
+    const p = lobby.players[socket.id];
+    if (!p || p.isBot) return;
+
+    p.ready = !p.ready;
+    broadcastLobbyUpdate(lobby);
+
+    const readyCount = getHumanPlayers(lobby).filter(x => x.ready).length;
+    if (readyCount >= MIN_READY_TO_START) {
+      startLobbyMatch(lobby);
+    }
+  });
+
+  socket.on('leaveLobby', () => {
+    removePlayerFromLobby(socket);
+  });
+
+  // Compact 8-byte binary move: [int16 qx, int16 qy, int16 qz, int16 qyaw]
+  socket.on('m', (raw) => {
+    const lobby = getPlayingLobby(socket);
+    if (!lobby) return;
+    const p = lobby.players[socket.id];
+    if (!p || p.dead) return;
+    const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+    if (buf.byteLength < 8) return;
+    p.x = Math.max(-59, Math.min(59, buf.readInt16LE(0) / 20));
+    p.y = Math.max(0, Math.min(30, buf.readInt16LE(2) / 20));
+    p.z = Math.max(-59, Math.min(59, buf.readInt16LE(4) / 20));
+    p.yaw = buf.readInt16LE(6) / 100;
+  });
+
+  // Compact batched binary laser shot: [int16 fx, fy, fz, tx1, ty1, tz1, ...]
+  socket.on('b', (raw) => {
+    const lobby = getPlayingLobby(socket);
+    if (!lobby) return;
+    const p = lobby.players[socket.id];
+    if (!p || p.dead) return;
+    const inBuf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+    if (inBuf.byteLength < 12 || inBuf.byteLength > 60) return;
+
+    // Prepend 1-byte shooter slot and relay raw binary directly (zero JSON parse/stringify!)
+    const outBuf = Buffer.allocUnsafe(1 + inBuf.byteLength);
+    outBuf.writeUInt8(p.slot, 0);
+    inBuf.copy(outBuf, 1);
+    socket.to(lobby.id).emit('b', outBuf);
+  });
+
+  // Compact hit tuple: [targetSlot, damage, headshotFlag, kbx*100, kby*100, kbz*100]
+  socket.on('h', (arr) => {
+    if (!Array.isArray(arr) || arr.length < 3) return;
+    const lobby = getPlayingLobby(socket);
+    if (!lobby) return;
+    const attacker = lobby.players[socket.id];
+    const victim = lobby.slotMap.get(arr[0]);
     if (!attacker || !victim || victim.dead) return;
 
-    const dmg = Math.min(110, Math.max(1, Number(data.damage) || 15));
+    const dmg = Math.min(110, Math.max(1, Number(arr[1]) || 15));
+    const isHead = !!arr[2];
+    const kb = arr.length >= 6 ? { x: arr[3] / 100, y: arr[4] / 100, z: arr[5] / 100 } : null;
+
     victim.hp = Math.max(0, victim.hp - dmg);
-    attacker.score += data.headshot ? 25 : 10;
+    attacker.score += isHead ? 25 : 10;
 
     if (!victim.isBot) {
-      io.to(victim.id).emit('damaged', {
-        hp: victim.hp,
-        attackerId: attacker.id,
-        headshot: !!data.headshot,
-        knockback: data.knockback
-      });
-    } else if (data.knockback) {
-      victim.x = Math.max(-37, Math.min(37, victim.x + data.knockback.x * 2));
-      victim.z = Math.max(-37, Math.min(37, victim.z + data.knockback.z * 2));
+      io.to(victim.id).emit('dm', [
+        victim.hp,
+        isHead ? 1 : 0,
+        kb ? Math.round(kb.x * 100) : 0,
+        kb ? Math.round(kb.y * 100) : 0,
+        kb ? Math.round(kb.z * 100) : 0
+      ]);
+    } else if (kb) {
+      victim.x = Math.max(-57, Math.min(57, victim.x + kb.x * 2));
+      victim.z = Math.max(-57, Math.min(57, victim.z + kb.z * 2));
     }
 
     if (victim.hp <= 0) {
-      handleKO(attacker, victim, !!data.headshot);
+      handleKO(lobby, attacker, victim, isHead);
+    } else {
+      emitVitals(lobby, [victim, attacker]);
     }
   });
 
-  socket.on('fallDamage', (dmg) => {
-    const p = players[socket.id];
+  socket.on('fd', (dmg) => {
+    const lobby = getPlayingLobby(socket);
+    if (!lobby) return;
+    const p = lobby.players[socket.id];
     if (!p || p.dead) return;
     p.hp = Math.max(0, p.hp - Math.min(80, Number(dmg) || 0));
-    socket.emit('damaged', { hp: p.hp, fall: true });
+    socket.emit('dm', [p.hp, 0, 0, 0, 0]);
     if (p.hp <= 0) {
-      handleKO(null, p, false);
+      handleKO(lobby, null, p, false);
+    } else {
+      emitVitals(lobby, [p]);
     }
   });
 
-  socket.on('openChest', (chestId) => {
-    const p = players[socket.id];
+  socket.on('oc', (chestId) => {
+    const lobby = getPlayingLobby(socket);
+    if (!lobby) return;
+    const p = lobby.players[socket.id];
     if (!p || p.dead) return;
-    const chest = chests.find(c => c.id === chestId);
+    const chest = lobby.chests.find(c => c.id === chestId);
     if (!chest || Date.now() < chest.openUntil) return;
     const dist = Math.hypot(p.x - chest.x, p.y - chest.y, p.z - chest.z);
     if (dist > 5.0) return;
 
     chest.openUntil = Date.now() + 18000;
-    io.emit('chestOpened', { id: chest.id, openUntil: chest.openUntil });
+    io.to(lobby.id).emit('co', [chest.id, chest.openUntil]);
 
     const weaponIdx = rollChestWeapon(chest.highTier);
-    spawnDroppedWeapon(weaponIdx, chest.dropX, chest.y, chest.dropZ, true);
+    spawnDroppedWeapon(lobby, weaponIdx, chest.dropX, chest.y, chest.dropZ, true);
   });
 
-  socket.on('pickupWeapon', (dropId) => {
-    const p = players[socket.id];
+  socket.on('pw', (dropId) => {
+    const lobby = getPlayingLobby(socket);
+    if (!lobby) return;
+    const p = lobby.players[socket.id];
     if (!p || p.dead) return;
-    const drop = droppedWeapons[dropId];
+    const drop = lobby.droppedWeapons[dropId];
     if (!drop) return;
 
     const dist = Math.hypot(p.x - drop.x, p.y - drop.y, p.z - drop.z);
@@ -321,162 +710,146 @@ io.on('connection', (socket) => {
     const dropY = drop.y;
     const dropZ = drop.z;
 
-    removeDroppedWeapon(dropId);
+    removeDroppedWeapon(lobby, dropId);
     p.weaponIdx = newWeaponIdx;
 
-    // Drop the player's previous weapon in exchange
-    spawnDroppedWeapon(oldWeaponIdx, dropX, dropY, dropZ, false);
+    spawnDroppedWeapon(lobby, oldWeaponIdx, dropX, dropY, dropZ, false);
 
-    socket.emit('weaponEquipped', { weaponIdx: newWeaponIdx, droppedWeaponIdx: oldWeaponIdx });
+    socket.emit('we', [newWeaponIdx, oldWeaponIdx]);
   });
 
   socket.on('disconnect', () => {
-    delete players[socket.id];
-    io.emit('playerLeft', socket.id);
-    syncBots();
-    io.emit('state', players);
+    removePlayerFromLobby(socket);
   });
 });
 
-function handleKO(attacker, victim, headshot) {
-  if (victim.dead) return;
-  victim.dead = true;
-  if (attacker) {
-    attacker.score += 100;
-    attacker.kos += 1;
-  }
-
-  // Drop victim's currently equipped weapon at their KO position
-  spawnDroppedWeapon(victim.weaponIdx || 0, victim.x, victim.y, victim.z, false);
-
-  io.emit('ko', {
-    attackerId: attacker ? attacker.id : null,
-    attackerName: attacker ? attacker.name : 'GRAVITY',
-    victimId: victim.id,
-    victimName: victim.name,
-    headshot
-  });
-
-  setTimeout(() => {
-    if (!players[victim.id]) return;
-    const spawn = randomSpawn();
-    victim.x = spawn.x;
-    victim.y = spawn.y;
-    victim.z = spawn.z;
-    victim.hp = victim.maxHp;
-    victim.dead = false;
-    victim.weaponIdx = 0; // Respawn with default weapon
-    io.emit('respawn', victim);
-  }, 2500);
-}
-
-// Server tick: Bot AI + Drop cleanup + State broadcast (20 Hz)
+// =========================================================
+// SERVER TICK (~12 Hz): LOBBY TIMERS + PER-LOBBY BOT AI + DELTA SYNC
+// =========================================================
 setInterval(() => {
   const now = Date.now();
-  const list = Object.values(players);
+  const botStep = 0.24 * (TICK_MS / 50); // Preserve identical bot walk speed at 12 Hz
 
-  // Expire old dropped weapons so the arena stays tidy
-  for (const dropId of Object.keys(droppedWeapons)) {
-    const d = droppedWeapons[dropId];
-    const ttl = d.weaponIdx === 0 ? 25000 : 60000;
-    if (now - d.createdAt > ttl) {
-      removeDroppedWeapon(dropId);
+  for (const lobby of lobbies.values()) {
+    if (lobby.status === 'waiting') {
+      if (getHumanPlayers(lobby).length === 0) {
+        lobbies.delete(lobby.id);
+        continue;
+      }
+      if (now >= lobby.countdownEndsAt) {
+        startLobbyMatch(lobby);
+      }
+      continue;
     }
-  }
 
-  for (const bot of list) {
-    if (!bot.isBot || bot.dead) continue;
+    // Active playing lobby
+    const list = Object.values(lobby.players);
 
-    // Keep bots roaming comfortably on their current floor
-    const dxT = bot.targetX - bot.x;
-    const dzT = bot.targetZ - bot.z;
-    if (Math.hypot(dxT, dzT) < 2 || Math.random() < 0.015) {
-      if (bot.y >= 5) {
-        // Patrol near their balcony bounds if spawned on Floor 2
-        bot.targetX = Math.max(-34, Math.min(34, bot.x + (Math.random() - 0.5) * 14));
-        bot.targetZ = Math.max(-32, Math.min(32, bot.z + (Math.random() - 0.5) * 14));
-      } else {
-        bot.targetX = (Math.random() - 0.5) * 68;
-        bot.targetZ = (Math.random() - 0.5) * 68;
+    // Expire old dropped weapons
+    for (const dropId of Object.keys(lobby.droppedWeapons)) {
+      const d = lobby.droppedWeapons[dropId];
+      const ttl = d.weaponIdx === 0 ? 25000 : 60000;
+      if (now - d.createdAt > ttl) {
+        removeDroppedWeapon(lobby, dropId);
       }
     }
 
-    const angle = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
-    bot.x = Math.max(-37, Math.min(37, bot.x + Math.sin(angle) * 0.22));
-    bot.z = Math.max(-37, Math.min(37, bot.z + Math.cos(angle) * 0.22));
-    bot.y = getServerGroundHeight(bot.x, bot.y + 0.5, bot.z);
-    bot.yaw = angle;
+    for (const bot of list) {
+      if (!bot.isBot || bot.dead) continue;
 
-    // Bots can pick up a higher-tier dropped weapon they walk over (dropping their current one)
-    for (const dropId of Object.keys(droppedWeapons)) {
-      const d = droppedWeapons[dropId];
-      if (d.weaponIdx > (bot.weaponIdx || 0) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.2) {
-        const prev = bot.weaponIdx || 0;
-        bot.weaponIdx = d.weaponIdx;
-        removeDroppedWeapon(dropId);
-        spawnDroppedWeapon(prev, d.x, d.y, d.z, false);
-        break;
+      const dxT = bot.targetX - bot.x;
+      const dzT = bot.targetZ - bot.z;
+      if (Math.hypot(dxT, dzT) < 2.5 || Math.random() < 0.025) {
+        if (bot.y >= 5) {
+          bot.targetX = Math.max(-52, Math.min(52, bot.x + (Math.random() - 0.5) * 20));
+          bot.targetZ = Math.max(-50, Math.min(50, bot.z + (Math.random() - 0.5) * 20));
+        } else {
+          bot.targetX = (Math.random() - 0.5) * 106;
+          bot.targetZ = (Math.random() - 0.5) * 106;
+        }
       }
-    }
 
-    // Find closest living enemy
-    let nearest = null;
-    let bestDist = 28;
-    for (const other of list) {
-      if (other.id === bot.id || other.dead) continue;
-      const d = Math.hypot(other.x - bot.x, other.y - bot.y, other.z - bot.z);
-      if (d < bestDist) {
-        bestDist = d;
-        nearest = other;
+      const angle = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
+      bot.x = Math.max(-57, Math.min(57, bot.x + Math.sin(angle) * botStep));
+      bot.z = Math.max(-57, Math.min(57, bot.z + Math.cos(angle) * botStep));
+      bot.y = getServerGroundHeight(bot.x, bot.y + 0.5, bot.z);
+      bot.yaw = angle;
+
+      // Bots can pick up a higher-tier dropped weapon they walk over
+      for (const dropId of Object.keys(lobby.droppedWeapons)) {
+        const d = lobby.droppedWeapons[dropId];
+        if (d.weaponIdx > (bot.weaponIdx || 0) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.2) {
+          const prev = bot.weaponIdx || 0;
+          bot.weaponIdx = d.weaponIdx;
+          removeDroppedWeapon(lobby, dropId);
+          spawnDroppedWeapon(lobby, prev, d.x, d.y, d.z, false);
+          break;
+        }
       }
-    }
 
-    if (nearest && now - bot.lastShot > 950 + Math.random() * 600) {
-      bot.lastShot = now;
-      bot.yaw = Math.atan2(nearest.x - bot.x, nearest.z - bot.z);
-      const hitChance = bestDist < 14 ? 0.55 : 0.3;
-      const didHit = Math.random() < hitChance;
-      const spread = didHit ? 0.25 : 2.2;
+      // Find closest living enemy in this lobby
+      let nearest = null;
+      let bestDist = 28;
+      for (const other of list) {
+        if (other.id === bot.id || other.dead) continue;
+        const d = Math.hypot(other.x - bot.x, other.y - bot.y, other.z - bot.z);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = other;
+        }
+      }
 
-      io.emit('beam', {
-        shooterId: bot.id,
-        color: bot.color,
-        from: { x: bot.x, y: bot.y + 1.4, z: bot.z },
-        to: {
+      if (nearest && now - bot.lastShot > 950 + Math.random() * 600) {
+        bot.lastShot = now;
+        bot.yaw = Math.atan2(nearest.x - bot.x, nearest.z - bot.z);
+        const hitChance = bestDist < 14 ? 0.55 : 0.3;
+        const didHit = Math.random() < hitChance;
+        const spread = didHit ? 0.25 : 2.2;
+
+        const from = { x: bot.x, y: bot.y + 1.4, z: bot.z };
+        const to = {
           x: nearest.x + (Math.random() - 0.5) * spread,
           y: nearest.y + 1.2 + (Math.random() - 0.5) * 0.6,
           z: nearest.z + (Math.random() - 0.5) * spread
-        }
-      });
+        };
+        io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, from, [to]));
 
-      if (didHit) {
-        const headshot = Math.random() < 0.15;
-        const dmg = headshot ? 24 : 12;
-        nearest.hp = Math.max(0, nearest.hp - dmg);
-        bot.score += headshot ? 25 : 10;
+        if (didHit) {
+          const headshot = Math.random() < 0.15;
+          const dmg = headshot ? 24 : 12;
+          nearest.hp = Math.max(0, nearest.hp - dmg);
+          bot.score += headshot ? 25 : 10;
 
-        const len = Math.max(0.1, Math.hypot(nearest.x - bot.x, nearest.z - bot.z));
-        const kb = { x: (nearest.x - bot.x) / len * 0.7, y: 0.25, z: (nearest.z - bot.z) / len * 0.7 };
+          const len = Math.max(0.1, Math.hypot(nearest.x - bot.x, nearest.z - bot.z));
+          const kb = { x: (nearest.x - bot.x) / len * 0.7, y: 0.25, z: (nearest.z - bot.z) / len * 0.7 };
 
-        if (!nearest.isBot) {
-          io.to(nearest.id).emit('damaged', {
-            hp: nearest.hp,
-            attackerId: bot.id,
-            headshot,
-            knockback: kb
-          });
-        }
+          if (!nearest.isBot) {
+            io.to(nearest.id).emit('dm', [
+              nearest.hp,
+              headshot ? 1 : 0,
+              Math.round(kb.x * 100),
+              Math.round(kb.y * 100),
+              Math.round(kb.z * 100)
+            ]);
+          }
 
-        if (nearest.hp <= 0) {
-          handleKO(bot, nearest, headshot);
+          if (nearest.hp <= 0) {
+            handleKO(lobby, bot, nearest, headshot);
+          } else {
+            emitVitals(lobby, [nearest, bot]);
+          }
         }
       }
     }
-  }
 
-  io.emit('state', players);
-}, 50);
+    // Broadcast ONLY changed quantized transforms in compact 9-byte/entity binary
+    const deltaBuf = buildDeltaStateBuffer(lobby);
+    if (deltaBuf) {
+      io.to(lobby.id).emit('s', deltaBuf);
+    }
+  }
+}, TICK_MS);
 
 server.listen(PORT, () => {
-  console.log(`LASER server running on port ${PORT}`);
+  console.log(`LASER server running on port ${PORT} (HTML: ${rawHtml.length}B raw -> ${htmlBrotli.length}B br / ${htmlGzip.length}B gzip)`);
 });

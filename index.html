@@ -4,12 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LASER</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    input { user-select: text; }
     body {
       background: #000;
       color: #fff;
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      font-family: 'Rajdhani', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
       overflow: hidden;
     }
     canvas { display: block; cursor: crosshair; }
@@ -17,29 +21,68 @@
     /* MAIN MENU */
     #menu {
       position: fixed; inset: 0;
-      background: radial-gradient(circle at center, #111622 0%, #000 75%);
+      background: radial-gradient(circle at center, #111829 0%, #03050a 75%);
       display: flex; flex-direction: column;
       align-items: center; justify-content: center;
       z-index: 100;
     }
     #menu h1 {
-      font-size: 96px;
-      letter-spacing: 22px;
-      padding-left: 22px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 92px;
+      letter-spacing: 24px;
+      padding-left: 24px;
       color: #00ffff;
-      text-shadow: 0 0 20px #00ffff, 0 0 50px #0088ff;
-      margin-bottom: 48px;
+      text-shadow: 0 0 22px #00ffff, 0 0 54px #0088ff;
+      margin-bottom: 34px;
       font-weight: 900;
     }
+    #username-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 22px;
+    }
+    #username-wrap label {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: #7ee8ff;
+      font-weight: 700;
+    }
+    #username-input {
+      width: 320px;
+      padding: 13px 16px;
+      background: rgba(9, 14, 24, 0.92);
+      border: 2px solid #2b4d66;
+      color: #fff;
+      border-radius: 6px;
+      text-align: center;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    #username-input:focus {
+      border-color: #00ffff;
+      box-shadow: 0 0 18px rgba(0, 255, 255, 0.35);
+    }
+    #username-input::placeholder {
+      color: #556b80;
+      font-weight: 600;
+    }
     .menu-btn {
-      width: 300px;
-      padding: 18px 24px;
-      margin: 10px 0;
-      font-size: 20px;
+      width: 320px;
+      padding: 17px 24px;
+      margin: 8px 0;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 18px;
       font-weight: 800;
       letter-spacing: 3px;
       color: #fff;
-      background: rgba(15, 20, 30, 0.9);
+      background: rgba(12, 18, 30, 0.92);
       border: 2px solid #00ffff;
       border-radius: 6px;
       cursor: pointer;
@@ -61,31 +104,186 @@
       color: #000;
       box-shadow: 0 0 30px #ff00ff;
     }
-    #server-wrap {
-      margin-top: 26px;
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
-      font-size: 12px; color: #889;
+    .menu-btn.ready-active {
+      background: #39ff14;
+      border-color: #39ff14;
+      color: #000;
+      box-shadow: 0 0 28px rgba(57, 255, 20, 0.7);
     }
-    #server-url {
-      width: 300px; padding: 8px 12px;
-      background: #0b0e14; border: 1px solid #334; color: #cde;
-      border-radius: 4px; text-align: center; font-size: 13px;
+    .menu-btn.ready-active:hover {
+      background: #5aff3b;
+      color: #000;
+    }
+    .menu-btn.leave {
+      width: 220px;
+      padding: 11px 18px;
+      font-size: 13px;
+      border-color: #ff3355;
+      box-shadow: 0 0 14px rgba(255, 51, 85, 0.25);
+    }
+    .menu-btn.leave:hover {
+      background: #ff3355;
+      color: #fff;
+      box-shadow: 0 0 26px #ff3355;
     }
     #controls-hint {
-      margin-top: 26px;
-      font-size: 13px;
-      color: #99aabb;
-      letter-spacing: 0.8px;
+      margin-top: 24px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #93abc2;
+      letter-spacing: 1px;
       text-align: center;
-      line-height: 1.7;
-      max-width: 780px;
+      line-height: 1.75;
+      max-width: 820px;
       padding: 0 16px;
     }
     #status-msg {
       margin-top: 12px;
       color: #ff5566;
-      font-size: 14px;
-      min-height: 20px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      min-height: 22px;
+    }
+
+    /* ONLINE WAITING LOBBY SCREEN */
+    #lobby-screen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, #10182b 0%, #03050a 78%);
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      z-index: 95;
+      padding: 20px;
+    }
+    #lobby-header {
+      text-align: center;
+    }
+    #lobby-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 36px;
+      font-weight: 900;
+      letter-spacing: 6px;
+      color: #00ffff;
+      text-shadow: 0 0 20px rgba(0, 255, 255, 0.65);
+    }
+    #lobby-subtitle {
+      margin-top: 6px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      color: #9ab2c8;
+    }
+    #lobby-timer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      background: rgba(10, 16, 28, 0.9);
+      border: 1px solid #26435e;
+      border-radius: 8px;
+      padding: 12px 28px;
+      box-shadow: 0 0 20px rgba(0, 255, 255, 0.14);
+    }
+    .lobby-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .lobby-stat-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #7b93ab;
+    }
+    #lobby-timer {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 32px;
+      font-weight: 900;
+      color: #ffdd44;
+      text-shadow: 0 0 14px rgba(255, 221, 68, 0.55);
+      min-width: 116px;
+      text-align: center;
+    }
+    #lobby-ready-count {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 26px;
+      font-weight: 800;
+      color: #39ff14;
+      text-shadow: 0 0 12px rgba(57, 255, 20, 0.45);
+    }
+    #lobby-roster {
+      width: 560px;
+      max-width: 94vw;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      background: rgba(8, 12, 22, 0.85);
+      border: 1px solid #233349;
+      border-radius: 8px;
+      padding: 14px;
+    }
+    .lobby-slot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 5px;
+      background: rgba(18, 25, 39, 0.9);
+      border: 1px solid #2b3c54;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    .lobby-slot.empty {
+      opacity: 0.42;
+      border-style: dashed;
+      color: #6b7f94;
+      font-weight: 600;
+    }
+    .lobby-slot-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lobby-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .ready-pill {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      padding: 3px 8px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .ready-pill.is-ready {
+      background: rgba(57, 255, 20, 0.2);
+      color: #39ff14;
+      border: 1px solid #39ff14;
+    }
+    .ready-pill.not-ready {
+      background: rgba(255, 255, 255, 0.06);
+      color: #889cb0;
+      border: 1px solid #3c4d63;
+    }
+    #lobby-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
     }
 
     /* HUD */
@@ -103,8 +301,9 @@
     }
     #hp-label {
       display: flex; justify-content: space-between;
-      font-size: 13px; font-weight: 800; color: #22ff66;
-      margin-bottom: 4px; letter-spacing: 1px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px; font-weight: 800; color: #22ff66;
+      margin-bottom: 4px; letter-spacing: 1.5px;
     }
     #hp-track {
       width: 100%; height: 18px;
@@ -124,7 +323,8 @@
       border: 1px solid #00ffff;
       border-radius: 4px;
       padding: 4px 10px;
-      font-size: 12px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
       font-weight: 800;
       letter-spacing: 1.5px;
       color: #00ffff;
@@ -134,20 +334,21 @@
     /* Scoreboard Top Right */
     #scoreboard {
       position: absolute; top: 20px; right: 20px;
-      width: 230px;
-      background: rgba(0, 0, 0, 0.72);
+      width: 245px;
+      background: rgba(0, 0, 0, 0.74);
       border: 1px solid #334;
       border-radius: 6px;
       padding: 10px 12px;
-      font-size: 13px;
+      font-size: 14px;
     }
     #scoreboard h3 {
-      font-size: 12px; letter-spacing: 2px; color: #88a;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px; letter-spacing: 2px; color: #88a;
       margin-bottom: 6px; border-bottom: 1px solid #223; padding-bottom: 4px;
     }
     .score-row {
       display: flex; justify-content: space-between;
-      padding: 2px 0; font-weight: 600;
+      padding: 2px 0; font-weight: 700; letter-spacing: 0.5px;
     }
 
     /* Weapon Info Bottom Right */
@@ -158,11 +359,11 @@
       border-radius: 6px;
       padding: 12px 18px;
       text-align: right;
-      min-width: 220px;
+      min-width: 235px;
     }
-    #weapon-rarity { font-size: 11px; font-weight: 800; letter-spacing: 2px; }
-    #weapon-name { font-size: 20px; font-weight: 900; margin: 2px 0; }
-    #weapon-ability { font-size: 12px; color: #aab; }
+    #weapon-rarity { font-family: 'Orbitron', sans-serif; font-size: 10px; font-weight: 800; letter-spacing: 2.5px; }
+    #weapon-name { font-family: 'Orbitron', sans-serif; font-size: 19px; font-weight: 900; margin: 3px 0; letter-spacing: 1.5px; }
+    #weapon-ability { font-size: 13px; font-weight: 600; color: #aab; }
 
     /* Compact controls bar bottom left */
     #hud-controls {
@@ -243,7 +444,8 @@
     #headshot-banner {
       position: absolute; top: 32%; left: 50%;
       transform: translate(-50%, -50%) scale(0.8);
-      font-size: 38px; font-weight: 900; letter-spacing: 4px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 38px; font-weight: 900; letter-spacing: 5px;
       color: #ffdd00;
       text-shadow: 0 0 18px #ff5500, 0 0 36px #ff0000;
       opacity: 0; transition: all 0.15s ease;
@@ -251,7 +453,8 @@
     #banner-sub {
       position: absolute; top: 22%; left: 50%;
       transform: translateX(-50%);
-      font-size: 18px; font-weight: 800; letter-spacing: 2px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 16px; font-weight: 800; letter-spacing: 2.5px;
       color: #fff; text-shadow: 0 0 12px #00ffff;
       opacity: 0; transition: opacity 0.25s;
       text-align: center;
@@ -319,13 +522,15 @@
     }
     #ko-timer-num {
       position: absolute;
-      font-size: 40px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 36px;
       font-weight: 900;
       letter-spacing: 1px;
       color: #fff;
       text-shadow: 0 0 18px rgba(255, 42, 85, 0.85);
     }
     #ko-title {
+      font-family: 'Orbitron', sans-serif;
       font-size: 32px;
       font-weight: 900;
       letter-spacing: 8px;
@@ -335,9 +540,10 @@
     }
     #ko-sub {
       margin-top: 14px;
-      font-size: 13px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
       font-weight: 700;
-      letter-spacing: 2px;
+      letter-spacing: 2.5px;
       color: #b8c8dc;
       text-shadow: 0 0 10px rgba(0, 0, 0, 0.9);
     }
@@ -351,7 +557,7 @@
       z-index: 50;
       cursor: pointer;
     }
-    #pause-overlay h2 { font-size: 40px; letter-spacing: 8px; color: #00ffff; margin-bottom: 4px; }
+    #pause-overlay h2 { font-family: 'Orbitron', sans-serif; font-size: 36px; letter-spacing: 8px; color: #00ffff; margin-bottom: 4px; }
     #pause-overlay p { color: #ccc; font-size: 14px; margin-bottom: 6px; }
     #settings-panel {
       background: rgba(12, 16, 26, 0.92);
@@ -399,17 +605,43 @@
   <!-- MAIN MENU -->
   <div id="menu">
     <h1>LASER</h1>
+    <div id="username-wrap">
+      <label for="username-input">CALLSIGN / USERNAME</label>
+      <input id="username-input" type="text" maxlength="16" placeholder="ENTER USERNAME" autocomplete="off" />
+    </div>
     <button class="menu-btn" id="btn-online">PLAY ONLINE</button>
     <button class="menu-btn offline" id="btn-offline">OFFLINE MODE</button>
-    <div id="server-wrap">
-      <label for="server-url">Render Server URL (leave blank if hosted on Render)</label>
-      <input id="server-url" type="text" placeholder="https://your-laser-app.onrender.com" />
-    </div>
     <div id="controls-hint">
       W/S or UP/DOWN: Move &nbsp;|&nbsp; A/D or LEFT/RIGHT: Turn &nbsp;|&nbsp; SHIFT + A/D: Strafe &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
       SPACE: Jump &nbsp;|&nbsp; LEFT CLICK: Shoot &nbsp;|&nbsp; E: Open Chest / Swap Weapon &nbsp;|&nbsp; ESC: Pause &amp; Settings
     </div>
     <div id="status-msg"></div>
+  </div>
+
+  <!-- ONLINE WAITING LOBBY SCREEN -->
+  <div id="lobby-screen">
+    <div id="lobby-header">
+      <div id="lobby-title">ARENA #1</div>
+      <div id="lobby-subtitle">LOCKED ONCE STARTED &bull; 2+ READY LAUNCHES EARLY &bull; BOTS FILL EMPTY SLOTS</div>
+    </div>
+
+    <div id="lobby-timer-bar">
+      <div class="lobby-stat">
+        <span class="lobby-stat-label">AUTO-START TIMER</span>
+        <span id="lobby-timer">01:00</span>
+      </div>
+      <div class="lobby-stat">
+        <span class="lobby-stat-label">PLAYERS READY</span>
+        <span id="lobby-ready-count">0 / 2</span>
+      </div>
+    </div>
+
+    <div id="lobby-roster"></div>
+
+    <div id="lobby-actions">
+      <button class="menu-btn" id="btn-ready">READY UP</button>
+      <button class="menu-btn leave" id="btn-leave-lobby">LEAVE LOBBY</button>
+    </div>
   </div>
 
   <!-- PAUSE / SETTINGS OVERLAY -->
@@ -486,9 +718,10 @@
     </div>
   </div>
 
-  <!-- Three.js & Socket.IO -->
+  <!-- Three.js & Socket.IO (loaded from external CDN to save Render bandwidth, with local fallback) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script>if (typeof io === 'undefined') document.write('<script src="/socket.io/socket.io.js"><\\/script>');</script>
 
   <script>
   (() => {
@@ -1082,12 +1315,12 @@
       ctx.strokeRect(6, 6, c.width - 12, c.height - 12);
 
       ctx.fillStyle = weapon.rarityColor;
-      ctx.font = 'bold 13px sans-serif';
+      ctx.font = 'bold 12px Orbitron, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(weapon.rarity, c.width / 2, 23);
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 17px sans-serif';
+      ctx.font = 'bold 15px Orbitron, sans-serif';
       ctx.fillText(weapon.name, c.width / 2, 43);
 
       const tex = new THREE.CanvasTexture(c);
@@ -1199,9 +1432,121 @@
     gunTip.position.set(0, 0.03, -0.63);
 
     gunGroup.add(gunBody, gunBarrel, gunStripeL, gunRarityBar, gunTip);
+
+    // =========================================================
+    // MUZZLE FLASH (FIRST-PERSON STARBURST + DYNAMIC LIGHT)
+    // =========================================================
+    function makeMuzzleFlashTexture(innerColor = '#ffffff', outerColor = '#00ffff') {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      const cx = 64, cy = 64;
+
+      // Radial glow base
+      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 62);
+      grad.addColorStop(0, innerColor);
+      grad.addColorStop(0.28, outerColor);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+
+      // Crisp starburst spikes
+      ctx.save();
+      ctx.translate(cx, cy);
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(Math.PI / 4);
+        const len = i % 2 === 0 ? 58 : 38;
+        const w = i % 2 === 0 ? 7 : 5;
+        const sg = ctx.createLinearGradient(0, 0, len, 0);
+        sg.addColorStop(0, '#ffffff');
+        sg.addColorStop(0.45, outerColor);
+        sg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.moveTo(0, -w);
+        ctx.lineTo(len, 0);
+        ctx.lineTo(0, w);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(c);
+      return tex;
+    }
+
+    const muzzleFlashTex = makeMuzzleFlashTexture('#ffffff', '#ffffff');
+    const muzzleFlashCoreMat = new THREE.SpriteMaterial({
+      map: muzzleFlashTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const muzzleFlashGlowMat = new THREE.SpriteMaterial({
+      map: muzzleFlashTex,
+      color: 0x00ffff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    const muzzleFlashCore = new THREE.Sprite(muzzleFlashCoreMat);
+    const muzzleFlashGlow = new THREE.Sprite(muzzleFlashGlowMat);
+    muzzleFlashCore.position.set(0, 0.03, -0.71);
+    muzzleFlashGlow.position.set(0, 0.03, -0.70);
+    muzzleFlashCore.visible = false;
+    muzzleFlashGlow.visible = false;
+
+    const muzzleLight = new THREE.PointLight(0x00ffff, 0, 14);
+    muzzleLight.position.set(0, 0.04, -0.75);
+
+    gunGroup.add(muzzleFlashCore, muzzleFlashGlow, muzzleLight);
     gunGroup.position.set(0.32, -0.28, -0.55);
     camera.add(gunGroup);
     scene.add(camera);
+
+    let muzzleFlashLife = 0;
+    let muzzleFlashMax = 0.075;
+    let muzzleFlashBaseScale = 0.38;
+
+    function triggerLocalMuzzleFlash(weaponIdx, colorHex) {
+      const col = new THREE.Color(colorHex);
+      muzzleFlashGlowMat.color.copy(col);
+      muzzleLight.color.copy(col);
+
+      // Bigger, punchier flash for Nova Scatter & Hyper Railgun
+      muzzleFlashBaseScale = weaponIdx === 4 ? 0.62 : (weaponIdx === 2 ? 0.54 : (weaponIdx === 3 ? 0.30 : 0.40));
+      muzzleFlashMax = weaponIdx === 4 ? 0.11 : (weaponIdx === 2 ? 0.095 : 0.07);
+      muzzleFlashLife = muzzleFlashMax;
+
+      const rot = Math.random() * Math.PI * 2;
+      muzzleFlashCoreMat.rotation = rot;
+      muzzleFlashGlowMat.rotation = rot + 0.35;
+      muzzleFlashCore.visible = true;
+      muzzleFlashGlow.visible = true;
+      muzzleLight.intensity = weaponIdx === 4 ? 5.5 : 3.2;
+    }
+
+    const worldMuzzleFlashes = [];
+    function spawnWorldMuzzleFlash(pos, colorHex) {
+      const mat = new THREE.SpriteMaterial({
+        map: muzzleFlashTex,
+        color: new THREE.Color(colorHex),
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      mat.rotation = Math.random() * Math.PI * 2;
+      const sprite = new THREE.Sprite(mat);
+      sprite.position.set(pos.x, pos.y, pos.z);
+      sprite.scale.set(0.85, 0.85, 1);
+      scene.add(sprite);
+      worldMuzzleFlashes.push({ sprite, mat, life: 0.08, maxLife: 0.08 });
+    }
 
     // =========================================================
     // REMOTE PLAYERS / BOTS (FUTURISTIC ARMOR + LOS HP BAR + KO FADE)
@@ -1328,7 +1673,7 @@
       hpCtx.clearRect(0, 0, w, h);
 
       hpCtx.fillStyle = '#ffffff';
-      hpCtx.font = 'bold 13px sans-serif';
+      hpCtx.font = 'bold 12px Orbitron, Rajdhani, sans-serif';
       hpCtx.textAlign = 'center';
       hpCtx.fillText(data.name, w / 2, 13);
 
@@ -1480,6 +1825,10 @@
       mouseDown = false;
       localKOStart = performance.now();
       localKODuration = durationMs;
+      muzzleFlashLife = 0;
+      muzzleFlashCore.visible = false;
+      muzzleFlashGlow.visible = false;
+      muzzleLight.intensity = 0;
       gunGroup.visible = false;
       document.getElementById('crosshair').style.opacity = '0';
       koRingProgressEl.style.strokeDashoffset = '0';
@@ -1704,7 +2053,7 @@
       const sb = document.getElementById('score-list');
       sb.innerHTML = list.map(p =>
         `<div class="score-row" style="color:${p.id === localPlayer.id ? '#39ff14' : p.color}">
-          <span>${p.name}</span><span>${p.score} pts</span>
+          <span>${escapeHtml(p.name)}</span><span>${p.score} pts</span>
         </div>`
       ).join('');
     }
@@ -1763,7 +2112,7 @@
       triggerFlash('#ffbb00', 0.22);
 
       if (mode === 'online' && socket) {
-        socket.emit('openChest', ch.data.id);
+        socket.emit('oc', ch.data.id);
         showBanner('CHEST OPENED! Press [E] near dropped weapon to swap', '#ffdd44');
       } else {
         const rolledIdx = rollOfflineChestWeapon(ch.data.highTier);
@@ -1787,7 +2136,7 @@
       if (nearestDrop) {
         const dropData = nearestDrop.data;
         if (mode === 'online' && socket) {
-          socket.emit('pickupWeapon', dropData.id);
+          socket.emit('pw', dropData.id);
         } else {
           const newIdx = dropData.weaponIdx;
           const oldIdx = localPlayer.weaponIdx;
@@ -1882,6 +2231,7 @@
       gunRecoil = Math.min(0.22, gunRecoil + 0.12);
       shakeIntensity = Math.max(shakeIntensity, w.shake);
       SFX.shoot(w.idx);
+      triggerLocalMuzzleFlash(w.idx, localPlayer.color);
       triggerFlash(localPlayer.color, 0.08);
 
       const muzzlePos = new THREE.Vector3();
@@ -1895,6 +2245,7 @@
       }
 
       const baseDir = getTrueAimDirection();
+      const onlineEndpoints = [];
 
       for (let i = 0; i < w.pellets; i++) {
         const dir = baseDir.clone();
@@ -1928,7 +2279,17 @@
           }
 
           if (mode === 'online' && socket) {
-            socket.emit('hit', { targetId: entityId, damage: dmg, headshot: isHead, knockback: kb });
+            const targetSlot = entities[entityId] ? entities[entityId].data.slot : -1;
+            if (targetSlot >= 0) {
+              socket.emit('h', [
+                targetSlot,
+                dmg,
+                isHead ? 1 : 0,
+                Math.round(kb.x * 100),
+                Math.round(kb.y * 100),
+                Math.round(kb.z * 100)
+              ]);
+            }
           } else {
             applyOfflineDamage(localPlayer, entities[entityId].data, dmg, isHead, kb);
           }
@@ -1936,8 +2297,23 @@
 
         spawnLaserBeam(muzzlePos, endPoint, localPlayer.color);
         if (mode === 'online' && socket) {
-          socket.emit('shoot', { from: muzzlePos, to: endPoint });
+          onlineEndpoints.push(endPoint);
         }
+      }
+
+      // Send ALL pellets in ONE compact binary packet (0.1u precision)
+      if (mode === 'online' && socket && onlineEndpoints.length > 0) {
+        const arr = new Int16Array(3 + onlineEndpoints.length * 3);
+        arr[0] = Math.round(muzzlePos.x * 10);
+        arr[1] = Math.round(muzzlePos.y * 10);
+        arr[2] = Math.round(muzzlePos.z * 10);
+        for (let i = 0; i < onlineEndpoints.length; i++) {
+          const ep = onlineEndpoints[i];
+          arr[3 + i * 3] = Math.round(ep.x * 10);
+          arr[4 + i * 3] = Math.round(ep.y * 10);
+          arr[5 + i * 3] = Math.round(ep.z * 10);
+        }
+        socket.emit('b', arr.buffer);
       }
     }
 
@@ -2063,7 +2439,7 @@
           if (fallDist > 7.5) {
             const fallDmg = Math.round((fallDist - 6.5) * 6.5);
             takeLocalDamage(fallDmg, null, true);
-            if (mode === 'online' && socket) socket.emit('fallDamage', fallDmg);
+            if (mode === 'online' && socket) socket.emit('fd', fallDmg);
           }
         }
         localPlayer.y = groundY;
@@ -2111,13 +2487,55 @@
     }
 
     // =========================================================
+    // USERNAME & SCENE RESET HELPERS
+    // =========================================================
+    const usernameInput = document.getElementById('username-input');
+    const savedUsername = localStorage.getItem('laser_username') || '';
+    if (savedUsername) usernameInput.value = savedUsername;
+
+    usernameInput.addEventListener('input', () => {
+      const cleaned = usernameInput.value.replace(/[^a-zA-Z0-9_\-\s]/g, '').slice(0, 16);
+      if (cleaned !== usernameInput.value) usernameInput.value = cleaned;
+      localStorage.setItem('laser_username', cleaned.trim());
+    });
+
+    function getChosenUsername(fallback = 'YOU') {
+      const val = usernameInput.value.replace(/[^a-zA-Z0-9_\-\s]/g, '').trim().slice(0, 16);
+      if (val) localStorage.setItem('laser_username', val);
+      return val || fallback;
+    }
+
+    const slotToId = {}; // uint8 slot -> entity/localPlayer id
+    let lastSentQx = null, lastSentQy = null, lastSentQz = null, lastSentQyaw = null;
+
+    function clearArenaEntities() {
+      for (const id of Object.keys(entities)) {
+        scene.remove(entities[id].group);
+        delete entities[id];
+      }
+      for (const s of Object.keys(slotToId)) delete slotToId[s];
+      for (const dropId of Object.keys(droppedWeapons)) {
+        removeDroppedWeaponVisual(dropId);
+      }
+      for (const ch of CHEST_DATA) ch.openUntil = 0;
+      lastSentQx = lastSentQy = lastSentQz = lastSentQyaw = null;
+    }
+
+    // =========================================================
     // OFFLINE MODE BOT ENGINE (9 BOTS + YOU = 10 PLAYERS)
     // =========================================================
     const BOT_NAMES = ['VEX-01', 'NOVA-7', 'KAIRO', 'ZED-9', 'LYRA', 'ORION', 'PULSE', 'CIPHER', 'ECHO-4'];
 
     function startOfflineMode() {
+      clearArenaEntities();
       mode = 'offline';
+      localPlayer.id = 'local';
+      localPlayer.name = getChosenUsername('YOU');
       localPlayer.color = NEON_COLORS[0];
+      localPlayer.hp = 100;
+      localPlayer.score = 0;
+      localPlayer.kos = 0;
+      localPlayer.dead = false;
       gunAccentMat.color.set(localPlayer.color);
       setLocalWeapon(0);
 
@@ -2273,6 +2691,7 @@
             { x: nearest.x + (Math.random() - 0.5) * spread, y: nearest.y + 1.25, z: nearest.z + (Math.random() - 0.5) * spread },
             bot.color
           );
+          spawnWorldMuzzleFlash({ x: bot.x, y: bot.y + 1.4, z: bot.z }, bot.color);
 
           if (didHit) {
             const isHead = Math.random() < 0.14;
@@ -2286,8 +2705,102 @@
     }
 
     // =========================================================
-    // ONLINE MODE (RENDER SOCKET.IO)
+    // ONLINE MODE (MULTI-LOBBY MATCHMAKING + READY SYSTEM + 1-MIN TIMER)
     // =========================================================
+    const lobbyScreenEl = document.getElementById('lobby-screen');
+    const lobbyTitleEl = document.getElementById('lobby-title');
+    const lobbyTimerEl = document.getElementById('lobby-timer');
+    const lobbyReadyCountEl = document.getElementById('lobby-ready-count');
+    const lobbyRosterEl = document.getElementById('lobby-roster');
+    const btnReadyEl = document.getElementById('btn-ready');
+    const btnLeaveLobbyEl = document.getElementById('btn-leave-lobby');
+
+    let inWaitingLobby = false;
+    let lobbyCountdownEndsAt = 0;
+    let lobbyClockInterval = null;
+    let myOnlineSocketId = null;
+
+    function formatLobbyClock(ms) {
+      const totalSec = Math.max(0, Math.ceil(ms / 1000));
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function updateLobbyClockUI() {
+      if (!inWaitingLobby) return;
+      const rem = Math.max(0, lobbyCountdownEndsAt - Date.now());
+      lobbyTimerEl.textContent = formatLobbyClock(rem);
+      lobbyTimerEl.style.color = rem <= 10000 ? '#ff3355' : '#ffdd44';
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (ch) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+      ));
+    }
+
+    function renderLobbyScreen(lobby) {
+      lobbyTitleEl.textContent = lobby.name || 'ARENA LOBBY';
+      lobbyCountdownEndsAt = Date.now() + (lobby.countdownRemainingMs || 0);
+      updateLobbyClockUI();
+
+      lobbyReadyCountEl.textContent = `${lobby.readyCount} / ${lobby.minReady}`;
+
+      const me = lobby.players.find(p => p.id === myOnlineSocketId);
+      const amReady = !!(me && me.ready);
+      btnReadyEl.textContent = amReady ? 'READY ✓ (CANCEL)' : 'READY UP';
+      btnReadyEl.classList.toggle('ready-active', amReady);
+
+      const slots = [];
+      for (let i = 0; i < (lobby.maxPlayers || 10); i++) {
+        const p = lobby.players[i];
+        if (p) {
+          const isMe = p.id === myOnlineSocketId;
+          slots.push(
+            `<div class="lobby-slot" style="border-color:${isMe ? '#00ffff' : '#2b3c54'}">
+              <span class="lobby-slot-name">
+                <span class="lobby-dot" style="background:${p.color};box-shadow:0 0 8px ${p.color}"></span>
+                <span style="color:${isMe ? '#39ff14' : '#fff'}">${escapeHtml(p.name)}${isMe ? ' (YOU)' : ''}</span>
+              </span>
+              <span class="ready-pill ${p.ready ? 'is-ready' : 'not-ready'}">${p.ready ? 'READY' : 'WAITING'}</span>
+            </div>`
+          );
+        } else {
+          slots.push(
+            `<div class="lobby-slot empty">
+              <span>SLOT ${i + 1} &mdash; OPEN</span>
+              <span class="ready-pill not-ready">BOT FILL</span>
+            </div>`
+          );
+        }
+      }
+      lobbyRosterEl.innerHTML = slots.join('');
+    }
+
+    function exitWaitingLobbyToMenu(message = '') {
+      inWaitingLobby = false;
+      clearInterval(lobbyClockInterval);
+      lobbyClockInterval = null;
+      lobbyScreenEl.style.display = 'none';
+      document.getElementById('menu').style.display = 'flex';
+      document.getElementById('status-msg').textContent = message;
+      if (socket) {
+        socket.emit('leaveLobby');
+        socket.disconnect();
+        socket = null;
+      }
+    }
+
+    btnReadyEl.addEventListener('click', () => {
+      initAudio();
+      if (socket && inWaitingLobby) socket.emit('toggleReady');
+    });
+
+    btnLeaveLobbyEl.addEventListener('click', () => {
+      exitWaitingLobbyToMenu('');
+    });
+
     function startOnlineMode() {
       const status = document.getElementById('status-msg');
       if (typeof io === 'undefined') {
@@ -2295,46 +2808,89 @@
         return;
       }
 
-      const customUrl = document.getElementById('server-url').value.trim();
-      status.textContent = 'Connecting to Render server...';
+      if (socket) {
+        socket.disconnect();
+        socket = null;
+      }
 
-      socket = customUrl ? io(customUrl) : io();
+      status.textContent = 'Joining open arena lobby...';
+      const chosenName = getChosenUsername('');
+
+      // Use direct WebSocket transport to eliminate HTTP polling bandwidth overhead
+      socket = io({ transports: ['websocket'] });
+
+      socket.on('connect', () => {
+        socket.emit('joinLobby', { username: chosenName });
+      });
 
       socket.on('connect_error', () => {
-        status.textContent = 'Could not reach server. Check your Render URL or try OFFLINE MODE.';
+        if (inWaitingLobby) {
+          exitWaitingLobbyToMenu('Connection lost. Try again or play OFFLINE MODE.');
+        } else {
+          status.textContent = 'Could not reach server. Try again or play OFFLINE MODE.';
+        }
       });
 
-      socket.on('lobbyFull', () => {
-        status.textContent = 'Lobby is full (10/10). Try again in a moment.';
+      socket.on('lobbyJoined', (payload) => {
+        myOnlineSocketId = payload.selfId;
+        inWaitingLobby = true;
+        document.getElementById('menu').style.display = 'none';
+        lobbyScreenEl.style.display = 'flex';
+        renderLobbyScreen(payload.lobby);
+        clearInterval(lobbyClockInterval);
+        lobbyClockInterval = setInterval(updateLobbyClockUI, 150);
       });
 
-      socket.on('init', (data) => {
+      socket.on('lobbyUpdate', (lobby) => {
+        if (!inWaitingLobby) return;
+        renderLobbyScreen(lobby);
+      });
+
+      socket.on('matchStart', (data) => {
+        inWaitingLobby = false;
+        clearInterval(lobbyClockInterval);
+        lobbyClockInterval = null;
+        lobbyScreenEl.style.display = 'none';
+
+        clearArenaEntities();
         mode = 'online';
-        localPlayer.id = data.id;
-        const me = data.players[data.id];
+        localPlayer.id = myOnlineSocketId || socket.id;
+        const me = data.players[localPlayer.id];
+        if (!me) return;
         Object.assign(localPlayer, me);
+        slotToId[me.slot] = localPlayer.id;
         localPlayer.peakY = localPlayer.y;
+        localPlayer.vx = localPlayer.vy = localPlayer.vz = 0;
+        localPlayer.pitch = 0;
         gunAccentMat.color.set(localPlayer.color);
         setLocalWeapon(me.weaponIdx || 0);
 
-        data.chests.forEach((sc, idx) => {
-          if (CHEST_DATA[idx]) CHEST_DATA[idx].openUntil = sc.openUntil;
-        });
+        if (Array.isArray(data.chests)) {
+          data.chests.forEach((openUntil, idx) => {
+            if (CHEST_DATA[idx]) CHEST_DATA[idx].openUntil = openUntil;
+          });
+        }
 
-        if (data.droppedWeapons) {
-          for (const dropId in data.droppedWeapons) {
-            addDroppedWeaponVisual(data.droppedWeapons[dropId]);
+        if (Array.isArray(data.droppedWeapons)) {
+          for (const tuple of data.droppedWeapons) {
+            const drop = { id: tuple[0], weaponIdx: tuple[1], x: tuple[2], y: tuple[3], z: tuple[4], fromChest: !!tuple[5] };
+            addDroppedWeaponVisual(drop);
           }
         }
 
         for (const id in data.players) {
+          const p = data.players[id];
+          slotToId[p.slot] = id;
           if (id === localPlayer.id) continue;
-          entities[id] = createArmorAvatar(data.players[id]);
+          entities[id] = createArmorAvatar(p);
         }
+
         enterGame();
+        showBanner(`${data.lobbyName || 'MATCH'} STARTED!`, '#00ffff');
       });
 
       socket.on('playerJoined', (p) => {
+        slotToId[p.slot] = p.id;
         if (p.id === localPlayer.id || entities[p.id]) return;
         entities[p.id] = createArmorAvatar(p);
         updateHUD();
@@ -2342,95 +2898,148 @@
 
       socket.on('playerLeft', (id) => {
         if (entities[id]) {
+          delete slotToId[entities[id].data.slot];
           scene.remove(entities[id].group);
           delete entities[id];
           updateHUD();
         }
       });
 
-      socket.on('state', (allPlayers) => {
-        for (const id in allPlayers) {
-          const p = allPlayers[id];
+      // Binary delta transforms: 9 bytes per moving player [uint8 slot, int16 x, y, z, yaw]
+      socket.on('s', (raw) => {
+        const view = raw instanceof ArrayBuffer
+          ? new DataView(raw)
+          : new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+        const count = Math.floor(view.byteLength / 9);
+        for (let i = 0; i < count; i++) {
+          const off = i * 9;
+          const slot = view.getUint8(off);
+          const id = slotToId[slot];
+          if (!id || id === localPlayer.id || !entities[id]) continue;
+          const d = entities[id].data;
+          d.x = view.getInt16(off + 1, true) / 20;
+          d.y = view.getInt16(off + 3, true) / 20;
+          d.z = view.getInt16(off + 5, true) / 20;
+          d.yaw = view.getInt16(off + 7, true) / 100;
+        }
+      });
+
+      // Compact vitals/score updates: [[slot, hp, score, kos], ...]
+      socket.on('v', (updates) => {
+        if (!Array.isArray(updates)) return;
+        for (const u of updates) {
+          const id = slotToId[u[0]];
+          if (!id) continue;
           if (id === localPlayer.id) {
-            localPlayer.score = p.score;
-            localPlayer.kos = p.kos;
-            continue;
-          }
-          if (!entities[id]) {
-            entities[id] = createArmorAvatar(p);
-            if (p.dead) entities[id].group.visible = false;
-          } else {
+            localPlayer.hp = u[1];
+            localPlayer.score = u[2];
+            localPlayer.kos = u[3];
+          } else if (entities[id]) {
             const ent = entities[id];
-            const wasDead = ent.data.dead;
             const oldHp = ent.data.hp;
-            Object.assign(ent.data, p);
-            if (p.dead && !wasDead) {
-              startEntityKOFade(ent);
-            } else if (!p.dead && wasDead) {
-              ent.group.position.set(p.x, p.y, p.z);
-              resetEntityVisual(ent);
-            } else if (p.dead && !ent.fadingOut) {
-              ent.group.visible = false;
-              ent.hpSprite.visible = false;
-            }
-            if (oldHp !== p.hp) drawEntityHP(ent);
+            ent.data.hp = u[1];
+            ent.data.score = u[2];
+            ent.data.kos = u[3];
+            if (oldHp !== ent.data.hp) drawEntityHP(ent);
           }
         }
         updateHUD();
       });
 
-      socket.on('beam', (b) => {
-        spawnLaserBeam(b.from, b.to, b.color);
+      // Binary batched laser beams: [uint8 shooterSlot, int16 fx, fy, fz, tx1, ty1, tz1, ...]
+      socket.on('b', (raw) => {
+        const view = raw instanceof ArrayBuffer
+          ? new DataView(raw)
+          : new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+        if (view.byteLength < 13) return;
+        const slot = view.getUint8(0);
+        const shooterId = slotToId[slot];
+        const shooter = shooterId === localPlayer.id ? localPlayer : (entities[shooterId] && entities[shooterId].data);
+        const color = shooter ? shooter.color : '#00ffff';
+
+        const from = {
+          x: view.getInt16(1, true) / 10,
+          y: view.getInt16(3, true) / 10,
+          z: view.getInt16(5, true) / 10
+        };
+        spawnWorldMuzzleFlash(from, color);
+        for (let off = 7; off + 6 <= view.byteLength; off += 6) {
+          const to = {
+            x: view.getInt16(off, true) / 10,
+            y: view.getInt16(off + 2, true) / 10,
+            z: view.getInt16(off + 4, true) / 10
+          };
+          spawnLaserBeam(from, to, color);
+        }
       });
 
-      socket.on('damaged', (d) => {
-        localPlayer.hp = d.hp;
+      // Compact damaged packet: [hp, headshotFlag, kbx*100, kby*100, kbz*100]
+      socket.on('dm', (d) => {
+        localPlayer.hp = d[0];
         shakeIntensity = Math.max(shakeIntensity, 0.18);
         triggerFlash('#ff0022', 0.38);
         SFX.hurt();
-        if (d.knockback) {
-          localPlayer.vx += d.knockback.x * 16;
-          localPlayer.vy += (d.knockback.y || 0.2) * 8;
-          localPlayer.vz += d.knockback.z * 16;
+        const kbx = (d[2] || 0) / 100;
+        const kby = (d[3] || 0) / 100;
+        const kbz = (d[4] || 0) / 100;
+        if (kbx || kby || kbz) {
+          localPlayer.vx += kbx * 16;
+          localPlayer.vy += (kby || 0.2) * 8;
+          localPlayer.vz += kbz * 16;
         }
-        if (d.headshot) showBanner('HIT BY HEADSHOT!', '#ff3344');
+        if (d[1]) showBanner('HIT BY HEADSHOT!', '#ff3344');
         updateHUD();
       });
 
+      // Compact KO packet: [attackerSlot|-1, victimSlot, headshotFlag, respawnMs]
       socket.on('ko', (k) => {
         SFX.ko();
-        addKillFeed(`${k.attackerName} KO'd ${k.victimName}${k.headshot ? ' [HEADSHOT]' : ''}`);
-        if (k.victimId === localPlayer.id) {
-          startLocalKO(k.respawnMs || 2500);
-        } else if (entities[k.victimId]) {
-          entities[k.victimId].data.dead = true;
-          startEntityKOFade(entities[k.victimId]);
+        const attackerId = k[0] >= 0 ? slotToId[k[0]] : null;
+        const victimId = slotToId[k[1]];
+        const attackerObj = attackerId === localPlayer.id ? localPlayer : (entities[attackerId] && entities[attackerId].data);
+        const victimObj = victimId === localPlayer.id ? localPlayer : (entities[victimId] && entities[victimId].data);
+        const attackerName = attackerObj ? attackerObj.name : 'GRAVITY';
+        const victimName = victimObj ? victimObj.name : 'PLAYER';
+
+        addKillFeed(`${attackerName} KO'd ${victimName}${k[2] ? ' [HEADSHOT]' : ''}`);
+        if (victimId === localPlayer.id) {
+          startLocalKO(k[3] || 2500);
+        } else if (entities[victimId]) {
+          entities[victimId].data.dead = true;
+          startEntityKOFade(entities[victimId]);
         }
       });
 
-      socket.on('respawn', (p) => {
-        if (p.id === localPlayer.id) {
-          localPlayer.x = p.x; localPlayer.y = p.y; localPlayer.z = p.z;
+      // Compact respawn packet: [slot, x, y, z, hp]
+      socket.on('rp', (p) => {
+        const id = slotToId[p[0]];
+        if (!id) return;
+        if (id === localPlayer.id) {
+          localPlayer.x = p[1]; localPlayer.y = p[2]; localPlayer.z = p[3];
           localPlayer.vx = localPlayer.vy = localPlayer.vz = 0;
-          localPlayer.hp = p.hp;
-          localPlayer.peakY = p.y;
+          localPlayer.hp = p[4];
+          localPlayer.peakY = p[2];
+          lastSentQx = null; // Force sync on respawn
           endLocalKO();
           setLocalWeapon(0);
           updateHUD();
-        } else if (entities[p.id]) {
-          Object.assign(entities[p.id].data, p);
-          entities[p.id].group.position.set(p.x, p.y, p.z);
-          resetEntityVisual(entities[p.id]);
-          drawEntityHP(entities[p.id]);
+        } else if (entities[id]) {
+          const ent = entities[id];
+          ent.data.x = p[1]; ent.data.y = p[2]; ent.data.z = p[3];
+          ent.data.hp = p[4]; ent.data.dead = false;
+          ent.group.position.set(p[1], p[2], p[3]);
+          resetEntityVisual(ent);
+          drawEntityHP(ent);
         }
       });
 
-      socket.on('chestOpened', (c) => {
-        const ch = CHEST_DATA.find(x => x.id === c.id);
-        if (ch) ch.openUntil = c.openUntil;
+      socket.on('co', (c) => {
+        const ch = CHEST_DATA.find(x => x.id === c[0]);
+        if (ch) ch.openUntil = c[1];
       });
 
-      socket.on('weaponSpawned', (drop) => {
+      socket.on('ws', (tuple) => {
+        const drop = { id: tuple[0], weaponIdx: tuple[1], x: tuple[2], y: tuple[3], z: tuple[4], fromChest: !!tuple[5] };
         let originPos = null;
         if (drop.fromChest) {
           const nearChest = CHEST_DATA.find(c => Math.hypot(c.dropX - drop.x, c.dropZ - drop.z) < 1.5 && Math.abs(c.y - drop.y) < 1.5);
@@ -2439,14 +3048,14 @@
         addDroppedWeaponVisual(drop, originPos);
       });
 
-      socket.on('weaponRemoved', (dropId) => {
+      socket.on('wr', (dropId) => {
         removeDroppedWeaponVisual(dropId);
       });
 
-      socket.on('weaponEquipped', (info) => {
-        const w = WEAPONS[info.weaponIdx] || WEAPONS[0];
-        const prev = WEAPONS[info.droppedWeaponIdx] || WEAPONS[0];
-        setLocalWeapon(info.weaponIdx);
+      socket.on('we', (info) => {
+        const w = WEAPONS[info[0]] || WEAPONS[0];
+        const prev = WEAPONS[info[1]] || WEAPONS[0];
+        setLocalWeapon(info[0]);
         SFX.pickup();
         triggerFlash(w.rarityColor, 0.22);
         showBanner(`EQUIPPED ${w.name} (DROPPED ${prev.name})`, w.rarityColor);
@@ -2501,21 +3110,26 @@
           if (mode === 'offline') updateOfflineBots(dt);
         }
 
-        // Send movement to Render server at 20 Hz
-        if (mode === 'online' && socket && socket.connected) {
+        // Send compact 8-byte binary movement at 12 Hz ONLY when position/yaw changed
+        if (mode === 'online' && socket && socket.connected && !localPlayer.dead) {
           netSyncTimer += dt;
-          if (netSyncTimer >= 0.05) {
+          if (netSyncTimer >= 0.083) {
             netSyncTimer = 0;
-            socket.emit('move', {
-              x: localPlayer.x,
-              y: localPlayer.y,
-              z: localPlayer.z,
-              yaw: localPlayer.yaw
-            });
+            const qx = Math.round(localPlayer.x * 20);
+            const qy = Math.round(localPlayer.y * 20);
+            const qz = Math.round(localPlayer.z * 20);
+            const wrappedYaw = Math.atan2(Math.sin(localPlayer.yaw), Math.cos(localPlayer.yaw));
+            const qyaw = Math.round(wrappedYaw * 100);
+            if (qx !== lastSentQx || qy !== lastSentQy || qz !== lastSentQz || qyaw !== lastSentQyaw) {
+              lastSentQx = qx; lastSentQy = qy; lastSentQz = qz; lastSentQyaw = qyaw;
+              const moveBuf = new Int16Array(4);
+              moveBuf[0] = qx; moveBuf[1] = qy; moveBuf[2] = qz; moveBuf[3] = qyaw;
+              socket.emit('m', moveBuf.buffer);
+            }
           }
         }
 
-        // Smoothly position remote entities & animate KO fade-out dissolve
+        // Smoothly interpolate remote entities & animate KO fade-out dissolve
         const KO_FADE_DURATION = 0.85;
         for (const id in entities) {
           const e = entities[id];
@@ -2532,8 +3146,12 @@
               e.group.visible = false;
             }
           } else if (!e.data.dead) {
-            e.group.position.lerp(new THREE.Vector3(e.data.x, e.data.y, e.data.z), Math.min(1, dt * 14));
-            e.group.rotation.y = e.data.yaw;
+            e.group.position.lerp(new THREE.Vector3(e.data.x, e.data.y, e.data.z), Math.min(1, dt * 11));
+            // Shortest angular interpolation so yaw wraps smoothly across +-PI
+            let diff = e.data.yaw - e.group.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            e.group.rotation.y += diff * Math.min(1, dt * 14);
           }
         }
 
@@ -2613,6 +3231,38 @@
         gunGroup.position.set(0.32 + swayX + bobX, -0.28 + swayY + bobY + gunRecoil * 0.12, -0.55 + gunRecoil);
         gunGroup.rotation.x = gunRecoil * 0.45;
         gunGroup.rotation.y = swayX * 1.4;
+
+        // Animate first-person muzzle flash & barrel light decay
+        if (muzzleFlashLife > 0) {
+          muzzleFlashLife = Math.max(0, muzzleFlashLife - dt);
+          const frac = muzzleFlashLife / muzzleFlashMax;
+          const sc = muzzleFlashBaseScale * (0.65 + 0.55 * frac);
+          muzzleFlashCore.scale.set(sc * 0.65, sc * 0.65, 1);
+          muzzleFlashGlow.scale.set(sc * 1.45, sc * 1.45, 1);
+          muzzleFlashCoreMat.opacity = Math.min(1, frac * 1.4);
+          muzzleFlashGlowMat.opacity = frac * 0.95;
+          muzzleLight.intensity = frac * (localPlayer.weaponIdx === 4 ? 5.5 : 3.2);
+          if (muzzleFlashLife <= 0) {
+            muzzleFlashCore.visible = false;
+            muzzleFlashGlow.visible = false;
+            muzzleLight.intensity = 0;
+          }
+        }
+      }
+
+      // Fade out world muzzle flashes (remote players & bots)
+      for (let i = worldMuzzleFlashes.length - 1; i >= 0; i--) {
+        const mf = worldMuzzleFlashes[i];
+        mf.life -= dt;
+        if (mf.life <= 0) {
+          scene.remove(mf.sprite);
+          worldMuzzleFlashes.splice(i, 1);
+        } else {
+          const frac = mf.life / mf.maxLife;
+          mf.mat.opacity = frac;
+          const sc = 0.5 + 0.5 * frac;
+          mf.sprite.scale.set(sc, sc, 1);
+        }
       }
 
       // Fade out active laser beams
