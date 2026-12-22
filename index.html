@@ -1,489 +1,1469 @@
-<html lang="en-us"><script src="https://pygame-web.github.io/archives/0.9/pythons.js" type=module id=site data-LINES=57 data-CONSOLE=25 data-python=python3.12 data-os=vtx,fs,snd,gui async defer>#<!--
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LASER</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #000;
+      color: #fff;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      overflow: hidden;
+    }
+    canvas { display: block; }
 
-print("""
-Loading asyncio from asyncio.apk
-    Pygbag Version : 0.9.2
-    Template Version : 0.9.0
-    Python  : 3.12
-    CDN URL : https://pygame-web.github.io/archives/0.9/
-    Screen  : 1280x720
-    Title   : asyncio
-    Folder  : asyncio
-    Authors : pgw
-    SPDX-License-Identifier: cookiecutter.spdx
-
-""")
-
-
-# screen pixels (real, hardware)
-WIDTH=1024  # 1280
-HEIGHT=600  # 720
-
-# reference/idealized screen pixels
-REFX = 1980
-REFY = 1080
-
-def u(real, ref, v):
-    if abs(v)<0.9999999:
-        result = int( (float(real)/100.0) * (v*1000))
-        if v<0:
-            return real-result
-        return result
-    return int( (real/ref) * v )
-
-def ux(*argv):
-    global WIDTH, REFX
-    acc = 0
-    for v in argv:
-        acc += u(WIDTH, REFX, v)
-    return acc
-
-def uy(*argv):
-    global HEIGHT, REFY
-    acc = 0
-    for v in argv:
-        acc += u(HEIGHT, REFY, v)
-    return acc
-
-
-
-
-# do not rename
-async def custom_site():
-
-    import sys
-    import asyncio
-    import platform
-    import json
-    from pathlib import Path
-
-
-
-    import embed
-
-
-    platform.document.body.style.background = "#7f7f7f"
-
-    import pygame
-
-    def compose():
-        pygame.display.update()
-        window.chromakey(None, *screen.get_colorkey(), 40)
-
-    pygame.init()
-    pygame.font.init()
-
-    screen = pygame.display.set_mode([ux(.100),uy(.100)], pygame.SRCALPHA, 32)
-    screen.set_colorkey( (0,0,0,0), pygame.RLEACCEL )
-    screen.fill( (0,0,0,0) )
-
-    compose()
-
-    platform.window.transfer.hidden = true
-    platform.window.canvas.style.visibility = "visible"
-
-
-
-    apk = "asyncio.apk"
-
-    bundle = "asyncio"
-
-    # the C or js loader could do that but be explicit.
-    appdir = Path(f"/data/data/{bundle}") # /data/data/asyncio
-    appdir.mkdir()
-
-
-    # mount apk
-
-    cfg = {
-        "io": "url",
-        "type":"mount",
-        "mount" : {
-            "point" : appdir.as_posix(),
-            "path" : "/",
-        },
-        "path" : f"/ => {appdir.as_posix()}",
+    /* MAIN MENU */
+    #menu {
+      position: fixed; inset: 0;
+      background: radial-gradient(circle at center, #111622 0%, #000 75%);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 100;
+    }
+    #menu h1 {
+      font-size: 96px;
+      letter-spacing: 22px;
+      padding-left: 22px;
+      color: #00ffff;
+      text-shadow: 0 0 20px #00ffff, 0 0 50px #0088ff;
+      margin-bottom: 48px;
+      font-weight: 900;
+    }
+    .menu-btn {
+      width: 300px;
+      padding: 18px 24px;
+      margin: 10px 0;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: #fff;
+      background: rgba(15, 20, 30, 0.9);
+      border: 2px solid #00ffff;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      box-shadow: 0 0 16px rgba(0, 255, 255, 0.25);
+    }
+    .menu-btn:hover {
+      background: #00ffff;
+      color: #000;
+      box-shadow: 0 0 30px #00ffff;
+      transform: scale(1.04);
+    }
+    .menu-btn.offline {
+      border-color: #ff00ff;
+      box-shadow: 0 0 16px rgba(255, 0, 255, 0.25);
+    }
+    .menu-btn.offline:hover {
+      background: #ff00ff;
+      color: #000;
+      box-shadow: 0 0 30px #ff00ff;
+    }
+    #server-wrap {
+      margin-top: 26px;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      font-size: 12px; color: #889;
+    }
+    #server-url {
+      width: 300px; padding: 8px 12px;
+      background: #0b0e14; border: 1px solid #334; color: #cde;
+      border-radius: 4px; text-align: center; font-size: 13px;
+    }
+    #controls-hint {
+      margin-top: 28px;
+      font-size: 13px;
+      color: #8899aa;
+      letter-spacing: 1px;
+    }
+    #status-msg {
+      margin-top: 12px;
+      color: #ff5566;
+      font-size: 14px;
+      min-height: 20px;
     }
 
+    /* HUD */
+    #hud { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 10; }
 
-    track = platform.window.MM.prepare(apk, json.dumps(cfg))
+    /* Top Left Green HP Bar */
+    #hp-container {
+      position: absolute; top: 20px; left: 20px;
+      width: 260px;
+      background: rgba(0, 0, 0, 0.72);
+      border: 2px solid #22ff66;
+      border-radius: 6px;
+      padding: 6px;
+      box-shadow: 0 0 14px rgba(34, 255, 102, 0.35);
+    }
+    #hp-label {
+      display: flex; justify-content: space-between;
+      font-size: 13px; font-weight: 800; color: #22ff66;
+      margin-bottom: 4px; letter-spacing: 1px;
+    }
+    #hp-track {
+      width: 100%; height: 18px;
+      background: #14281a; border-radius: 3px; overflow: hidden;
+    }
+    #hp-fill {
+      width: 100%; height: 100%;
+      background: linear-gradient(90deg, #00cc44, #39ff14);
+      box-shadow: 0 0 12px #39ff14;
+      transition: width 0.1s ease-out;
+    }
 
-    marginx = ux(.020) # 20%
-    marginy = uy(.045) # 45%
+    /* Scoreboard Top Right */
+    #scoreboard {
+      position: absolute; top: 20px; right: 20px;
+      width: 230px;
+      background: rgba(0, 0, 0, 0.72);
+      border: 1px solid #334;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    #scoreboard h3 {
+      font-size: 12px; letter-spacing: 2px; color: #88a;
+      margin-bottom: 6px; border-bottom: 1px solid #223; padding-bottom: 4px;
+    }
+    .score-row {
+      display: flex; justify-content: space-between;
+      padding: 2px 0; font-weight: 600;
+    }
 
+    /* Weapon Info Bottom Right */
+    #weapon-box {
+      position: absolute; bottom: 22px; right: 22px;
+      background: rgba(0, 0, 0, 0.78);
+      border: 2px solid #556;
+      border-radius: 6px;
+      padding: 12px 18px;
+      text-align: right;
+      min-width: 220px;
+    }
+    #weapon-rarity { font-size: 11px; font-weight: 800; letter-spacing: 2px; }
+    #weapon-name { font-size: 20px; font-weight: 900; margin: 2px 0; }
+    #weapon-ability { font-size: 12px; color: #aab; }
 
-    def pg_bar(pos):
-        nonlocal marginx, marginy
-        # resolution of progress bar, recalculate since it may not be know yet.
-        total = track.len or 10  # avoid div0
-        slot = ux(.060)/ total # 60%
+    /* Crosshair & Hitmarker */
+    #crosshair {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 22px; height: 22px;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ''; position: absolute; background: rgba(255,255,255,0.9);
+      box-shadow: 0 0 6px #00ffff;
+    }
+    #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+    #crosshair::after { top: 10px; left: 0; width: 22px; height: 2px; }
 
-        pygame.draw.rect(screen,(10,10,10),( marginx-ux(10), marginy-uy(10), (total*slot)+ux(20), uy(110) ) )
-        pygame.draw.rect(screen,(0,255,0), ( marginx, marginy, track.pos*slot, uy(90)) )
+    #hitmarker {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%) rotate(45deg);
+      width: 26px; height: 26px;
+      opacity: 0; transition: opacity 0.08s;
+    }
+    #hitmarker::before, #hitmarker::after {
+      content: ''; position: absolute; background: #ff2244;
+    }
+    #hitmarker::before { left: 12px; top: 0; width: 2px; height: 26px; }
+    #hitmarker::after { top: 12px; left: 0; width: 26px; height: 2px; }
 
-    # wait until zip mount + overlayfs is complete
-    while not track.ready:
-        pg_bar(track.pos)
-        compose()
-        await asyncio.sleep(.1)
+    /* Announcements (Headshot / Chest / KO) */
+    #headshot-banner {
+      position: absolute; top: 32%; left: 50%;
+      transform: translate(-50%, -50%) scale(0.8);
+      font-size: 38px; font-weight: 900; letter-spacing: 4px;
+      color: #ffdd00;
+      text-shadow: 0 0 18px #ff5500, 0 0 36px #ff0000;
+      opacity: 0; transition: all 0.15s ease;
+    }
+    #banner-sub {
+      position: absolute; top: 22%; left: 50%;
+      transform: translateX(-50%);
+      font-size: 18px; font-weight: 800; letter-spacing: 2px;
+      color: #fff; text-shadow: 0 0 12px #00ffff;
+      opacity: 0; transition: opacity 0.25s;
+    }
+    #killfeed {
+      position: absolute; top: 96px; left: 20px;
+      display: flex; flex-direction: column; gap: 4px;
+      font-size: 13px; font-weight: 700;
+    }
+    .kf-item {
+      background: rgba(0,0,0,0.65); padding: 4px 10px;
+      border-left: 3px solid #00ffff; border-radius: 2px;
+    }
 
-    # fill it up in case it was cached and instant download
-    pg_bar(track.len)
-    compose()
+    /* Screen Flashes */
+    #flash {
+      position: fixed; inset: 0;
+      pointer-events: none; opacity: 0;
+      transition: opacity 0.12s ease-out;
+      z-index: 9;
+    }
 
-
-    # preloader will change dir and prepend it to sys.path
-    platform.run_main(PyConfig, loaderhome= appdir / "assets", loadermain=None)
-
-
-    # wait preloading complete
-    # that includes images and wasm compilation of bundled modules
-    while embed.counter()<0:
-        await asyncio.sleep(.1)
-
-    main = appdir / "assets" / "main.py"
-
-    # start async top level machinery and add a console.
-    await TopLevel_async_handler.start_toplevel(platform.shell, console=window.python.config.debug)
-
-    # now that apk is mounted we have access to font cache
-    # but we need to fill __file__ that is not yet set
-    __import__(__name__).__file__ = str(main)
-
-
-    # now make a prompt
-    fnt = pygame.sysfont.SysFont("freesans",  uy(80) )
-
-    def ui_callback(pkg, error=None):
-        nonlocal fnt
-        if error:
-            prompt = fnt.render(f"{error}", True, "black")
-        else:
-            prompt = fnt.render(f"Setting [{pkg}] up", True, "black")
-        pg_bar(track.len)
-        screen.blit(prompt, ( marginx+ ux(80), marginy - uy(10) ) )
-        compose()
-
-    # test/wait if user media interaction required
-    if not platform.window.MM.UME:
-
-        # now make a prompt
-        fnt = pygame.sysfont.SysFont("freesans",  uy(80) )
-        prompt = fnt.render("Ready to start !", True, "blue")
-        pg_bar(track.len)
-        screen.blit(prompt, ( marginx+ ux(80), marginy - uy(10) ) )
-        compose()
-        print("""
-        * Waiting for media user engagement : please click/touch page *
-    """)
-        while not platform.window.MM.UME:
-            await asyncio.sleep(.1)
-
-    # cleanup
-    screen.fill( (0,0,0,0) )
-    pygame.display.flip()
-
-    await shell.runpy(main, callback=ui_callback)
-
-
-
-import asyncio
-
-asyncio.run( custom_site() )
-
-
-
-
-
-
-
-
-
-
-
-
-# BEGIN BLOCK
-#
-# now this is the html part you can (and should) customize
-# It is not mandatory : pygame-script when it reads the first line (also called
-# shebang ) of above code create absolute minimal widget set
-# required for running with default rules
-#
-# do not alter that comment block it is separating python code from html code
-# =============================================================================
-# --></script><head><!--
-//=============================================================================
-//
-//
-//
-//
-//
-//
-//
-
-    {%- if cookiecutter.comment != "" -%}
-{{cookiecutter.comment}}
-    {% endif %}
-
---><script type="application/javascript">
-// END BLOCK
-
-
-
-// this dict is available under PyConfig.config from __main__
-
-config = {
-    xtermjs : "1" ,
-    _sdl2 : "canvas",
-    user_canvas : 0,
-    user_canvas_managed : 0,
-    ume_block : 1,
-    can_close : 0,
-    archive : "asyncio",
-    gui_debug : 3,
-    cdn : "https://pygame-web.github.io/archives/0.9/",
-    autorun : 0,
-    PYBUILD : "3.12"
-}
-
-</script>
-
-    <title>asyncio</title>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="viewport" content="height=device-height, initial-scale=1.0">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes"/>
-
-    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/pythonrc.py">
-    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/vt/xterm.js">
-    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/vt/xterm-addon-image.js">
-    <link rel="prefetch" href="https://pygame-web.github.io/archives/0.9/vt/xterm-addon-image.js">
-
-
-    <link rel="icon" type="image/png" href="favicon.png" sizes="16x16">
-
-    <style>
-        #status {
-            display: inline-block;
-            vertical-align: top;
-            margin-top: 20px;
-            margin-left: 30px;
-            font-weight: bold;
-            color: rgb(120, 120, 120);
-        }
-
-        #progress {
-            height: 20px;
-            width: 300px;
-        }
-
-        div.emscripten { text-align: center; }
-        div.emscripten_border { border: 1px solid black; }
-        div.thick_border { border: 4px solid black; }
-
-        /* the canvas *must not* have any border or padding, or mouse coords will be wrong */
-        /* average size of droid screen 470dp x 320dp  */
-        canvas.emscripten {
-            border: 0px none;
-            background-color: transparent;
-            width: 100%;
-            height: 100%;
-            z-index: 5;
-
-            padding: 0;
-            margin: 0 auto;
-
-            position: absolute;
-            top: 0;
-            bottom: 0;
-            left: 0;
-            right: 0;
-        }
-
-        body {
-            font-family: arial;
-            margin: 0;
-            padding: none;
-            background-color:powderblue;
-        }
-
-        .topright{
-           position:absolute;
-           top:0px;
-           right:0px;
-        }
-
-        .bottomright {
-            position:absolute;
-            top: 40%;
-            right: 0px;
-        }
-
-        .center {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .trinfo{
-           position:relative;
-           right:0px;
-           border: 1px solid black;
-        }
-
-        .framed{
-           position:relative;
-           top:150px;
-           right:10px;
-           border: 1px solid black;
-        }
-    </style>
-
-    <script src="https://pygame-web.github.io/archives/0.9//browserfs.min.js"></script>
-
+    /* Click to Resume overlay */
+    #pause-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.65);
+      align-items: center; justify-content: center; flex-direction: column;
+      z-index: 50; cursor: pointer;
+    }
+    #pause-overlay h2 { font-size: 36px; letter-spacing: 6px; color: #00ffff; margin-bottom: 12px; }
+    #pause-overlay p { color: #ccc; font-size: 15px; }
+  </style>
 </head>
-
 <body>
 
-    <div id="transfer" align=center>
-<!--        <div class="spinner" id='spinner'></div> -->
-        <div class="emscripten" id="status">Downloading...</div>
-        <div class="emscripten">
-            <progress value="0" max="100" id="progress"></progress>
-        </div>
+  <!-- MAIN MENU -->
+  <div id="menu">
+    <h1>LASER</h1>
+    <button class="menu-btn" id="btn-online">PLAY ONLINE</button>
+    <button class="menu-btn offline" id="btn-offline">OFFLINE MODE</button>
+    <div id="server-wrap">
+      <label for="server-url">Render Server URL (leave blank if hosted on Render)</label>
+      <input id="server-url" type="text" placeholder="https://your-laser-app.onrender.com" />
+    </div>
+    <div id="controls-hint">WASD / ARROWS: Move &nbsp;|&nbsp; SPACE: Jump &nbsp;|&nbsp; SHIFT: Fast Strafe &nbsp;|&nbsp; MOUSE: Aim &nbsp;|&nbsp; CLICK: Shoot</div>
+    <div id="status-msg"></div>
+  </div>
+
+  <!-- PAUSE / LOCK PROMPT -->
+  <div id="pause-overlay">
+    <h2>CLICK TO PLAY</h2>
+    <p>Press ESC anytime to pause</p>
+  </div>
+
+  <!-- SCREEN FLASH -->
+  <div id="flash"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="hp-container">
+      <div id="hp-label"><span>HP</span><span id="hp-text">100 / 100</span></div>
+      <div id="hp-track"><div id="hp-fill"></div></div>
     </div>
 
+    <div id="killfeed"></div>
 
-    <canvas class="emscripten" id="canvas"
-width="1px"
-height="1px"
-    oncontextmenu="event.preventDefault()" tabindex=1>
-    </canvas>
-
-    <div id=html></div>
-
-    <div id=crt  class=bottomright >
-
-        <div id="system" hidden>
-            <div class="button-container">
-                <button id="aiostop" disabled>AIO ⏏︎</button>
-                <button id="aiopaused_true" disabled>AIO ■</button>
-                <button id="aiopaused_false" disabled>AIO ▶</button>
-                <button id="pygame_mixer_music_pause" disabled>Music ■</button>
-            </div>
-
-            <div class="button-container">
-                <div id=load_min>min</div>
-                <div id=load_avg>avg</div>
-                <div id=load_max>max</div>
-              <button id="load_rst" disabled>RESET</button>
-            </div>
-
-            <div id="level">(battery level unknown)</div>
-            <div id="stateBattery">(charging state unknown)</div>
-
-        </div>
-
-        <div id=box class="emscripten_border" hidden=true>
-
-            <div id="info" class="trinfo"></div>
-
-            <iframe id="iframe" class="framed" name="iframe"
-width="470px" height="90%"
-allowtransparency="true"
-style="z-index: 10;"
-style="background: #FFFFFF;"
-frameborder="1"
-                allowfullscreen="true"
-                webkitallowfullscreen="true"
-                msallowfullscreen="true"
-                mozallowfullscreen="true"
-                sandbox="allow-same-origin allow-top-navigation allow-scripts allow-pointer-lock"
-                allow="autoplay; fullscreen *; geolocation; microphone; camera; midi; monetization; xr-spatial-tracking; gamepad; gyroscope; accelerometer; xr; cross-origin-isolated"
-                src="https://pygame-web.github.io/archives/0.9/empty.html"
-                scrolling="yes">
-            </iframe>
-        </div>
-
+    <div id="scoreboard">
+      <h3>LEADERBOARD (10)</h3>
+      <div id="score-list"></div>
     </div>
 
+    <div id="crosshair"></div>
+    <div id="hitmarker"></div>
+    <div id="headshot-banner">HEADSHOT!</div>
+    <div id="banner-sub"></div>
 
-    <div id="dlg" hidden>
-        <input type="file" id="dlg_multifile" multiple accept="image/*">
-        <label for="dlg_multifile">Select files</label>
+    <div id="weapon-box">
+      <div id="weapon-rarity" style="color:#aaa;">COMMON</div>
+      <div id="weapon-name">PULSE CARBINE</div>
+      <div id="weapon-ability">Balanced neon rifle</div>
     </div>
+  </div>
 
-    <div id="pyconsole">
-        <div id="terminal" tabIndex=1 align="left"></div>
-    </div>
+  <!-- Three.js & Socket.IO -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
 
-    <script type="application/javascript">
+  <script>
+  (() => {
+    // =========================================================
+    // WEAPONS (FOUND IN BROWN & GOLD CHESTS)
+    // =========================================================
+    const WEAPONS = [
+      {
+        name: 'PULSE CARBINE',
+        rarity: 'COMMON',
+        rarityColor: '#cccccc',
+        ability: 'Balanced standard laser',
+        damage: 18,
+        headMult: 2.0,
+        fireRate: 260,
+        pellets: 1,
+        spread: 0.006,
+        knockback: 0.45,
+        speedMult: 1.0,
+        shake: 0.05
+      },
+      {
+        name: 'TWIN STRIKER',
+        rarity: 'RARE',
+        rarityColor: '#00aaff',
+        ability: 'Rapid dual-beam burst',
+        damage: 13,
+        headMult: 1.8,
+        fireRate: 150,
+        pellets: 2,
+        spread: 0.022,
+        knockback: 0.35,
+        speedMult: 1.08,
+        shake: 0.06
+      },
+      {
+        name: 'NOVA SCATTER',
+        rarity: 'EPIC',
+        rarityColor: '#cc44ff',
+        ability: '5-beam spread + heavy knockback',
+        damage: 11,
+        headMult: 1.7,
+        fireRate: 620,
+        pellets: 5,
+        spread: 0.075,
+        knockback: 1.15,
+        speedMult: 0.96,
+        shake: 0.14
+      },
+      {
+        name: 'VORTEX SMG',
+        rarity: 'RARE',
+        rarityColor: '#00aaff',
+        ability: 'Ultra fire rate + speed boost',
+        damage: 10,
+        headMult: 1.75,
+        fireRate: 95,
+        pellets: 1,
+        spread: 0.028,
+        knockback: 0.22,
+        speedMult: 1.22,
+        shake: 0.04
+      },
+      {
+        name: 'HYPER RAILGUN',
+        rarity: 'LEGENDARY',
+        rarityColor: '#ffbb00',
+        ability: 'Massive damage + mega knockback',
+        damage: 48,
+        headMult: 2.2,
+        fireRate: 880,
+        pellets: 1,
+        spread: 0.001,
+        knockback: 1.6,
+        speedMult: 0.95,
+        shake: 0.22
+      }
+    ];
 
-    async function custom_onload(debug_hidden) {
-        // this is called before anything python is loaded
-        // make your js customization here
-        console.log(__FILE__, "custom_onload")
+    const NEON_COLORS = [
+      '#00ffff', '#ff00ff', '#39ff14', '#ff6600', '#0088ff',
+      '#ffff00', '#ff0055', '#aa00ff', '#00ffaa', '#ff3399'
+    ];
 
-        pyconsole.hidden = debug_hidden
-        system.hidden = debug_hidden
-        transfer.hidden = debug_hidden
-        info.hidden = debug_hidden
-        box.hidden =  debug_hidden
+    const SPAWN_POINTS = [
+      { x: -30, y: 1, z: -30 }, { x: 30, y: 1, z: -30 },
+      { x: -30, y: 1, z: 30 },  { x: 30, y: 1, z: 30 },
+      { x: 0, y: 1, z: -34 },   { x: 0, y: 1, z: 34 },
+      { x: -34, y: 1, z: 0 },   { x: 34, y: 1, z: 0 },
+      { x: -18, y: 7, z: 0 },   { x: 18, y: 7, z: 0 }
+    ];
 
+    // =========================================================
+    // SOUND ENGINE (WEB AUDIO SYNTH)
+    // =========================================================
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playTone(freqStart, freqEnd, duration, type = 'sawtooth', gainVal = 0.12) {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + duration);
+    }
+    const SFX = {
+      shoot: () => playTone(920, 180, 0.11, 'sawtooth', 0.1),
+      rail:  () => playTone(420, 60, 0.25, 'square', 0.16),
+      hit:   () => playTone(1200, 1600, 0.06, 'triangle', 0.12),
+      head:  () => { playTone(1400, 2200, 0.09, 'sine', 0.18); setTimeout(() => playTone(1900, 2600, 0.1, 'sine', 0.16), 55); },
+      hurt:  () => playTone(180, 70, 0.18, 'sawtooth', 0.16),
+      chest: () => { playTone(520, 880, 0.14, 'triangle', 0.15); setTimeout(() => playTone(880, 1320, 0.18, 'triangle', 0.15), 90); },
+      ko:    () => playTone(300, 50, 0.35, 'square', 0.16)
+    };
+
+    // =========================================================
+    // PROCEDURAL TEXTURES (GRAY BRICKS & DARK GRAY FLOOR)
+    // =========================================================
+    function makeBrickTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#25282e'; // mortar
+      ctx.fillRect(0, 0, 256, 256);
+
+      const rows = 8, cols = 4;
+      const bh = 256 / rows, bw = 256 / cols;
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * (bw / 2);
+        for (let col = -1; col <= cols; col++) {
+          const shade = 68 + Math.floor(Math.random() * 24);
+          ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`;
+          ctx.fillRect(col * bw + offset + 2, r * bh + 2, bw - 4, bh - 4);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
     }
 
-    function custom_prerun(){
-        // no python main and no (MEMFS + VFS) yet.
-        console.log(__FILE__, "custom_prerun")
-
+    function makeFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1f2228';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#2c3038';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(2, 2, 252, 252);
+      ctx.strokeStyle = '#262a32';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(128, 0); ctx.lineTo(128, 256);
+      ctx.moveTo(0, 128); ctx.lineTo(256, 128);
+      ctx.stroke();
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(24, 24);
+      return tex;
     }
 
-    function custom_postrun(){
-        // python main and no VFS filesystem yet.
-        console.log(__FILE__, "custom_postrun")
+    // =========================================================
+    // THREE.JS SCENE & MAP ARCHITECTURE
+    // =========================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000); // Pitch black sky
+    scene.fog = new THREE.FogExp2(0x050608, 0.011);
 
-        // prevent ff horizontal scroll
-        window.addEventListener("keydown", function(e) {
-            if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].indexOf(e.code) > -1) {
-                if (!python.config.debug)
-                    e.preventDefault();
-            }
-        }, false);
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
 
+    // Lighting (moody dark laser tag arena)
+    scene.add(new THREE.AmbientLight(0x556070, 0.85));
+    const dirLight = new THREE.DirectionalLight(0xaaccff, 0.65);
+    dirLight.position.set(25, 45, 20);
+    scene.add(dirLight);
+    const pt1 = new THREE.PointLight(0x00ffff, 0.7, 50); pt1.position.set(-22, 10, -22); scene.add(pt1);
+    const pt2 = new THREE.PointLight(0xff00ff, 0.7, 50); pt2.position.set(22, 10, 22); scene.add(pt2);
+
+    const brickTex = makeBrickTexture();
+    const floorTex = makeFloorTexture();
+    const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 });
+
+    const COLLIDERS = []; // { minX, maxX, minY, maxY, minZ, maxZ }
+    const RAMPS = [];     // { minX, maxX, minZ, maxZ, axis, startVal, endVal, startY, endY }
+    const WORLD_MESHES = [];
+
+    function addBox(x, y, z, w, h, d, isFloor = false) {
+      let mat;
+      if (isFloor) {
+        mat = floorMat;
+      } else {
+        const tex = brickTex.clone();
+        tex.needsUpdate = true;
+        tex.repeat.set(Math.max(1, Math.round(Math.max(w, d) / 4)), Math.max(1, Math.round(h / 4)));
+        mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 });
+      }
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+      WORLD_MESHES.push(mesh);
+      COLLIDERS.push({
+        minX: x - w / 2, maxX: x + w / 2,
+        minY: y - h / 2, maxY: y + h / 2,
+        minZ: z - d / 2, maxZ: z + d / 2
+      });
+      return mesh;
     }
 
-    function debug() {
-        // allow to gain access to dev tools from js console
-        // but only on desktop. difficult to reach when in iframe
-        python.config.debug = true
-        custom_onload(false)
-        Module.PyRun_SimpleString("shell.uptime()")
-        window_resize()
-    }
+    function addStaircase(x, z, width, length, yBottom, yTop, axis, dir) {
+      // Visual steps + smooth invisible ramp for buttery FPS movement
+      const steps = 12;
+      const stepH = (yTop - yBottom) / steps;
+      const stepL = length / steps;
+      const stepMat = new THREE.MeshStandardMaterial({ color: 0x3b404a, roughness: 0.8 });
 
-    function info_inline(data){
-        document.getElementById("info").innerHTML = data
-    }
+      for (let i = 0; i < steps; i++) {
+        const h = stepH * (i + 1);
+        const geo = axis === 'z'
+          ? new THREE.BoxGeometry(width, stepH, stepL)
+          : new THREE.BoxGeometry(stepL, stepH, width);
+        const m = new THREE.Mesh(geo, stepMat);
+        if (axis === 'z') {
+          m.position.set(x, yBottom + h - stepH / 2, z + dir * (-length / 2 + stepL * (i + 0.5)));
+        } else {
+          m.position.set(x + dir * (-length / 2 + stepL * (i + 0.5)), yBottom + h - stepH / 2, z);
+        }
+        scene.add(m);
+        WORLD_MESHES.push(m);
+      }
 
-    function info_online(url) {
-        // display info about current APK
-        fetch( url /*, options */)
-            .then((response) => response.text())
-            .then((html) => {
-                info_inline(html);
-        })
-        .catch((error) => {
-            console.warn(error);
+      if (axis === 'z') {
+        const startZ = z - dir * (length / 2);
+        const endZ = z + dir * (length / 2);
+        RAMPS.push({
+          minX: x - width / 2, maxX: x + width / 2,
+          minZ: Math.min(startZ, endZ), maxZ: Math.max(startZ, endZ),
+          axis: 'z', startVal: startZ, endVal: endZ, startY: yBottom, endY: yTop
         });
+      } else {
+        const startX = x - dir * (length / 2);
+        const endX = x + dir * (length / 2);
+        RAMPS.push({
+          minX: Math.min(startX, endX), maxX: Math.max(startX, endX),
+          minZ: z - width / 2, maxZ: z + width / 2,
+          axis: 'x', startVal: startX, endVal: endX, startY: yBottom, endY: yTop
+        });
+      }
     }
 
-    function frame_online(url) {
-        window.frames["iframe"].location = url;
+    function buildMap() {
+      // Ground floor (80 x 80)
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), floorMat);
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+      WORLD_MESHES.push(ground);
+
+      // Outer Arena Perimeter Brick Walls
+      addBox(0, 9, -40, 82, 18, 2);
+      addBox(0, 9, 40, 82, 18, 2);
+      addBox(-40, 9, 0, 2, 18, 82);
+      addBox(40, 9, 0, 2, 18, 82);
+
+      // Floor 1 Rooms & Hiding Spots (Corner bunkers + pillars)
+      // NW Room
+      addBox(-24, 3, -15, 16, 6, 1.2);
+      addBox(-15, 3, -27, 1.2, 6, 12);
+      // SE Room
+      addBox(24, 3, 15, 16, 6, 1.2);
+      addBox(15, 3, 27, 1.2, 6, 12);
+      // NE & SW Cover Walls
+      addBox(24, 2.2, -24, 10, 4.4, 1.4);
+      addBox(-24, 2.2, 24, 10, 4.4, 1.4);
+      // Center Pillars & Cover Crates
+      addBox(-9, 3, -9, 2.5, 6, 2.5);
+      addBox(9, 3, -9, 2.5, 6, 2.5);
+      addBox(-9, 3, 9, 2.5, 6, 2.5);
+      addBox(9, 3, 9, 2.5, 6, 2.5);
+      addBox(0, 1.5, -18, 8, 3, 1.5);
+      addBox(0, 1.5, 18, 8, 3, 1.5);
+
+      // Floor 2 Platforms (y = 6)
+      addBox(-22, 5.75, 0, 14, 0.5, 24, true); // West Balcony
+      addBox(22, 5.75, 0, 14, 0.5, 24, true);  // East Balcony
+      addBox(0, 5.75, 0, 12, 0.5, 12, true);   // Center Bridge Hub
+      addBox(-11, 5.75, 0, 10, 0.5, 5, true);  // West-Center Bridge
+      addBox(11, 5.75, 0, 10, 0.5, 5, true);   // East-Center Bridge
+
+      // Low cover walls on Floor 2
+      addBox(-15.5, 7.2, -7, 1, 2.4, 8);
+      addBox(15.5, 7.2, 7, 1, 2.4, 8);
+
+      // Floor 3 High Sniper Tower (y = 12) - Jumping off triggers fall damage!
+      addBox(0, 11.75, 0, 10, 0.5, 10, true);
+      addBox(0, 13, -4.6, 10, 2, 0.6); // North parapet
+
+      // Staircases Floor 1 -> Floor 2
+      addStaircase(-22, -18, 4.5, 12, 0, 6, 'z', 1);
+      addStaircase(22, 18, 4.5, 12, 0, 6, 'z', -1);
+
+      // Staircase Floor 2 -> Floor 3
+      addStaircase(0, 10, 3.8, 10, 6, 12, 'z', -1);
+    }
+    buildMap();
+
+    // =========================================================
+    // BROWN & GOLD CHESTS
+    // =========================================================
+    const CHEST_DATA = [
+      { id: 0, x: -24, y: 0,  z: -24, openUntil: 0 },
+      { id: 1, x: 24,  y: 0,  z: 24,  openUntil: 0 },
+      { id: 2, x: -22, y: 6,  z: 0,   openUntil: 0 },
+      { id: 3, x: 22,  y: 6,  z: 0,   openUntil: 0 },
+      { id: 4, x: 0,   y: 12, z: 0,   openUntil: 0 }
+    ];
+    const chestMeshes = [];
+
+    function buildChests() {
+      const brownMat = new THREE.MeshStandardMaterial({ color: 0x6b3e1e, roughness: 0.7 });
+      const goldMat  = new THREE.MeshStandardMaterial({ color: 0xffc400, metalness: 0.7, roughness: 0.25, emissive: 0x443000 });
+
+      CHEST_DATA.forEach((c) => {
+        const group = new THREE.Group();
+        group.position.set(c.x, c.y, c.z);
+
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.0), brownMat);
+        base.position.y = 0.45;
+        group.add(base);
+
+        // Gold trim bands & lock
+        const band1 = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.14, 1.06), goldMat);
+        band1.position.y = 0.85;
+        group.add(band1);
+        const lock = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.12), goldMat);
+        lock.position.set(0, 0.75, 0.54);
+        group.add(lock);
+
+        // Hinged lid
+        const lidPivot = new THREE.Group();
+        lidPivot.position.set(0, 0.9, -0.5);
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.35, 1.0), brownMat);
+        lid.position.set(0, 0.18, 0.5);
+        const lidGold = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.1, 1.06), goldMat);
+        lidGold.position.set(0, 0.34, 0.5);
+        lidPivot.add(lid, lidGold);
+        group.add(lidPivot);
+
+        scene.add(group);
+        chestMeshes.push({ data: c, group, lidPivot });
+      });
+    }
+    buildChests();
+
+    // =========================================================
+    // FIRST-PERSON BLACK GUN VIEWMODEL
+    // =========================================================
+    const gunGroup = new THREE.Group();
+    const gunBodyMat = new THREE.MeshStandardMaterial({ color: 0x111317, metalness: 0.6, roughness: 0.35 });
+    const gunAccentMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+
+    const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.65), gunBodyMat);
+    const gunBarrel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.35), gunBodyMat);
+    gunBarrel.position.set(0, 0.03, -0.45);
+    const gunStripeL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.025, 0.55), gunAccentMat);
+    gunStripeL.position.set(0, 0.04, -0.05);
+    const gunTip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.05), gunAccentMat);
+    gunTip.position.set(0, 0.03, -0.63);
+
+    gunGroup.add(gunBody, gunBarrel, gunStripeL, gunTip);
+    gunGroup.position.set(0.32, -0.28, -0.55);
+    camera.add(gunGroup);
+    scene.add(camera);
+
+    // =========================================================
+    // REMOTE PLAYERS / BOTS (FUTURISTIC ARMOR + NEON HP BAR)
+    // =========================================================
+    const entities = {}; // id -> { data, group, headMesh, bodyMesh, hpCanvas, hpCtx, hpTex }
+
+    function createArmorAvatar(p) {
+      const group = new THREE.Group();
+      const armorMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, metalness: 0.65, roughness: 0.35 });
+      const neonMat  = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.color) });
+
+      // Legs
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.34), armorMat);
+      legL.position.set(-0.22, 0.425, 0);
+      const legR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.34), armorMat);
+      legR.position.set(0.22, 0.425, 0);
+
+      // Torso (hit target)
+      const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.95, 0.48), armorMat);
+      bodyMesh.position.set(0, 1.32, 0);
+      bodyMesh.userData = { entityId: p.id, part: 'body' };
+
+      // Glowing chest core & shoulder highlights
+      const chestNeon = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.51), neonMat);
+      chestNeon.position.set(0, 1.42, 0);
+      const shL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.5), neonMat);
+      shL.position.set(-0.56, 1.66, 0);
+      const shR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.5), neonMat);
+      shR.position.set(0.56, 1.66, 0);
+
+      // Helmet / Head (headshot target)
+      const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.52), armorMat);
+      headMesh.position.set(0, 2.08, 0);
+      headMesh.userData = { entityId: p.id, part: 'head' };
+
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.55), neonMat);
+      visor.position.set(0, 2.1, 0);
+
+      // Black gun held by player
+      const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.85), new THREE.MeshStandardMaterial({ color: 0x0b0c0f }));
+      rifle.position.set(0.46, 1.35, 0.45);
+
+      // Floating HP Bar in player's own neon color
+      const hpCanvas = document.createElement('canvas');
+      hpCanvas.width = 160; hpCanvas.height = 36;
+      const hpCtx = hpCanvas.getContext('2d');
+      const hpTex = new THREE.CanvasTexture(hpCanvas);
+      const hpSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hpTex, depthTest: false }));
+      hpSprite.scale.set(1.9, 0.42, 1);
+      hpSprite.position.set(0, 2.85, 0);
+
+      group.add(legL, legR, bodyMesh, chestNeon, shL, shR, headMesh, visor, rifle, hpSprite);
+      scene.add(group);
+
+      const ent = { data: p, group, headMesh, bodyMesh, hpCanvas, hpCtx, hpTex };
+      drawEntityHP(ent);
+      return ent;
     }
 
-    </script>
+    function drawEntityHP(ent) {
+      const { hpCtx, hpCanvas, hpTex, data } = ent;
+      const w = hpCanvas.width, h = hpCanvas.height;
+      hpCtx.clearRect(0, 0, w, h);
 
+      hpCtx.fillStyle = '#ffffff';
+      hpCtx.font = 'bold 13px sans-serif';
+      hpCtx.textAlign = 'center';
+      hpCtx.fillText(data.name, w / 2, 13);
+
+      hpCtx.fillStyle = 'rgba(0,0,0,0.75)';
+      hpCtx.fillRect(10, 18, w - 20, 12);
+
+      const pct = Math.max(0, Math.min(1, data.hp / (data.maxHp || 100)));
+      hpCtx.fillStyle = data.color;
+      hpCtx.fillRect(12, 20, (w - 24) * pct, 8);
+
+      hpCtx.strokeStyle = data.color;
+      hpCtx.lineWidth = 2;
+      hpCtx.strokeRect(10, 18, w - 20, 12);
+      hpTex.needsUpdate = true;
+    }
+
+    // =========================================================
+    // GLOWING NEON LASER BEAMS
+    // =========================================================
+    const activeBeams = [];
+    function spawnLaserBeam(from, to, colorHex) {
+      const start = new THREE.Vector3(from.x, from.y, from.z);
+      const end   = new THREE.Vector3(to.x, to.y, to.z);
+      const dist  = start.distanceTo(end);
+      if (dist < 0.05) return;
+
+      const geo = new THREE.CylinderGeometry(0.045, 0.045, dist, 6);
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.95 });
+      const beam = new THREE.Mesh(geo, mat);
+
+      beam.position.copy(start).lerp(end, 0.5);
+      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize());
+      scene.add(beam);
+
+      // Outer glow halo
+      const haloGeo = new THREE.CylinderGeometry(0.11, 0.11, dist, 6);
+      const haloMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.35 });
+      const halo = new THREE.Mesh(haloGeo, haloMat);
+      beam.add(halo);
+
+      activeBeams.push({ mesh: beam, mat, haloMat, life: 0.16 });
+    }
+
+    // =========================================================
+    // LOCAL PLAYER STATE & CONTROLS
+    // =========================================================
+    let mode = null; // 'online' | 'offline'
+    let socket = null;
+    let isPlaying = false;
+    let pointerLocked = false;
+
+    const localPlayer = {
+      id: 'local',
+      name: 'YOU',
+      color: NEON_COLORS[Math.floor(Math.random() * NEON_COLORS.length)],
+      x: 0, y: 1, z: 32,
+      vx: 0, vy: 0, vz: 0,
+      yaw: 0, pitch: 0,
+      hp: 100, maxHp: 100,
+      score: 0, kos: 0,
+      dead: false,
+      onGround: false,
+      peakY: 1,
+      weapon: WEAPONS[0],
+      lastShot: 0
+    };
+
+    let shakeIntensity = 0;
+    let gunRecoil = 0;
+    const keys = {};
+
+    window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    document.addEventListener('pointerlockchange', () => {
+      pointerLocked = document.pointerLockElement === renderer.domElement;
+      if (isPlaying) {
+        document.getElementById('pause-overlay').style.display = pointerLocked ? 'none' : 'flex';
+      }
+    });
+
+    document.getElementById('pause-overlay').addEventListener('click', () => {
+      initAudio();
+      renderer.domElement.requestPointerLock();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!pointerLocked || !isPlaying || localPlayer.dead) return;
+      const sens = 0.0022;
+      localPlayer.yaw -= e.movementX * sens;
+      localPlayer.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, localPlayer.pitch - e.movementY * sens));
+    });
+
+    let mouseDown = false;
+    window.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !pointerLocked || !isPlaying) return;
+      mouseDown = true;
+      tryShoot();
+    });
+    window.addEventListener('mouseup', () => { mouseDown = false; });
+
+    // =========================================================
+    // UI HELPERS (FLASHES, HEADSHOT TEXT, KILLFEED, HUD)
+    // =========================================================
+    function triggerFlash(color, alpha = 0.35) {
+      const f = document.getElementById('flash');
+      f.style.background = color;
+      f.style.opacity = alpha;
+      setTimeout(() => { f.style.opacity = 0; }, 90);
+    }
+
+    let hsTimer = null;
+    function showHeadshotText() {
+      const el = document.getElementById('headshot-banner');
+      el.style.opacity = 1;
+      el.style.transform = 'translate(-50%, -50%) scale(1.12)';
+      clearTimeout(hsTimer);
+      hsTimer = setTimeout(() => {
+        el.style.opacity = 0;
+        el.style.transform = 'translate(-50%, -50%) scale(0.8)';
+      }, 800);
+    }
+
+    let subTimer = null;
+    function showBanner(msg, color = '#00ffff') {
+      const el = document.getElementById('banner-sub');
+      el.textContent = msg;
+      el.style.color = color;
+      el.style.opacity = 1;
+      clearTimeout(subTimer);
+      subTimer = setTimeout(() => { el.style.opacity = 0; }, 1900);
+    }
+
+    function flashHitmarker(isHead) {
+      const hm = document.getElementById('hitmarker');
+      hm.style.opacity = 1;
+      hm.style.filter = isHead ? 'drop-shadow(0 0 8px #ffdd00)' : 'none';
+      setTimeout(() => { hm.style.opacity = 0; }, 110);
+    }
+
+    function addKillFeed(text) {
+      const feed = document.getElementById('killfeed');
+      const div = document.createElement('div');
+      div.className = 'kf-item';
+      div.textContent = text;
+      feed.prepend(div);
+      while (feed.children.length > 4) feed.lastChild.remove();
+      setTimeout(() => div.remove(), 5000);
+    }
+
+    function updateHUD() {
+      const pct = Math.max(0, Math.min(100, (localPlayer.hp / localPlayer.maxHp) * 100));
+      document.getElementById('hp-fill').style.width = pct + '%';
+      document.getElementById('hp-text').textContent = `${Math.ceil(localPlayer.hp)} / ${localPlayer.maxHp}`;
+
+      const w = localPlayer.weapon;
+      document.getElementById('weapon-rarity').textContent = w.rarity;
+      document.getElementById('weapon-rarity').style.color = w.rarityColor;
+      document.getElementById('weapon-name').textContent = w.name;
+      document.getElementById('weapon-ability').textContent = w.ability;
+      document.getElementById('weapon-box').style.borderColor = w.rarityColor;
+
+      // Scoreboard
+      const list = [localPlayer, ...Object.values(entities).map(e => e.data)]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 10);
+
+      const sb = document.getElementById('score-list');
+      sb.innerHTML = list.map(p =>
+        `<div class="score-row" style="color:${p.id === localPlayer.id ? '#39ff14' : p.color}">
+          <span>${p.name}</span><span>${p.score} pts</span>
+        </div>`
+      ).join('');
+    }
+
+    // =========================================================
+    // SHOOTING & RAYCAST HIT DETECTION
+    // =========================================================
+    const raycaster = new THREE.Raycaster();
+
+    function tryShoot() {
+      if (localPlayer.dead) return;
+      const now = performance.now();
+      const w = localPlayer.weapon;
+      if (now - localPlayer.lastShot < w.fireRate) return;
+      localPlayer.lastShot = now;
+
+      gunRecoil = Math.min(0.22, gunRecoil + 0.12);
+      shakeIntensity = Math.max(shakeIntensity, w.shake);
+      if (w.name === 'HYPER RAILGUN') SFX.rail(); else SFX.shoot();
+      triggerFlash(localPlayer.color, 0.08);
+
+      // World position of gun muzzle
+      const muzzlePos = new THREE.Vector3();
+      gunTip.getWorldPosition(muzzlePos);
+
+      // Gather all target hitboxes
+      const targets = [];
+      for (const id in entities) {
+        if (!entities[id].data.dead) {
+          targets.push(entities[id].headMesh, entities[id].bodyMesh);
+        }
+      }
+
+      for (let i = 0; i < w.pellets; i++) {
+        const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        dir.x += (Math.random() - 0.5) * w.spread;
+        dir.y += (Math.random() - 0.5) * w.spread;
+        dir.z += (Math.random() - 0.5) * w.spread;
+        dir.normalize();
+
+        raycaster.set(camera.position, dir);
+        const worldHits = raycaster.intersectObjects(WORLD_MESHES, false);
+        const maxDist = worldHits.length > 0 ? worldHits[0].distance : 120;
+
+        const playerHits = raycaster.intersectObjects(targets, false);
+        let endPoint = camera.position.clone().addScaledVector(dir, maxDist);
+
+        if (playerHits.length > 0 && playerHits[0].distance < maxDist) {
+          const hit = playerHits[0];
+          endPoint = hit.point;
+          const { entityId, part } = hit.object.userData;
+          const isHead = part === 'head';
+          const dmg = Math.round(w.damage * (isHead ? w.headMult : 1));
+          const kb = { x: dir.x * w.knockback, y: 0.25 * w.knockback, z: dir.z * w.knockback };
+
+          flashHitmarker(isHead);
+          if (isHead) {
+            SFX.head();
+            showHeadshotText();
+          } else {
+            SFX.hit();
+          }
+
+          if (mode === 'online' && socket) {
+            socket.emit('hit', { targetId: entityId, damage: dmg, headshot: isHead, knockback: kb });
+          } else {
+            applyOfflineDamage(localPlayer, entities[entityId].data, dmg, isHead, kb);
+          }
+        }
+
+        spawnLaserBeam(muzzlePos, endPoint, localPlayer.color);
+        if (mode === 'online' && socket) {
+          socket.emit('shoot', { from: muzzlePos, to: endPoint });
+        }
+      }
+    }
+
+    // =========================================================
+    // PLAYER PHYSICS, COLLISION & FALL DAMAGE
+    // =========================================================
+    function checkHorizontalCollision(nx, ny, nz) {
+      const r = 0.55;
+      const feet = ny + 0.35;
+      const head = ny + 1.8;
+      for (const b of COLLIDERS) {
+        if (head > b.minY && feet < b.maxY) {
+          if (nx + r > b.minX && nx - r < b.maxX && nz + r > b.minZ && nz - r < b.maxZ) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function getGroundHeight(x, y, z) {
+      let ground = 0;
+      const r = 0.45;
+      for (const b of COLLIDERS) {
+        if (x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ) {
+          if (b.maxY <= y + 0.65 && b.maxY > ground) {
+            ground = b.maxY;
+          }
+        }
+      }
+      for (const rp of RAMPS) {
+        if (x >= rp.minX && x <= rp.maxX && z >= rp.minZ && z <= rp.maxZ) {
+          const val = rp.axis === 'z' ? z : x;
+          const t = Math.max(0, Math.min(1, (val - rp.startVal) / (rp.endVal - rp.startVal)));
+          const ry = rp.startY + t * (rp.endY - rp.startY);
+          if (ry <= y + 1.1 && ry > ground) ground = ry;
+        }
+      }
+      return ground;
+    }
+
+    function updateLocalPhysics(dt) {
+      if (localPlayer.dead) return;
+
+      const fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+      const strafe = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
+      const shiftBoost = (keys['ShiftLeft'] || keys['ShiftRight']) ? 1.55 : 1.0;
+
+      const baseSpeed = 9.5 * localPlayer.weapon.speedMult;
+      const sinY = Math.sin(localPlayer.yaw);
+      const cosY = Math.cos(localPlayer.yaw);
+
+      // Shift boosts strafing speed
+      const moveX = (-sinY * fwd) + (cosY * strafe * shiftBoost);
+      const moveZ = (-cosY * fwd) + (-sinY * strafe * shiftBoost);
+      const len = Math.hypot(moveX, moveZ);
+
+      let wishVx = 0, wishVz = 0;
+      if (len > 0.01) {
+        const speed = baseSpeed * (strafe !== 0 && shiftBoost > 1 ? 1.32 : 1.0);
+        wishVx = (moveX / len) * speed;
+        wishVz = (moveZ / len) * speed;
+      }
+
+      // Smooth blend with knockback velocity
+      localPlayer.vx += (wishVx - localPlayer.vx) * Math.min(1, dt * 12);
+      localPlayer.vz += (wishVz - localPlayer.vz) * Math.min(1, dt * 12);
+
+      // Jump
+      if (keys['Space'] && localPlayer.onGround) {
+        localPlayer.vy = 10.5;
+        localPlayer.onGround = false;
+        localPlayer.peakY = localPlayer.y;
+      }
+
+      // Gravity
+      localPlayer.vy -= 26 * dt;
+
+      // Move X & Z separately for wall sliding
+      const nextX = localPlayer.x + localPlayer.vx * dt;
+      if (!checkHorizontalCollision(nextX, localPlayer.y, localPlayer.z)) localPlayer.x = nextX;
+      else localPlayer.vx = 0;
+
+      const nextZ = localPlayer.z + localPlayer.vz * dt;
+      if (!checkHorizontalCollision(localPlayer.x, localPlayer.y, nextZ)) localPlayer.z = nextZ;
+      else localPlayer.vz = 0;
+
+      // Vertical & Fall Damage
+      localPlayer.y += localPlayer.vy * dt;
+      if (localPlayer.y > localPlayer.peakY) localPlayer.peakY = localPlayer.y;
+
+      const groundY = getGroundHeight(localPlayer.x, localPlayer.y, localPlayer.z);
+      if (localPlayer.y <= groundY) {
+        if (!localPlayer.onGround) {
+          const fallDist = localPlayer.peakY - groundY;
+          if (fallDist > 7.5) {
+            const fallDmg = Math.round((fallDist - 6.5) * 6.5);
+            takeLocalDamage(fallDmg, null, true);
+            if (mode === 'online' && socket) socket.emit('fallDamage', fallDmg);
+          }
+        }
+        localPlayer.y = groundY;
+        localPlayer.vy = 0;
+        localPlayer.onGround = true;
+        localPlayer.peakY = groundY;
+      } else {
+        localPlayer.onGround = false;
+      }
+
+      // Check Brown & Gold Chests proximity
+      const now = Date.now();
+      for (const ch of chestMeshes) {
+        const isOpen = now < ch.data.openUntil;
+        ch.lidPivot.rotation.x += ((isOpen ? -1.45 : 0) - ch.lidPivot.rotation.x) * Math.min(1, dt * 8);
+
+        if (!isOpen) {
+          const d = Math.hypot(localPlayer.x - ch.data.x, localPlayer.y - ch.data.y, localPlayer.z - ch.data.z);
+          if (d < 2.2) {
+            ch.data.openUntil = now + 15000;
+            if (mode === 'online' && socket) socket.emit('openChest', ch.data.id);
+            grantRandomChestWeapon();
+          }
+        }
+      }
+    }
+
+    function grantRandomChestWeapon() {
+      const pool = WEAPONS.slice(1); // Better than default
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      localPlayer.weapon = chosen;
+      SFX.chest();
+      triggerFlash(chosen.rarityColor, 0.25);
+      showBanner(`CHEST OPENED: ${chosen.name} (${chosen.rarity})`, chosen.rarityColor);
+      updateHUD();
+    }
+
+    function takeLocalDamage(dmg, knockback, isFall = false) {
+      if (localPlayer.dead) return;
+      localPlayer.hp = Math.max(0, localPlayer.hp - dmg);
+      shakeIntensity = Math.max(shakeIntensity, isFall ? 0.22 : 0.16);
+      triggerFlash('#ff0022', 0.38);
+      SFX.hurt();
+
+      if (knockback) {
+        localPlayer.vx += knockback.x * 16;
+        localPlayer.vy += (knockback.y || 0.2) * 8;
+        localPlayer.vz += knockback.z * 16;
+      }
+
+      if (isFall) showBanner(`FALL DAMAGE -${dmg}`, '#ff4444');
+      updateHUD();
+
+      if (localPlayer.hp <= 0 && mode === 'offline') {
+        handleOfflineKO(null, localPlayer, false);
+      }
+    }
+
+    // =========================================================
+    // OFFLINE MODE BOT ENGINE (9 BOTS + YOU = 10 PLAYERS)
+    // =========================================================
+    const BOT_NAMES = ['VEX-01', 'NOVA-7', 'KAIRO', 'ZED-9', 'LYRA', 'ORION', 'PULSE', 'CIPHER', 'ECHO-4'];
+
+    function startOfflineMode() {
+      mode = 'offline';
+      localPlayer.color = NEON_COLORS[0];
+      gunAccentMat.color.set(localPlayer.color);
+
+      const sp = SPAWN_POINTS[0];
+      localPlayer.x = sp.x; localPlayer.y = sp.y; localPlayer.z = sp.z;
+
+      for (let i = 0; i < 9; i++) {
+        const spawn = SPAWN_POINTS[(i + 1) % SPAWN_POINTS.length];
+        const bot = {
+          id: 'bot_' + i,
+          name: BOT_NAMES[i],
+          isBot: true,
+          color: NEON_COLORS[(i + 1) % NEON_COLORS.length],
+          x: spawn.x, y: spawn.y, z: spawn.z,
+          yaw: Math.random() * Math.PI * 2,
+          hp: 100, maxHp: 100,
+          score: 0, kos: 0, dead: false,
+          targetX: spawn.x, targetZ: spawn.z,
+          lastShot: performance.now() + Math.random() * 1000
+        };
+        entities[bot.id] = createArmorAvatar(bot);
+      }
+
+      enterGame();
+    }
+
+    function applyOfflineDamage(attacker, victim, dmg, headshot, knockback) {
+      if (victim.dead) return;
+      victim.hp = Math.max(0, victim.hp - dmg);
+      if (attacker) attacker.score += headshot ? 25 : 10;
+
+      if (victim.id === localPlayer.id) {
+        takeLocalDamage(dmg, knockback, false);
+      } else {
+        if (knockback) {
+          victim.x = Math.max(-37, Math.min(37, victim.x + knockback.x * 2.2));
+          victim.z = Math.max(-37, Math.min(37, victim.z + knockback.z * 2.2));
+        }
+        drawEntityHP(entities[victim.id]);
+      }
+
+      if (victim.hp <= 0) handleOfflineKO(attacker, victim, headshot);
+      updateHUD();
+    }
+
+    function handleOfflineKO(attacker, victim, headshot) {
+      victim.dead = true;
+      if (attacker) { attacker.score += 100; attacker.kos += 1; }
+      SFX.ko();
+      addKillFeed(`${attacker ? attacker.name : 'GRAVITY'} KO'd ${victim.name}${headshot ? ' [HEADSHOT]' : ''}`);
+
+      if (victim.id === localPlayer.id) {
+        showBanner('KO! RESPAWNING...', '#ff2244');
+      } else {
+        entities[victim.id].group.visible = false;
+      }
+
+      setTimeout(() => {
+        const sp = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
+        victim.x = sp.x; victim.y = sp.y; victim.z = sp.z;
+        victim.hp = victim.maxHp; victim.dead = false;
+        if (victim.id === localPlayer.id) {
+          localPlayer.vx = localPlayer.vy = localPlayer.vz = 0;
+          localPlayer.peakY = sp.y;
+          localPlayer.weapon = WEAPONS[0];
+        } else {
+          entities[victim.id].group.visible = true;
+          drawEntityHP(entities[victim.id]);
+        }
+        updateHUD();
+      }, 2400);
+    }
+
+    function updateOfflineBots(dt) {
+      const now = performance.now();
+      const allTargets = [localPlayer, ...Object.values(entities).map(e => e.data)];
+
+      for (const id in entities) {
+        const bot = entities[id].data;
+        if (bot.dead) continue;
+
+        if (Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 2 || Math.random() < 0.012) {
+          bot.targetX = (Math.random() - 0.5) * 68;
+          bot.targetZ = (Math.random() - 0.5) * 68;
+        }
+        const ang = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
+        const nx = bot.x + Math.sin(ang) * 5.2 * dt;
+        const nz = bot.z + Math.cos(ang) * 5.2 * dt;
+        if (!checkHorizontalCollision(nx, bot.y, nz)) {
+          bot.x = nx; bot.z = nz;
+        } else {
+          bot.targetX = (Math.random() - 0.5) * 68;
+          bot.targetZ = (Math.random() - 0.5) * 68;
+        }
+        bot.y = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
+        bot.yaw = ang;
+
+        // Shoot nearest target
+        let nearest = null, bestD = 28;
+        for (const t of allTargets) {
+          if (t.id === bot.id || t.dead) continue;
+          const d = Math.hypot(t.x - bot.x, t.z - bot.z);
+          if (d < bestD) { bestD = d; nearest = t; }
+        }
+
+        if (nearest && now - bot.lastShot > 900 + Math.random() * 650) {
+          bot.lastShot = now;
+          bot.yaw = Math.atan2(nearest.x - bot.x, nearest.z - bot.z);
+          const didHit = Math.random() < (bestD < 14 ? 0.45 : 0.25);
+          const spread = didHit ? 0.2 : 2.0;
+
+          spawnLaserBeam(
+            { x: bot.x, y: bot.y + 1.4, z: bot.z },
+            { x: nearest.x + (Math.random() - 0.5) * spread, y: nearest.y + 1.25, z: nearest.z + (Math.random() - 0.5) * spread },
+            bot.color
+          );
+
+          if (didHit) {
+            const isHead = Math.random() < 0.14;
+            const dmg = isHead ? 22 : 11;
+            const len = Math.max(0.1, Math.hypot(nearest.x - bot.x, nearest.z - bot.z));
+            const kb = { x: (nearest.x - bot.x) / len * 0.65, y: 0.2, z: (nearest.z - bot.z) / len * 0.65 };
+            applyOfflineDamage(bot, nearest, dmg, isHead, kb);
+          }
+        }
+      }
+    }
+
+    // =========================================================
+    // ONLINE MODE (RENDER SOCKET.IO)
+    // =========================================================
+    function startOnlineMode() {
+      const status = document.getElementById('status-msg');
+      if (typeof io === 'undefined') {
+        status.textContent = 'Socket.IO not found. Deploy to Render or run server.js first, or play OFFLINE MODE.';
+        return;
+      }
+
+      const customUrl = document.getElementById('server-url').value.trim();
+      status.textContent = 'Connecting to Render server...';
+
+      socket = customUrl ? io(customUrl) : io();
+
+      socket.on('connect_error', () => {
+        status.textContent = 'Could not reach server. Check your Render URL or try OFFLINE MODE.';
+      });
+
+      socket.on('lobbyFull', () => {
+        status.textContent = 'Lobby is full (10/10). Try again in a moment.';
+      });
+
+      socket.on('init', (data) => {
+        mode = 'online';
+        localPlayer.id = data.id;
+        const me = data.players[data.id];
+        Object.assign(localPlayer, me);
+        gunAccentMat.color.set(localPlayer.color);
+
+        data.chests.forEach((sc, idx) => {
+          if (CHEST_DATA[idx]) CHEST_DATA[idx].openUntil = sc.openUntil;
+        });
+
+        for (const id in data.players) {
+          if (id === localPlayer.id) continue;
+          entities[id] = createArmorAvatar(data.players[id]);
+        }
+        enterGame();
+      });
+
+      socket.on('playerJoined', (p) => {
+        if (p.id === localPlayer.id || entities[p.id]) return;
+        entities[p.id] = createArmorAvatar(p);
+        updateHUD();
+      });
+
+      socket.on('playerLeft', (id) => {
+        if (entities[id]) {
+          scene.remove(entities[id].group);
+          delete entities[id];
+          updateHUD();
+        }
+      });
+
+      socket.on('state', (allPlayers) => {
+        for (const id in allPlayers) {
+          const p = allPlayers[id];
+          if (id === localPlayer.id) {
+            localPlayer.score = p.score;
+            localPlayer.kos = p.kos;
+            continue;
+          }
+          if (!entities[id]) {
+            entities[id] = createArmorAvatar(p);
+          } else {
+            const oldHp = entities[id].data.hp;
+            Object.assign(entities[id].data, p);
+            entities[id].group.visible = !p.dead;
+            if (oldHp !== p.hp) drawEntityHP(entities[id]);
+          }
+        }
+        updateHUD();
+      });
+
+      socket.on('beam', (b) => {
+        spawnLaserBeam(b.from, b.to, b.color);
+      });
+
+      socket.on('damaged', (d) => {
+        localPlayer.hp = d.hp;
+        shakeIntensity = Math.max(shakeIntensity, 0.18);
+        triggerFlash('#ff0022', 0.38);
+        SFX.hurt();
+        if (d.knockback) {
+          localPlayer.vx += d.knockback.x * 16;
+          localPlayer.vy += (d.knockback.y || 0.2) * 8;
+          localPlayer.vz += d.knockback.z * 16;
+        }
+        if (d.headshot) showBanner('HIT BY HEADSHOT!', '#ff3344');
+        updateHUD();
+      });
+
+      socket.on('ko', (k) => {
+        SFX.ko();
+        addKillFeed(`${k.attackerName} KO'd ${k.victimName}${k.headshot ? ' [HEADSHOT]' : ''}`);
+        if (k.victimId === localPlayer.id) {
+          localPlayer.dead = true;
+          showBanner('KO! RESPAWNING...', '#ff2244');
+        }
+      });
+
+      socket.on('respawn', (p) => {
+        if (p.id === localPlayer.id) {
+          localPlayer.x = p.x; localPlayer.y = p.y; localPlayer.z = p.z;
+          localPlayer.vx = localPlayer.vy = localPlayer.vz = 0;
+          localPlayer.hp = p.hp; localPlayer.dead = false;
+          localPlayer.peakY = p.y;
+          localPlayer.weapon = WEAPONS[0];
+          updateHUD();
+        }
+      });
+
+      socket.on('chestOpened', (c) => {
+        const ch = CHEST_DATA.find(x => x.id === c.id);
+        if (ch) ch.openUntil = c.openUntil;
+      });
+    }
+
+    function enterGame() {
+      isPlaying = true;
+      document.getElementById('menu').style.display = 'none';
+      document.getElementById('hud').style.display = 'block';
+      document.getElementById('pause-overlay').style.display = 'flex';
+      updateHUD();
+      initAudio();
+      renderer.domElement.requestPointerLock();
+    }
+
+    document.getElementById('btn-online').addEventListener('click', startOnlineMode);
+    document.getElementById('btn-offline').addEventListener('click', startOfflineMode);
+
+    // =========================================================
+    // MAIN GAME LOOP
+    // =========================================================
+    let lastTime = performance.now();
+    let netSyncTimer = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (isPlaying) {
+        if (mouseDown && pointerLocked) tryShoot();
+
+        updateLocalPhysics(dt);
+        if (mode === 'offline') updateOfflineBots(dt);
+
+        // Send movement to Render server at 20 Hz
+        if (mode === 'online' && socket && socket.connected) {
+          netSyncTimer += dt;
+          if (netSyncTimer >= 0.05) {
+            netSyncTimer = 0;
+            socket.emit('move', {
+              x: localPlayer.x,
+              y: localPlayer.y,
+              z: localPlayer.z,
+              yaw: localPlayer.yaw
+            });
+          }
+        }
+
+        // Smoothly position remote entities
+        for (const id in entities) {
+          const e = entities[id];
+          e.group.position.lerp(new THREE.Vector3(e.data.x, e.data.y, e.data.z), Math.min(1, dt * 14));
+          e.group.rotation.y = e.data.yaw;
+        }
+
+        // Camera position + Screen Shake
+        shakeIntensity = Math.max(0, shakeIntensity - dt * 1.1);
+        const sx = (Math.random() - 0.5) * shakeIntensity;
+        const sy = (Math.random() - 0.5) * shakeIntensity;
+
+        camera.position.set(localPlayer.x + sx, localPlayer.y + 1.7 + sy, localPlayer.z);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = localPlayer.yaw;
+        camera.rotation.x = localPlayer.pitch + gunRecoil * 0.15;
+
+        // Gun recoil recovery
+        gunRecoil = Math.max(0, gunRecoil - dt * 1.4);
+        gunGroup.position.z = -0.55 + gunRecoil;
+      }
+
+      // Fade out active laser beams
+      for (let i = activeBeams.length - 1; i >= 0; i--) {
+        const b = activeBeams[i];
+        b.life -= dt;
+        if (b.life <= 0) {
+          scene.remove(b.mesh);
+          activeBeams.splice(i, 1);
+        } else {
+          const alpha = b.life / 0.16;
+          b.mat.opacity = alpha;
+          b.haloMat.opacity = alpha * 0.35;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  })();
+  </script>
 </body>
 </html>
