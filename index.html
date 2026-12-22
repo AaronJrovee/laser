@@ -2254,19 +2254,19 @@
       const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.85), rifleMat);
       rifle.position.set(0.46, 1.35, 0.45);
 
-      // Floating HP Bar: depthTest: true + LOS check so it is ONLY visible when the player is visible
+      // High-res Floating Nametag + HP Bar: only visible when player is on-screen & in line-of-sight
       const hpCanvas = document.createElement('canvas');
-      hpCanvas.width = 160; hpCanvas.height = 36;
+      hpCanvas.width = 320; hpCanvas.height = 84;
       const hpCtx = hpCanvas.getContext('2d');
       const hpTex = new THREE.CanvasTexture(hpCanvas);
       const hpSprite = new THREE.Sprite(new THREE.SpriteMaterial({
         map: hpTex,
         transparent: true,
-        depthTest: true,
+        depthTest: false, // Strictly gated by per-frame on-screen + LOS raycast so it never clips into ceilings/cover
         depthWrite: false
       }));
-      hpSprite.scale.set(1.9, 0.42, 1);
-      hpSprite.position.set(0, 2.85, 0);
+      hpSprite.scale.set(2.6, 0.68, 1);
+      hpSprite.position.set(0, 2.95, 0);
       hpSprite.visible = false;
 
       group.add(legL, legR, bodyMesh, chestNeon, shL, shR, headMesh, visor, rifle, hpSprite);
@@ -2316,29 +2316,43 @@
       const w = hpCanvas.width, h = hpCanvas.height;
       hpCtx.clearRect(0, 0, w, h);
 
-      hpCtx.fillStyle = '#ffffff';
-      hpCtx.font = 'bold 12px Orbitron, Rajdhani, sans-serif';
-      hpCtx.textAlign = 'center';
-      hpCtx.fillText(data.name, w / 2, 13);
+      // Dark translucent nametag pill backdrop for high readability
+      hpCtx.fillStyle = 'rgba(4, 8, 16, 0.78)';
+      hpCtx.fillRect(10, 4, w - 20, 42);
+      hpCtx.strokeStyle = data.color;
+      hpCtx.lineWidth = 2.5;
+      hpCtx.strokeRect(10, 4, w - 20, 42);
 
-      hpCtx.fillStyle = 'rgba(0,0,0,0.75)';
-      hpCtx.fillRect(10, 18, w - 20, 12);
+      // Large, crisp bold username
+      hpCtx.fillStyle = '#ffffff';
+      hpCtx.font = '900 25px Orbitron, Rajdhani, sans-serif';
+      hpCtx.textAlign = 'center';
+      hpCtx.textBaseline = 'middle';
+      hpCtx.shadowColor = data.color;
+      hpCtx.shadowBlur = 8;
+      hpCtx.fillText(data.name, w / 2, 26);
+      hpCtx.shadowBlur = 0;
+
+      // Bold neon HP bar underneath
+      hpCtx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+      hpCtx.fillRect(18, 54, w - 36, 22);
 
       const pct = Math.max(0, Math.min(1, data.hp / (data.maxHp || 100)));
       hpCtx.fillStyle = data.color;
-      hpCtx.fillRect(12, 20, (w - 24) * pct, 8);
+      hpCtx.fillRect(22, 58, (w - 44) * pct, 14);
 
       hpCtx.strokeStyle = data.color;
-      hpCtx.lineWidth = 2;
-      hpCtx.strokeRect(10, 18, w - 20, 12);
+      hpCtx.lineWidth = 3;
+      hpCtx.strokeRect(18, 54, w - 36, 22);
       hpTex.needsUpdate = true;
     }
 
-    // Line-of-sight check: returns true only if camera can directly see the player's body or head
+    // On-screen frustum + line-of-sight check: returns true only when player is actually visible on-screen
     const losRaycaster = new THREE.Raycaster();
     const _camFwd = new THREE.Vector3();
     const _samplePt = new THREE.Vector3();
     const _toPt = new THREE.Vector3();
+    const _projPt = new THREE.Vector3();
 
     function isEntityVisibleFromCamera(ent) {
       if (!ent || ent.data.dead || !ent.group.visible) return false;
@@ -2348,13 +2362,19 @@
       const gy = ent.group.position.y;
       const gz = ent.group.position.z;
 
-      // Quick frustum / facing check against center torso
+      // Facing + range check
       _toPt.set(gx - camera.position.x, (gy + 1.45) - camera.position.y, gz - camera.position.z);
       const approxDist = _toPt.length();
       if (approxDist > 145) return false;
       if (_toPt.dot(_camFwd) <= 0) return false;
 
-      // Test line-of-sight to head, chest, and lower torso against world geometry
+      // Strict on-screen viewport check (NDC x/y within [-1.04, 1.04])
+      _projPt.set(gx, gy + 1.5, gz).project(camera);
+      if (Math.abs(_projPt.x) > 1.04 || Math.abs(_projPt.y) > 1.04 || _projPt.z < -1 || _projPt.z > 1) {
+        return false;
+      }
+
+      // Line-of-sight against world geometry (head, chest, lower torso)
       const offsets = [2.08, 1.42, 0.90];
       for (const oy of offsets) {
         _samplePt.set(gx, gy + oy, gz);
@@ -2376,7 +2396,15 @@
     function updateEntityHPVisibility() {
       for (const id in entities) {
         const ent = entities[id];
-        ent.hpSprite.visible = isEntityVisibleFromCamera(ent);
+        const visible = isEntityVisibleFromCamera(ent);
+        ent.hpSprite.visible = visible;
+        if (visible) {
+          // Scale nametag smoothly with distance so it stays big & readable across the arena
+          const dist = camera.position.distanceTo(ent.group.position);
+          const sf = Math.max(1.0, Math.min(3.8, dist / 13));
+          ent.hpSprite.scale.set(2.6 * sf, 0.68 * sf, 1);
+          ent.hpSprite.position.y = 2.95 + (sf - 1) * 0.42;
+        }
       }
     }
 
