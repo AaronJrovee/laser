@@ -222,6 +222,10 @@
       background: #ffdd00;
       box-shadow: 0 0 10px #ff5500;
     }
+    #crosshair.head-locked::before, #crosshair.head-locked::after {
+      background: #ff2244;
+      box-shadow: 0 0 12px #ff0044;
+    }
 
     #hitmarker {
       position: absolute; top: 50%; left: 50%;
@@ -270,16 +274,124 @@
       z-index: 9;
     }
 
-    /* Pause overlay (ESC) */
+    /* Local Player KO Overlay (Fade & Slight Darken + Center Countdown Ring) */
+    #ko-overlay {
+      position: fixed; inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, rgba(6, 10, 18, 0.36) 0%, rgba(3, 5, 10, 0.64) 100%);
+      opacity: 0;
+      transition: opacity 0.42s ease;
+      z-index: 25;
+    }
+    #ko-overlay.active {
+      opacity: 1;
+    }
+    #ko-ring-wrap {
+      position: relative;
+      width: 152px;
+      height: 152px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #ko-ring-svg {
+      width: 152px;
+      height: 152px;
+      transform: rotate(-90deg);
+      filter: drop-shadow(0 0 14px rgba(255, 40, 80, 0.65));
+    }
+    #ko-ring-bg {
+      fill: rgba(0, 0, 0, 0.45);
+      stroke: rgba(255, 255, 255, 0.14);
+      stroke-width: 8;
+    }
+    #ko-ring-progress {
+      fill: none;
+      stroke: #ff2a55;
+      stroke-width: 8;
+      stroke-linecap: round;
+      stroke-dasharray: 364.42;
+      stroke-dashoffset: 0;
+    }
+    #ko-timer-num {
+      position: absolute;
+      font-size: 40px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: #fff;
+      text-shadow: 0 0 18px rgba(255, 42, 85, 0.85);
+    }
+    #ko-title {
+      font-size: 32px;
+      font-weight: 900;
+      letter-spacing: 8px;
+      color: #ff3355;
+      text-shadow: 0 0 20px rgba(255, 34, 68, 0.75);
+      margin-bottom: 14px;
+    }
+    #ko-sub {
+      margin-top: 14px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #b8c8dc;
+      text-shadow: 0 0 10px rgba(0, 0, 0, 0.9);
+    }
+
+    /* Pause / Settings overlay (ESC or Pointer Lock exit) */
     #pause-overlay {
       display: none; position: fixed; inset: 0;
-      background: rgba(0,0,0,0.72);
+      background: rgba(0,0,0,0.74);
       align-items: center; justify-content: center; flex-direction: column;
-      gap: 14px;
+      gap: 12px;
       z-index: 50;
+      cursor: pointer;
     }
-    #pause-overlay h2 { font-size: 40px; letter-spacing: 8px; color: #00ffff; margin-bottom: 6px; }
-    #pause-overlay p { color: #ccc; font-size: 14px; margin-bottom: 10px; }
+    #pause-overlay h2 { font-size: 40px; letter-spacing: 8px; color: #00ffff; margin-bottom: 4px; }
+    #pause-overlay p { color: #ccc; font-size: 14px; margin-bottom: 6px; }
+    #settings-panel {
+      background: rgba(12, 16, 26, 0.92);
+      border: 1px solid #334;
+      border-radius: 8px;
+      padding: 16px 22px;
+      width: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      cursor: default;
+      margin-bottom: 6px;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #cde;
+      gap: 10px;
+    }
+    .setting-row input[type="range"] {
+      width: 145px;
+      accent-color: #00ffff;
+      cursor: pointer;
+    }
+    .setting-row select {
+      background: #0b0e16;
+      color: #fff;
+      border: 1px solid #445;
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .setting-row input[type="checkbox"] {
+      width: 16px; height: 16px;
+      accent-color: #00ffff;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -294,21 +406,51 @@
       <input id="server-url" type="text" placeholder="https://your-laser-app.onrender.com" />
     </div>
     <div id="controls-hint">
-      W/S or UP/DOWN: Move &nbsp;|&nbsp; A/D or LEFT/RIGHT: Turn &nbsp;|&nbsp; SHIFT + A/D or ARROWS: Strafe<br/>
-      SPACE: Jump &nbsp;|&nbsp; CLICK: Shoot (No Mouse Turn) &nbsp;|&nbsp; E: Open Chest / Swap Dropped Weapon &nbsp;|&nbsp; ESC: Pause
+      W/S or UP/DOWN: Move &nbsp;|&nbsp; A/D or LEFT/RIGHT: Turn &nbsp;|&nbsp; SHIFT + A/D: Strafe &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
+      SPACE: Jump &nbsp;|&nbsp; LEFT CLICK: Shoot &nbsp;|&nbsp; E: Open Chest / Swap Weapon &nbsp;|&nbsp; ESC: Pause &amp; Settings
     </div>
     <div id="status-msg"></div>
   </div>
 
-  <!-- PAUSE OVERLAY -->
+  <!-- PAUSE / SETTINGS OVERLAY -->
   <div id="pause-overlay">
-    <h2>PAUSED</h2>
-    <p>Press ESC or click Resume to continue</p>
+    <h2>CLICK TO PLAY</h2>
+    <p>Press ESC anytime to unlock mouse &amp; adjust settings</p>
+    <div id="settings-panel">
+      <div class="setting-row">
+        <label for="opt-sens">Mouse Sensitivity (<span id="opt-sens-val">1.00x</span>)</label>
+        <input id="opt-sens" type="range" min="0.25" max="2.5" step="0.05" value="1.0" />
+      </div>
+      <div class="setting-row">
+        <label for="opt-invert">Invert Y-Axis</label>
+        <input id="opt-invert" type="checkbox" />
+      </div>
+      <div class="setting-row">
+        <label for="opt-ad-mode">A / D Keys</label>
+        <select id="opt-ad-mode">
+          <option value="turn">Turn (Shift+A/D Strafe)</option>
+          <option value="strafe">Strafe (Standard FPS)</option>
+        </select>
+      </div>
+    </div>
     <button class="menu-btn" id="btn-resume">RESUME</button>
   </div>
 
   <!-- SCREEN FLASH -->
   <div id="flash"></div>
+
+  <!-- LOCAL KO OVERLAY (FADE + DARKEN + CENTER COUNTDOWN RING) -->
+  <div id="ko-overlay">
+    <div id="ko-title">KO'D</div>
+    <div id="ko-ring-wrap">
+      <svg id="ko-ring-svg" viewBox="0 0 140 140">
+        <circle id="ko-ring-bg" cx="70" cy="70" r="58"></circle>
+        <circle id="ko-ring-progress" cx="70" cy="70" r="58"></circle>
+      </svg>
+      <div id="ko-timer-num">2.5</div>
+    </div>
+    <div id="ko-sub">WEAPON DROPPED &mdash; RESPAWNING WITH PULSE CARBINE</div>
+  </div>
 
   <!-- HUD -->
   <div id="hud">
@@ -333,8 +475,8 @@
     <div id="interact-prompt"></div>
 
     <div id="hud-controls">
-      W/S: Move &bull; A/D or &larr;/&rarr;: Turn &bull; SHIFT+A/D: Strafe<br/>
-      SPACE: Jump &bull; CLICK: Shoot &bull; E: Swap Weapon &bull; ESC: Pause
+      WASD: Move &bull; SHIFT: Boost &bull; SPACE: Jump &bull; MOUSE: Look<br/>
+      CLICK: Shoot &bull; E: Swap Weapon &bull; ESC: Pause &amp; Settings
     </div>
 
     <div id="weapon-box">
@@ -436,44 +578,156 @@
       '#ffff00', '#ff0055', '#aa00ff', '#00ffaa', '#ff3399'
     ];
 
-    // Multi-floor spawn points (Floor 1 ground + Floor 2 balconies)
+    // Multi-floor spawn points across spacious 120x120 arena (Floor 1 + Floor 2 balconies)
     const SPAWN_POINTS = [
-      { x: -34, y: 0, z: 34 },  { x: 34, y: 0, z: -34 },
-      { x: 0, y: 0, z: -35 },   { x: 0, y: 0, z: 35 },
-      { x: -35, y: 0, z: 0 },   { x: 35, y: 0, z: 0 },
-      { x: -28, y: 6, z: -8 },  { x: 28, y: 6, z: 8 },
-      { x: -8, y: 6, z: -28 },  { x: 8, y: 6, z: 28 }
+      { x: -52, y: 0, z: 52 },  { x: 52, y: 0, z: -52 },
+      { x: 0, y: 0, z: -53 },   { x: 0, y: 0, z: 53 },
+      { x: -54, y: 0, z: 0 },   { x: 54, y: 0, z: 0 },
+      { x: -44, y: 6, z: -12 }, { x: 44, y: 6, z: 12 },
+      { x: -12, y: 6, z: -44 }, { x: 12, y: 6, z: 44 }
     ];
 
     // =========================================================
-    // SOUND ENGINE (WEB AUDIO SYNTH)
+    // DEEP, SATISFYING WEB AUDIO SYNTH ENGINE
     // =========================================================
     let audioCtx = null;
+    let noiseBuffer = null;
+
     function initAudio() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        // Pre-build short white noise buffer for tactile punch transients
+        const len = Math.floor(audioCtx.sampleRate * 0.25);
+        noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      }
       if (audioCtx.state === 'suspended') audioCtx.resume();
     }
-    function playTone(freqStart, freqEnd, duration, type = 'sawtooth', gainVal = 0.12) {
+
+    function playFilteredTone(freqStart, freqEnd, duration, type = 'sawtooth', gainVal = 0.16, filterStart = 1200, filterEnd = 180, delay = 0) {
       if (!audioCtx) return;
+      const t0 = audioCtx.currentTime + delay;
+      const osc = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, t0);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(22, freqEnd), t0 + duration);
+
+      filter.type = 'lowpass';
+      filter.Q.setValueAtTime(2.2, t0);
+      filter.frequency.setValueAtTime(filterStart, t0);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, filterEnd), t0 + duration);
+
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.02);
+    }
+
+    function playSubPunch(freqStart, freqEnd, duration, gainVal = 0.24, delay = 0) {
+      if (!audioCtx) return;
+      const t0 = audioCtx.currentTime + delay;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), audioCtx.currentTime + duration);
-      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-      osc.connect(gain); gain.connect(audioCtx.destination);
-      osc.start(); osc.stop(audioCtx.currentTime + duration);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqStart, t0);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(24, freqEnd), t0 + duration);
+
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.02);
     }
+
+    function playNoiseBurst(duration, cutoff, gainVal = 0.09, delay = 0) {
+      if (!audioCtx || !noiseBuffer) return;
+      const t0 = audioCtx.currentTime + delay;
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(cutoff, t0);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(80, cutoff * 0.2), t0 + duration);
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(gainVal, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(t0);
+      src.stop(t0 + duration + 0.01);
+    }
+
     const SFX = {
-      shoot:  () => playTone(920, 180, 0.11, 'sawtooth', 0.1),
-      rail:   () => playTone(420, 60, 0.25, 'square', 0.16),
-      hit:    () => playTone(1200, 1600, 0.06, 'triangle', 0.12),
-      head:   () => { playTone(1400, 2200, 0.09, 'sine', 0.18); setTimeout(() => playTone(1900, 2600, 0.1, 'sine', 0.16), 55); },
-      hurt:   () => playTone(180, 70, 0.18, 'sawtooth', 0.16),
-      chest:  () => { playTone(520, 880, 0.14, 'triangle', 0.15); setTimeout(() => playTone(880, 1320, 0.18, 'triangle', 0.15), 90); },
-      pickup: () => { playTone(640, 1180, 0.1, 'sine', 0.14); setTimeout(() => playTone(980, 1560, 0.12, 'triangle', 0.13), 60); },
-      ko:     () => playTone(300, 50, 0.35, 'square', 0.16)
+      shoot: (weaponIdx = 0) => {
+        if (weaponIdx === 4) {
+          // Hyper Railgun: deep seismic energy cannon
+          playSubPunch(140, 28, 0.36, 0.32);
+          playFilteredTone(300, 44, 0.34, 'sawtooth', 0.2, 1600, 140);
+          playFilteredTone(150, 32, 0.32, 'triangle', 0.2, 700, 90);
+          playNoiseBurst(0.14, 1400, 0.14);
+        } else if (weaponIdx === 2) {
+          // Nova Scatter: heavy bass shotgun blast
+          playSubPunch(155, 36, 0.24, 0.30);
+          playFilteredTone(260, 58, 0.22, 'sawtooth', 0.18, 1200, 160);
+          playNoiseBurst(0.11, 1200, 0.14);
+        } else if (weaponIdx === 3) {
+          // Vortex SMG: tight punchy low-mid pulse
+          playSubPunch(175, 55, 0.085, 0.19);
+          playFilteredTone(420, 120, 0.08, 'sawtooth', 0.11, 1300, 260);
+          playNoiseBurst(0.028, 1600, 0.05);
+        } else {
+          // Pulse Carbine & Twin Striker: warm deep laser thump
+          playSubPunch(165, 44, 0.14, 0.24);
+          playFilteredTone(380, 92, 0.13, 'sawtooth', 0.14, 1400, 210);
+          playNoiseBurst(0.04, 1500, 0.07);
+        }
+      },
+      hit: () => {
+        // Satisfying warm low-mid impact thock
+        playSubPunch(220, 90, 0.075, 0.18);
+        playFilteredTone(540, 260, 0.065, 'triangle', 0.15, 1400, 400);
+      },
+      head: () => {
+        // Deep bass confirm + rich warm harmonic chime
+        playSubPunch(190, 62, 0.14, 0.24);
+        playFilteredTone(520, 780, 0.1, 'triangle', 0.18, 2000, 900);
+        playFilteredTone(780, 1170, 0.14, 'sine', 0.16, 2400, 1200, 0.055);
+      },
+      hurt: () => {
+        // Heavy low thud
+        playSubPunch(115, 34, 0.22, 0.28);
+        playNoiseBurst(0.14, 420, 0.14);
+      },
+      chest: () => {
+        // Deep mechanical unlatch + warm resonant power chord
+        playSubPunch(150, 58, 0.16, 0.22);
+        playFilteredTone(260, 390, 0.18, 'triangle', 0.16, 1100, 600, 0.04);
+        playFilteredTone(390, 585, 0.24, 'triangle', 0.15, 1400, 700, 0.12);
+      },
+      pickup: () => {
+        // Tactile weapon lock-in + warm confirm
+        playSubPunch(195, 78, 0.1, 0.22);
+        playFilteredTone(340, 510, 0.12, 'triangle', 0.15, 1300, 650, 0.045);
+      },
+      ko: () => {
+        // Deep cinematic bass drop + power-down sweep
+        playSubPunch(160, 26, 0.55, 0.34);
+        playFilteredTone(220, 34, 0.52, 'sawtooth', 0.18, 850, 80);
+        playNoiseBurst(0.22, 520, 0.12);
+      }
     };
 
     // =========================================================
@@ -518,31 +772,31 @@
       ctx.stroke();
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(24, 24);
+      tex.repeat.set(36, 36);
       return tex;
     }
 
     // =========================================================
-    // THREE.JS SCENE & MULTI-FLOOR MAP ARCHITECTURE
+    // THREE.JS SCENE & SPACIOUS 120x120 MULTI-FLOOR ARENA
     // =========================================================
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x000000);
-    scene.fog = new THREE.FogExp2(0x050608, 0.01);
+    scene.fog = new THREE.FogExp2(0x050608, 0.0065);
 
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 260);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     document.body.appendChild(renderer.domElement);
 
     // Lighting (moody neon laser tag arena across all 3 floors)
-    scene.add(new THREE.AmbientLight(0x5d6a7c, 0.9));
-    const dirLight = new THREE.DirectionalLight(0xaaccff, 0.65);
-    dirLight.position.set(25, 48, 20);
+    scene.add(new THREE.AmbientLight(0x5d6a7c, 0.92));
+    const dirLight = new THREE.DirectionalLight(0xaaccff, 0.68);
+    dirLight.position.set(35, 60, 28);
     scene.add(dirLight);
-    const pt1 = new THREE.PointLight(0x00ffff, 0.85, 55); pt1.position.set(-28, 10, -18); scene.add(pt1);
-    const pt2 = new THREE.PointLight(0xff00ff, 0.85, 55); pt2.position.set(28, 10, 18); scene.add(pt2);
-    const pt3 = new THREE.PointLight(0xffbb00, 0.75, 45); pt3.position.set(0, 16, 0); scene.add(pt3);
+    const pt1 = new THREE.PointLight(0x00ffff, 0.9, 80); pt1.position.set(-42, 12, -26); scene.add(pt1);
+    const pt2 = new THREE.PointLight(0xff00ff, 0.9, 80); pt2.position.set(42, 12, 26); scene.add(pt2);
+    const pt3 = new THREE.PointLight(0xffbb00, 0.85, 65); pt3.position.set(0, 18, 0); scene.add(pt3);
 
     const brickTex = makeBrickTexture();
     const floorTex = makeFloorTexture();
@@ -663,92 +917,98 @@
     }
 
     function buildMap() {
-      // Ground floor (80 x 80)
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), floorMat);
+      // Spacious Ground Floor (120 x 120)
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), floorMat);
       ground.rotation.x = -Math.PI / 2;
       scene.add(ground);
       WORLD_MESHES.push(ground);
 
       // Outer Arena Perimeter Brick Walls
-      addBox(0, 10, -40, 82, 20, 2);
-      addBox(0, 10, 40, 82, 20, 2);
-      addBox(-40, 10, 0, 2, 20, 82);
-      addBox(40, 10, 0, 2, 20, 82);
+      addBox(0, 12, -60, 122, 24, 2);
+      addBox(0, 12, 60, 122, 24, 2);
+      addBox(-60, 12, 0, 2, 24, 122);
+      addBox(60, 12, 0, 2, 24, 122);
 
       // =====================================================
-      // FLOOR 1 (y = 0): Support pillars & tactical cover
+      // FLOOR 1 (y = 0): Support pillars & spacious tactical cover
       // (All staircase approaches kept completely unobstructed)
       // =====================================================
-      addBox(-7, 2.75, -7, 2, 5.5, 2);
-      addBox(7, 2.75, -7, 2, 5.5, 2);
-      addBox(-7, 2.75, 7, 2, 5.5, 2);
-      addBox(7, 2.75, 7, 2, 5.5, 2);
+      addBox(-10, 2.75, -10, 2.2, 5.5, 2.2);
+      addBox(10, 2.75, -10, 2.2, 5.5, 2.2);
+      addBox(-10, 2.75, 10, 2.2, 5.5, 2.2);
+      addBox(10, 2.75, 10, 2.2, 5.5, 2.2);
 
-      // Mid-arena tactical cover walls
-      addBox(-14, 2, -14, 6, 4, 1.4);
-      addBox(14, 2, 14, 6, 4, 1.4);
-      addBox(14, 2, -14, 6, 4, 1.4);
-      addBox(-14, 2, 14, 6, 4, 1.4);
+      // Mid-arena quadrant cover walls
+      addBox(-22, 2.1, -22, 8, 4.2, 1.5);
+      addBox(22, 2.1, 22, 8, 4.2, 1.5);
+      addBox(22, 2.1, -22, 8, 4.2, 1.5);
+      addBox(-22, 2.1, 22, 8, 4.2, 1.5);
 
       // Under-bridge low cover walls
-      addBox(0, 1.6, -15, 6, 3.2, 1.4);
-      addBox(0, 1.6, 15, 6, 3.2, 1.4);
-      addBox(-15, 1.6, 0, 1.4, 3.2, 6);
-      addBox(15, 1.6, 0, 1.4, 3.2, 6);
+      addBox(0, 1.7, -24, 9, 3.4, 1.5);
+      addBox(0, 1.7, 24, 9, 3.4, 1.5);
+      addBox(-24, 1.7, 0, 1.5, 3.4, 9);
+      addBox(24, 1.7, 0, 1.5, 3.4, 9);
+
+      // Outer quadrant bunkers (well clear of stairs & chests)
+      addBox(-46, 2.2, -48, 8, 4.4, 1.5);
+      addBox(46, 2.2, 48, 8, 4.4, 1.5);
+      addBox(46, 2.2, -48, 8, 4.4, 1.5);
+      addBox(-46, 2.2, 48, 8, 4.4, 1.5);
 
       // =====================================================
-      // FLOOR 2 (y = 6): 4 Balconies + Center Hub + 4 Bridges
+      // FLOOR 2 (y = 6): 4 Wide Balconies + Center Hub + 4 Bridges
       // =====================================================
       const f2Neon = 0x00ffff;
-      addBox(-28, 5.75, 0, 16, 0.5, 32, true, f2Neon);  // West Balcony
-      addBox(28, 5.75, 0, 16, 0.5, 32, true, f2Neon);   // East Balcony
-      addBox(0, 5.75, -28, 32, 0.5, 12, true, f2Neon);  // North Balcony
-      addBox(0, 5.75, 28, 32, 0.5, 12, true, f2Neon);   // South Balcony
-      addBox(0, 5.75, 0, 16, 0.5, 16, true, f2Neon);    // Center Hub
+      addBox(-44, 5.75, 0, 20, 0.5, 44, true, f2Neon);  // West Balcony
+      addBox(44, 5.75, 0, 20, 0.5, 44, true, f2Neon);   // East Balcony
+      addBox(0, 5.75, -44, 44, 0.5, 16, true, f2Neon);  // North Balcony
+      addBox(0, 5.75, 44, 44, 0.5, 16, true, f2Neon);   // South Balcony
+      addBox(0, 5.75, 0, 22, 0.5, 22, true, f2Neon);    // Center Hub
 
-      // 4 Connecting Bridges on Floor 2
-      addBox(-14, 5.75, 0, 12, 0.5, 6, true, f2Neon);   // West Bridge
-      addBox(14, 5.75, 0, 12, 0.5, 6, true, f2Neon);    // East Bridge
-      addBox(0, 5.75, -15, 6, 0.5, 14, true, f2Neon);   // North Bridge
-      addBox(0, 5.75, 15, 6, 0.5, 14, true, f2Neon);    // South Bridge
+      // 4 Wide Connecting Bridges on Floor 2
+      addBox(-22.5, 5.75, 0, 23, 0.5, 7, true, f2Neon);  // West Bridge
+      addBox(22.5, 5.75, 0, 23, 0.5, 7, true, f2Neon);   // East Bridge
+      addBox(0, 5.75, -23.5, 7, 0.5, 25, true, f2Neon);  // North Bridge
+      addBox(0, 5.75, 23.5, 7, 0.5, 25, true, f2Neon);   // South Bridge
 
-      // Floor 2 Balcony Cover Parapets (waist-high cover so upper torso/head can trade shots)
-      addBox(-20.4, 6.75, -9.5, 0.8, 1.5, 7);
-      addBox(-20.4, 6.75, 9.5, 0.8, 1.5, 7);
-      addBox(20.4, 6.75, -9.5, 0.8, 1.5, 7);
-      addBox(20.4, 6.75, 9.5, 0.8, 1.5, 7);
-      addBox(8.5, 6.75, -22.4, 7, 1.5, 0.8);
-      addBox(-8.5, 6.75, 22.4, 7, 1.5, 0.8);
+      // Floor 2 Balcony Cover Parapets (waist-high cover for balcony firefights)
+      addBox(-34.4, 6.75, -13, 0.8, 1.5, 10);
+      addBox(-34.4, 6.75, 13, 0.8, 1.5, 10);
+      addBox(34.4, 6.75, -13, 0.8, 1.5, 10);
+      addBox(34.4, 6.75, 13, 0.8, 1.5, 10);
+      addBox(12, 6.75, -36.4, 10, 1.5, 0.8);
+      addBox(-12, 6.75, 36.4, 10, 1.5, 0.8);
 
-      // 4 Unobstructed Staircases: Floor 1 (y=0) -> Floor 2 (y=6)
-      addStaircase(-28, -22, 5, 12, 0, 6, 'z', 1, 0x00ffff);   // NW Stairs -> West Balcony
-      addStaircase(-28, 22, 5, 12, 0, 6, 'z', -1, 0x00ffff);   // SW Stairs -> West Balcony
-      addStaircase(28, -22, 5, 12, 0, 6, 'z', 1, 0x00ffff);    // NE Stairs -> East Balcony
-      addStaircase(28, 22, 5, 12, 0, 6, 'z', -1, 0x00ffff);    // SE Stairs -> East Balcony
+      // 4 Wide Unobstructed Staircases: Floor 1 (y=0) -> Floor 2 (y=6)
+      addStaircase(-44, -29, 6, 14, 0, 6, 'z', 1, 0x00ffff);   // NW Stairs -> West Balcony
+      addStaircase(-44, 29, 6, 14, 0, 6, 'z', -1, 0x00ffff);   // SW Stairs -> West Balcony
+      addStaircase(44, -29, 6, 14, 0, 6, 'z', 1, 0x00ffff);    // NE Stairs -> East Balcony
+      addStaircase(44, 29, 6, 14, 0, 6, 'z', -1, 0x00ffff);    // SE Stairs -> East Balcony
 
       // =====================================================
       // FLOOR 3 (y = 12): Upper Sniper Tower + Upper Balconies + Skybridges
       // =====================================================
       const f3Neon = 0xff00ff;
-      addBox(0, 11.75, 0, 14, 0.5, 14, true, f3Neon);          // Center Sniper Tower
-      addBox(-10.5, 11.75, -7, 7, 0.5, 6, true, f3Neon);       // North Stair Landing
-      addBox(10.5, 11.75, 7, 7, 0.5, 6, true, f3Neon);         // South Stair Landing
-      addBox(-30, 11.75, 0, 12, 0.5, 16, true, f3Neon);        // West Upper Balcony
-      addBox(30, 11.75, 0, 12, 0.5, 16, true, f3Neon);         // East Upper Balcony
-      addBox(-15.5, 11.75, 0, 17, 0.5, 4.5, true, f3Neon);     // West Skybridge
-      addBox(15.5, 11.75, 0, 17, 0.5, 4.5, true, f3Neon);      // East Skybridge
+      addBox(0, 11.75, 0, 18, 0.5, 18, true, f3Neon);          // Center Sniper Tower
+      addBox(-13, 11.75, -12.5, 8, 0.5, 15, true, f3Neon);     // North Stair Landing Walkway
+      addBox(13, 11.75, 12.5, 8, 0.5, 15, true, f3Neon);       // South Stair Landing Walkway
+      addBox(-44, 11.75, 0, 16, 0.5, 22, true, f3Neon);        // West Upper Balcony
+      addBox(44, 11.75, 0, 16, 0.5, 22, true, f3Neon);         // East Upper Balcony
+      addBox(-22.5, 11.75, 0, 27, 0.5, 5.5, true, f3Neon);     // West Skybridge
+      addBox(22.5, 11.75, 0, 27, 0.5, 5.5, true, f3Neon);      // East Skybridge
 
       // Floor 3 low cover parapets
-      addBox(0, 12.8, -6.6, 6, 1.6, 0.7);
-      addBox(0, 12.8, 6.6, 6, 1.6, 0.7);
-      addBox(-24.4, 12.8, -5.2, 0.7, 1.6, 4.5);
-      addBox(-24.4, 12.8, 5.2, 0.7, 1.6, 4.5);
-      addBox(24.4, 12.8, -5.2, 0.7, 1.6, 4.5);
-      addBox(24.4, 12.8, 5.2, 0.7, 1.6, 4.5);
+      addBox(0, 12.8, -8.6, 8, 1.6, 0.7);
+      addBox(0, 12.8, 8.6, 8, 1.6, 0.7);
+      addBox(-36.4, 12.8, -7.2, 0.7, 1.6, 6);
+      addBox(-36.4, 12.8, 7.2, 0.7, 1.6, 6);
+      addBox(36.4, 12.8, -7.2, 0.7, 1.6, 6);
+      addBox(36.4, 12.8, 7.2, 0.7, 1.6, 6);
 
-      // 2 Unobstructed Staircases: Floor 2 (y=6) -> Floor 3 (y=12)
-      addStaircase(-11, -16, 4, 12, 6, 12, 'z', 1, 0xff00ff);  // North Balcony -> F3 North Landing
-      addStaircase(11, 16, 4, 12, 6, 12, 'z', -1, 0xff00ff);   // South Balcony -> F3 South Landing
+      // 2 Wide Unobstructed Staircases: Floor 2 (y=6) -> Floor 3 (y=12)
+      addStaircase(-14, -28, 5, 16, 6, 12, 'z', 1, 0xff00ff);  // North Balcony -> F3 North Landing
+      addStaircase(14, 28, 5, 16, 6, 12, 'z', -1, 0xff00ff);   // South Balcony -> F3 South Landing
     }
     buildMap();
 
@@ -756,13 +1016,13 @@
     // BROWN & GOLD CHESTS (ACROSS ALL 3 FLOORS)
     // =========================================================
     const CHEST_DATA = [
-      { id: 0, x: -34, y: 0,  z: -34, dropX: -32,   dropZ: -32,  rotY: Math.PI * 0.25,  openUntil: 0, highTier: false },
-      { id: 1, x: 34,  y: 0,  z: 34,  dropX: 32,    dropZ: 32,   rotY: -Math.PI * 0.75, openUntil: 0, highTier: false },
-      { id: 2, x: -33, y: 6,  z: 0,   dropX: -30.5, dropZ: 0,    rotY: Math.PI * 0.5,   openUntil: 0, highTier: false },
-      { id: 3, x: 33,  y: 6,  z: 0,   dropX: 30.5,  dropZ: 0,    rotY: -Math.PI * 0.5,  openUntil: 0, highTier: false },
-      { id: 4, x: 0,   y: 6,  z: -32, dropX: 0,     dropZ: -29.5, rotY: 0,              openUntil: 0, highTier: false },
-      { id: 5, x: 0,   y: 6,  z: 32,  dropX: 0,     dropZ: 29.5, rotY: Math.PI,         openUntil: 0, highTier: false },
-      { id: 6, x: 0,   y: 12, z: 0,   dropX: 0,     dropZ: 2.2,  rotY: 0,               openUntil: 0, highTier: true }
+      { id: 0, x: -52, y: 0,  z: -52, dropX: -49.5, dropZ: -49.5, rotY: Math.PI * 0.25,  openUntil: 0, highTier: false },
+      { id: 1, x: 52,  y: 0,  z: 52,  dropX: 49.5,  dropZ: 49.5,  rotY: -Math.PI * 0.75, openUntil: 0, highTier: false },
+      { id: 2, x: -50, y: 6,  z: 0,   dropX: -47,   dropZ: 0,     rotY: Math.PI * 0.5,   openUntil: 0, highTier: false },
+      { id: 3, x: 50,  y: 6,  z: 0,   dropX: 47,    dropZ: 0,     rotY: -Math.PI * 0.5,  openUntil: 0, highTier: false },
+      { id: 4, x: 0,   y: 6,  z: -49, dropX: 0,     dropZ: -46,   rotY: 0,               openUntil: 0, highTier: false },
+      { id: 5, x: 0,   y: 6,  z: 49,  dropX: 0,     dropZ: 46,    rotY: Math.PI,         openUntil: 0, highTier: false },
+      { id: 6, x: 0,   y: 12, z: 0,   dropX: 0,     dropZ: 2.8,   rotY: 0,               openUntil: 0, highTier: true }
     ];
     const chestMeshes = [];
 
@@ -906,8 +1166,8 @@
     }
 
     function spawnOfflineDroppedWeapon(weaponIdx, x, y, z, originPos = null) {
-      const clampedX = Math.max(-37.5, Math.min(37.5, x));
-      const clampedZ = Math.max(-37.5, Math.min(37.5, z));
+      const clampedX = Math.max(-57.5, Math.min(57.5, x));
+      const clampedZ = Math.max(-57.5, Math.min(57.5, z));
       const groundY = getGroundHeight(clampedX, y + 0.6, clampedZ);
       const drop = {
         id: `offline_drop_${offlineDropSeq++}`,
@@ -944,14 +1204,36 @@
     scene.add(camera);
 
     // =========================================================
-    // REMOTE PLAYERS / BOTS (FUTURISTIC ARMOR + LOS-GATED HP BAR)
+    // REMOTE PLAYERS / BOTS (FUTURISTIC ARMOR + LOS HP BAR + KO FADE)
     // =========================================================
-    const entities = {}; // id -> { data, group, headMesh, bodyMesh, hpSprite, hpCanvas, hpCtx, hpTex }
+    const entities = {}; // id -> { data, group, headMesh, bodyMesh, hpSprite, hpCanvas, hpCtx, hpTex, materials, fadingOut, fadeTimer }
+    const koParticles = [];
+
+    function spawnKOParticles(x, y, z, colorHex) {
+      const col = new THREE.Color(colorHex);
+      for (let i = 0; i < 16; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95 });
+        const size = 0.08 + Math.random() * 0.1;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), mat);
+        m.position.set(x + (Math.random() - 0.5) * 0.7, y + 0.6 + Math.random() * 1.4, z + (Math.random() - 0.5) * 0.7);
+        scene.add(m);
+        koParticles.push({
+          mesh: m,
+          mat,
+          vx: (Math.random() - 0.5) * 3.8,
+          vy: 1.0 + Math.random() * 3.2,
+          vz: (Math.random() - 0.5) * 3.8,
+          life: 0.75 + Math.random() * 0.3,
+          maxLife: 0.95
+        });
+      }
+    }
 
     function createArmorAvatar(p) {
       const group = new THREE.Group();
-      const armorMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, metalness: 0.65, roughness: 0.35 });
-      const neonMat  = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.color) });
+      const armorMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, metalness: 0.65, roughness: 0.35, transparent: true, opacity: 1 });
+      const neonMat  = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.color), transparent: true, opacity: 1 });
+      const rifleMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0f, transparent: true, opacity: 1 });
 
       // Legs
       const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.34), armorMat);
@@ -981,7 +1263,7 @@
       visor.position.set(0, 2.1, 0);
 
       // Black gun held by player
-      const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.85), new THREE.MeshStandardMaterial({ color: 0x0b0c0f }));
+      const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.85), rifleMat);
       rifle.position.set(0.46, 1.35, 0.45);
 
       // Floating HP Bar: depthTest: true + LOS check so it is ONLY visible when the player is visible
@@ -1003,9 +1285,41 @@
       group.position.set(p.x, p.y, p.z);
       scene.add(group);
 
-      const ent = { data: p, group, headMesh, bodyMesh, hpSprite, hpCanvas, hpCtx, hpTex };
+      const ent = {
+        data: p,
+        group,
+        headMesh,
+        bodyMesh,
+        hpSprite,
+        hpCanvas,
+        hpCtx,
+        hpTex,
+        materials: [armorMat, neonMat, rifleMat],
+        fadingOut: false,
+        fadeTimer: 0,
+        fadeStartY: p.y
+      };
       drawEntityHP(ent);
       return ent;
+    }
+
+    function startEntityKOFade(ent) {
+      if (!ent || ent.fadingOut) return;
+      ent.fadingOut = true;
+      ent.fadeTimer = 0;
+      ent.fadeStartY = ent.group.position.y;
+      ent.hpSprite.visible = false;
+      ent.group.visible = true;
+      spawnKOParticles(ent.group.position.x, ent.group.position.y, ent.group.position.z, ent.data.color);
+    }
+
+    function resetEntityVisual(ent) {
+      if (!ent) return;
+      ent.fadingOut = false;
+      ent.fadeTimer = 0;
+      ent.group.rotation.x = 0;
+      for (const m of ent.materials) m.opacity = 1;
+      ent.group.visible = true;
     }
 
     function drawEntityHP(ent) {
@@ -1048,7 +1362,7 @@
       // Quick frustum / facing check against center torso
       _toPt.set(gx - camera.position.x, (gy + 1.45) - camera.position.y, gz - camera.position.z);
       const approxDist = _toPt.length();
-      if (approxDist > 95) return false;
+      if (approxDist > 145) return false;
       if (_toPt.dot(_camFwd) <= 0) return false;
 
       // Test line-of-sight to head, chest, and lower torso against world geometry
@@ -1104,12 +1418,81 @@
     }
 
     // =========================================================
-    // LOCAL PLAYER STATE & KEYBOARD-TURN / CLICK-SHOOT CONTROLS
+    // LOCAL PLAYER STATE & OPTIMAL FPS MOUSE LOOK + CONTROLS
     // =========================================================
     let mode = null; // 'online' | 'offline'
     let socket = null;
     let isPlaying = false;
     let isPaused = false;
+    let pointerLocked = false;
+    let lockAcquiredAt = 0;
+
+    // Persisted FPS look settings (default: A/D turns, Shift+A/D strafes, full Mouse look/aim)
+    const settings = {
+      sens: Math.max(0.25, Math.min(2.5, parseFloat(localStorage.getItem('laser_sens')) || 1.0)),
+      invertY: localStorage.getItem('laser_invertY') === 'true',
+      adMode: localStorage.getItem('laser_adMode_v2') === 'strafe' ? 'strafe' : 'turn'
+    };
+
+    const optSens = document.getElementById('opt-sens');
+    const optSensVal = document.getElementById('opt-sens-val');
+    const optInvert = document.getElementById('opt-invert');
+    const optAdMode = document.getElementById('opt-ad-mode');
+    const hudControlsEl = document.getElementById('hud-controls');
+
+    function syncSettingsUI() {
+      optSens.value = settings.sens;
+      optSensVal.textContent = settings.sens.toFixed(2) + 'x';
+      optInvert.checked = settings.invertY;
+      optAdMode.value = settings.adMode;
+      hudControlsEl.innerHTML = settings.adMode === 'turn'
+        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT+A/D: Strafe &bull; MOUSE: Look &amp; Aim<br/>SPACE: Jump &bull; CLICK: Shoot &bull; E: Swap Weapon &bull; ESC: Settings'
+        : 'WASD: Move &bull; SHIFT: Boost &bull; SPACE: Jump &bull; MOUSE: Look &amp; Aim<br/>CLICK: Shoot &bull; E: Swap Weapon &bull; ESC: Pause &amp; Settings';
+    }
+    syncSettingsUI();
+
+    document.getElementById('settings-panel').addEventListener('click', (e) => e.stopPropagation());
+    optSens.addEventListener('input', () => {
+      settings.sens = parseFloat(optSens.value) || 1.0;
+      localStorage.setItem('laser_sens', settings.sens);
+      syncSettingsUI();
+    });
+    optInvert.addEventListener('change', () => {
+      settings.invertY = optInvert.checked;
+      localStorage.setItem('laser_invertY', settings.invertY);
+    });
+    optAdMode.addEventListener('change', () => {
+      settings.adMode = optAdMode.value === 'strafe' ? 'strafe' : 'turn';
+      localStorage.setItem('laser_adMode_v2', settings.adMode);
+      syncSettingsUI();
+    });
+
+    // Local KO state & countdown ring elements
+    const KO_RING_CIRCUMFERENCE = 2 * Math.PI * 58;
+    const koOverlayEl = document.getElementById('ko-overlay');
+    const koRingProgressEl = document.getElementById('ko-ring-progress');
+    const koTimerNumEl = document.getElementById('ko-timer-num');
+    let localKOStart = 0;
+    let localKODuration = 2500;
+
+    function startLocalKO(durationMs = 2500) {
+      localPlayer.dead = true;
+      mouseDown = false;
+      localKOStart = performance.now();
+      localKODuration = durationMs;
+      gunGroup.visible = false;
+      document.getElementById('crosshair').style.opacity = '0';
+      koRingProgressEl.style.strokeDashoffset = '0';
+      koTimerNumEl.textContent = (durationMs / 1000).toFixed(1);
+      koOverlayEl.classList.add('active');
+    }
+
+    function endLocalKO() {
+      localPlayer.dead = false;
+      gunGroup.visible = true;
+      document.getElementById('crosshair').style.opacity = '1';
+      koOverlayEl.classList.remove('active');
+    }
 
     const localPlayer = {
       id: 'local',
@@ -1138,23 +1521,46 @@
 
     let shakeIntensity = 0;
     let gunRecoil = 0;
+    let swayX = 0;
+    let swayY = 0;
+    let walkBobPhase = 0;
     const keys = {};
     let mouseDown = false;
 
-    function togglePause(forceState) {
-      if (!isPlaying) return;
-      isPaused = typeof forceState === 'boolean' ? forceState : !isPaused;
-      if (isPaused) mouseDown = false;
-      document.getElementById('pause-overlay').style.display = isPaused ? 'flex' : 'none';
+    function requestOptimalPointerLock() {
+      const el = renderer.domElement;
+      if (!el.requestPointerLock) return;
+      try {
+        // Request unadjusted (raw) mouse movement when supported so OS acceleration doesn't affect FPS aim
+        const promise = el.requestPointerLock({ unadjustedMovement: true });
+        if (promise && typeof promise.catch === 'function') {
+          promise.catch(() => {
+            try { el.requestPointerLock(); } catch (_) {}
+          });
+        }
+      } catch (_) {
+        try { el.requestPointerLock(); } catch (__) {}
+      }
     }
+
+    document.addEventListener('pointerlockchange', () => {
+      pointerLocked = document.pointerLockElement === renderer.domElement;
+      if (pointerLocked) {
+        lockAcquiredAt = performance.now();
+        isPaused = false;
+        document.getElementById('pause-overlay').style.display = 'none';
+      } else {
+        mouseDown = false;
+        if (isPlaying) {
+          isPaused = true;
+          document.getElementById('pause-overlay').style.display = 'flex';
+        }
+      }
+    });
 
     window.addEventListener('keydown', (e) => {
       if (isPlaying && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
-      }
-      if (e.code === 'Escape' && isPlaying) {
-        togglePause();
-        return;
       }
       if (!keys[e.code] && isPlaying && !isPaused && (e.code === 'KeyE' || e.code === 'KeyF')) {
         tryInteract();
@@ -1169,16 +1575,45 @@
       for (const k in keys) keys[k] = false;
     });
 
+    function resumeFromPause() {
+      initAudio();
+      requestOptimalPointerLock();
+    }
+
+    document.getElementById('pause-overlay').addEventListener('click', resumeFromPause);
     document.getElementById('btn-resume').addEventListener('click', (e) => {
       e.stopPropagation();
-      initAudio();
-      togglePause(false);
+      resumeFromPause();
     });
 
-    // Mouse is ONLY for clicking to shoot (never turns the camera)
+    // Optimal raw FPS mouse look with spike protection & full pitch/yaw clamping
+    const BASE_MOUSE_SENS = 0.0020;
+    const MAX_PITCH = Math.PI / 2 - 0.04;
+
+    window.addEventListener('mousemove', (e) => {
+      if (!pointerLocked || !isPlaying || isPaused || localPlayer.dead) return;
+      // Ignore rare browser pointer-lock acquisition spike frames
+      if (performance.now() - lockAcquiredAt < 35) return;
+      if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
+
+      const sens = BASE_MOUSE_SENS * settings.sens;
+      const yDir = settings.invertY ? -1 : 1;
+      localPlayer.yaw -= e.movementX * sens;
+      localPlayer.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, localPlayer.pitch - e.movementY * sens * yDir));
+
+      // Subtle gun viewmodel sway trailing behind mouse look
+      swayX = Math.max(-0.045, Math.min(0.045, swayX - e.movementX * 0.00018));
+      swayY = Math.max(-0.035, Math.min(0.035, swayY + e.movementY * 0.00018));
+    });
+
     renderer.domElement.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !isPlaying || isPaused) return;
+      if (e.button !== 0 || !isPlaying) return;
       initAudio();
+      if (!pointerLocked) {
+        requestOptimalPointerLock();
+        return;
+      }
+      if (isPaused) return;
       mouseDown = true;
       tryShoot();
     });
@@ -1403,101 +1838,42 @@
     }
 
     // =========================================================
-    // SHOOTING & RAYCAST HIT DETECTION (WITH MULTI-FLOOR VERTICAL ASSIST)
+    // SHOOTING & TRUE 3D CROSSHAIR RAYCAST HIT DETECTION
     // =========================================================
     const raycaster = new THREE.Raycaster();
+    const _aimEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+    const _aimQuat = new THREE.Quaternion();
 
-    // Finds a visible enemy aligned horizontally with the crosshair so players
-    // can shoot targets on upper/lower balconies without mouse vertical aiming.
-    function findVerticalAimTarget() {
-      const fwdX = -Math.sin(localPlayer.yaw);
-      const fwdZ = -Math.cos(localPlayer.yaw);
-
-      let bestTarget = null;
-      let bestAng = 0.095; // ~5.4 deg horizontal cone
-
-      for (const id in entities) {
-        const ent = entities[id];
-        if (ent.data.dead || !ent.group.visible) continue;
-        if (!isEntityVisibleFromCamera(ent)) continue;
-
-        const tx = ent.group.position.x - camera.position.x;
-        const tz = ent.group.position.z - camera.position.z;
-        const horizDist = Math.hypot(tx, tz);
-        if (horizDist < 0.5 || horizDist > 95) continue;
-
-        const dotH = (tx * fwdX + tz * fwdZ) / horizDist;
-        if (dotH < Math.cos(bestAng)) continue;
-
-        const horizAng = Math.acos(Math.max(-1, Math.min(1, dotH)));
-
-        // Pick first visible sample height (chest, head, or lower torso) so balcony peekers can be hit
-        let visibleY = null;
-        for (const oy of [1.55, 2.08, 1.05]) {
-          const sy = ent.group.position.y + oy;
-          _samplePt.set(ent.group.position.x, sy, ent.group.position.z);
-          _toPt.subVectors(_samplePt, camera.position);
-          const dist = _toPt.length();
-          if (dist < 0.2) { visibleY = sy; break; }
-          _toPt.divideScalar(dist);
-          losRaycaster.set(camera.position, _toPt);
-          losRaycaster.far = dist;
-          const hits = losRaycaster.intersectObjects(WORLD_MESHES, false);
-          if (hits.length === 0 || hits[0].distance >= dist - 0.18) {
-            visibleY = sy;
-            break;
-          }
-        }
-        if (visibleY === null) continue;
-
-        const dy = visibleY - camera.position.y;
-        const vertAng = Math.abs(Math.atan2(dy, horizDist));
-        if (vertAng > 0.85) continue; // within ~48 deg vertical
-
-        if (horizAng < bestAng) {
-          bestAng = horizAng;
-          bestTarget = { ent, aimPoint: new THREE.Vector3(ent.group.position.x, visibleY, ent.group.position.z) };
-        }
-      }
-      return bestTarget;
+    function getTrueAimDirection() {
+      // Pure aim vector from yaw & pitch (never corrupted by visual recoil or screen shake)
+      _aimEuler.set(localPlayer.pitch, localPlayer.yaw, 0, 'YXZ');
+      _aimQuat.setFromEuler(_aimEuler);
+      return new THREE.Vector3(0, 0, -1).applyQuaternion(_aimQuat).normalize();
     }
 
-    function computeAimDirection() {
-      const straight = new THREE.Vector3(-Math.sin(localPlayer.yaw), 0, -Math.cos(localPlayer.yaw)).normalize();
-
-      // Check if straight horizontal shot already hits a visible enemy directly
+    function getCrosshairHoverPart() {
       const targets = [];
       for (const id in entities) {
-        if (!entities[id].data.dead) {
+        if (!entities[id].data.dead && entities[id].group.visible) {
           targets.push(entities[id].headMesh, entities[id].bodyMesh);
         }
       }
-      raycaster.set(camera.position, straight);
+      if (targets.length === 0) return null;
+
+      const dir = getTrueAimDirection();
+      raycaster.set(camera.position, dir);
+      raycaster.far = 180;
       const worldHits = raycaster.intersectObjects(WORLD_MESHES, false);
-      const maxDist = worldHits.length > 0 ? worldHits[0].distance : 120;
-      const directHits = raycaster.intersectObjects(targets, false);
-      if (directHits.length > 0 && directHits[0].distance < maxDist) {
-        return straight;
+      const maxDist = worldHits.length > 0 ? worldHits[0].distance : 180;
+      const playerHits = raycaster.intersectObjects(targets, false);
+      if (playerHits.length > 0 && playerHits[0].distance < maxDist) {
+        return playerHits[0].object.userData.part; // 'head' | 'body'
       }
-
-      // Otherwise assist vertically toward an aligned visible enemy (e.g. on a balcony)
-      const assisted = findVerticalAimTarget();
-      if (assisted) {
-        // Keep the player's horizontal yaw angle, only pitch vertically toward the target
-        const dx = assisted.aimPoint.x - camera.position.x;
-        const dy = assisted.aimPoint.y - camera.position.y;
-        const dz = assisted.aimPoint.z - camera.position.z;
-        const horizDist = Math.max(0.01, Math.hypot(dx, dz));
-        const pitch = Math.atan2(dy, horizDist);
-        const cosP = Math.cos(pitch);
-        return new THREE.Vector3(straight.x * cosP, Math.sin(pitch), straight.z * cosP).normalize();
-      }
-
-      return straight;
+      return null;
     }
 
     function tryShoot() {
-      if (localPlayer.dead || isPaused) return;
+      if (localPlayer.dead || isPaused || !pointerLocked) return;
       const now = performance.now();
       const w = localPlayer.weapon;
       if (now - localPlayer.lastShot < w.fireRate) return;
@@ -1505,7 +1881,7 @@
 
       gunRecoil = Math.min(0.22, gunRecoil + 0.12);
       shakeIntensity = Math.max(shakeIntensity, w.shake);
-      if (w.name === 'HYPER RAILGUN') SFX.rail(); else SFX.shoot();
+      SFX.shoot(w.idx);
       triggerFlash(localPlayer.color, 0.08);
 
       const muzzlePos = new THREE.Vector3();
@@ -1518,7 +1894,7 @@
         }
       }
 
-      const baseDir = computeAimDirection();
+      const baseDir = getTrueAimDirection();
 
       for (let i = 0; i < w.pellets; i++) {
         const dir = baseDir.clone();
@@ -1528,8 +1904,9 @@
         dir.normalize();
 
         raycaster.set(camera.position, dir);
+        raycaster.far = 180;
         const worldHits = raycaster.intersectObjects(WORLD_MESHES, false);
-        const maxDist = worldHits.length > 0 ? worldHits[0].distance : 120;
+        const maxDist = worldHits.length > 0 ? worldHits[0].distance : 180;
 
         const playerHits = raycaster.intersectObjects(targets, false);
         let endPoint = camera.position.clone().addScaledVector(dir, maxDist);
@@ -1603,24 +1980,36 @@
       return ground;
     }
 
-    const TURN_SPEED = 2.4; // radians/sec for A/D or Left/Right turning
+    const TURN_SPEED = 2.4;
 
     function updateLocalPhysics(dt) {
       if (localPlayer.dead) return;
 
       const fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
-      const lrInput = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
+      const adInput = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+      const arrowLR = (keys['ArrowRight'] ? 1 : 0) - (keys['ArrowLeft'] ? 1 : 0);
       const shiftHeld = !!(keys['ShiftLeft'] || keys['ShiftRight']);
 
-      // Only Shift + A/D (or Left/Right) strafes; without Shift, A/D (or Left/Right) turns the player
       let strafe = 0;
-      if (shiftHeld) {
-        strafe = lrInput;
-      } else if (lrInput !== 0) {
-        localPlayer.yaw -= lrInput * TURN_SPEED * dt;
+      let turnInput = 0;
+
+      if (settings.adMode === 'strafe') {
+        // Optimal standard FPS: A/D strafe, Shift boosts speed; Left/Right arrows still turn (or Shift+Arrows strafe)
+        strafe = adInput + (shiftHeld ? arrowLR : 0);
+        if (!shiftHeld) turnInput = arrowLR;
+      } else {
+        // Optional classic mode: A/D & Left/Right turn, Shift+keys strafe
+        const combinedLR = Math.max(-1, Math.min(1, adInput + arrowLR));
+        if (shiftHeld) strafe = combinedLR;
+        else turnInput = combinedLR;
       }
 
-      const baseSpeed = 9.5 * localPlayer.weapon.speedMult;
+      if (turnInput !== 0) {
+        localPlayer.yaw -= turnInput * TURN_SPEED * dt;
+      }
+
+      const sprintMult = (settings.adMode === 'strafe' && shiftHeld) ? 1.28 : 1.0;
+      const baseSpeed = 9.5 * localPlayer.weapon.speedMult * sprintMult;
       const sinY = Math.sin(localPlayer.yaw);
       const cosY = Math.cos(localPlayer.yaw);
 
@@ -1637,6 +2026,12 @@
       // Smooth blend with knockback velocity
       localPlayer.vx += (wishVx - localPlayer.vx) * Math.min(1, dt * 12);
       localPlayer.vz += (wishVz - localPlayer.vz) * Math.min(1, dt * 12);
+
+      // Advance subtle walk bob when moving on the ground
+      const horizSpeed = Math.hypot(localPlayer.vx, localPlayer.vz);
+      if (localPlayer.onGround && horizSpeed > 0.8) {
+        walkBobPhase += dt * (7.5 + horizSpeed * 0.45);
+      }
 
       // Jump
       if (keys['Space'] && localPlayer.onGround) {
@@ -1760,8 +2155,8 @@
         takeLocalDamage(dmg, knockback, false);
       } else {
         if (knockback) {
-          victim.x = Math.max(-37, Math.min(37, victim.x + knockback.x * 2.2));
-          victim.z = Math.max(-37, Math.min(37, victim.z + knockback.z * 2.2));
+          victim.x = Math.max(-57, Math.min(57, victim.x + knockback.x * 2.2));
+          victim.z = Math.max(-57, Math.min(57, victim.z + knockback.z * 2.2));
         }
         drawEntityHP(entities[victim.id]);
       }
@@ -1787,11 +2182,11 @@
 
       addKillFeed(`${attacker ? attacker.name : 'GRAVITY'} KO'd ${victim.name}${headshot ? ' [HEADSHOT]' : ''}`);
 
+      const RESPAWN_MS = 2500;
       if (victim.id === localPlayer.id) {
-        showBanner('KO! WEAPON DROPPED — RESPAWNING WITH DEFAULT...', '#ff2244');
+        startLocalKO(RESPAWN_MS);
       } else {
-        entities[victim.id].group.visible = false;
-        entities[victim.id].hpSprite.visible = false;
+        startEntityKOFade(entities[victim.id]);
       }
 
       setTimeout(() => {
@@ -1802,13 +2197,15 @@
         if (victim.id === localPlayer.id) {
           localPlayer.vx = localPlayer.vy = localPlayer.vz = 0;
           localPlayer.peakY = sp.y;
+          endLocalKO();
           setLocalWeapon(0);
         } else {
-          entities[victim.id].group.visible = true;
+          entities[victim.id].group.position.set(sp.x, sp.y, sp.z);
+          resetEntityVisual(entities[victim.id]);
           drawEntityHP(entities[victim.id]);
         }
         updateHUD();
-      }, 2400);
+      }, RESPAWN_MS);
     }
 
     function updateOfflineBots(dt) {
@@ -1829,18 +2226,18 @@
         const bot = entities[id].data;
         if (bot.dead) continue;
 
-        if (Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 2 || Math.random() < 0.012) {
-          bot.targetX = (Math.random() - 0.5) * 68;
-          bot.targetZ = (Math.random() - 0.5) * 68;
+        if (Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 2.5 || Math.random() < 0.012) {
+          bot.targetX = (Math.random() - 0.5) * 106;
+          bot.targetZ = (Math.random() - 0.5) * 106;
         }
         const ang = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
-        const nx = bot.x + Math.sin(ang) * 5.2 * dt;
-        const nz = bot.z + Math.cos(ang) * 5.2 * dt;
+        const nx = bot.x + Math.sin(ang) * 5.6 * dt;
+        const nz = bot.z + Math.cos(ang) * 5.6 * dt;
         if (!checkHorizontalCollision(nx, bot.y, nz)) {
           bot.x = nx; bot.z = nz;
         } else {
-          bot.targetX = (Math.random() - 0.5) * 68;
-          bot.targetZ = (Math.random() - 0.5) * 68;
+          bot.targetX = (Math.random() - 0.5) * 106;
+          bot.targetZ = (Math.random() - 0.5) * 106;
         }
         bot.y = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
         bot.yaw = ang;
@@ -1961,12 +2358,22 @@
           }
           if (!entities[id]) {
             entities[id] = createArmorAvatar(p);
+            if (p.dead) entities[id].group.visible = false;
           } else {
-            const oldHp = entities[id].data.hp;
-            Object.assign(entities[id].data, p);
-            entities[id].group.visible = !p.dead;
-            if (p.dead) entities[id].hpSprite.visible = false;
-            if (oldHp !== p.hp) drawEntityHP(entities[id]);
+            const ent = entities[id];
+            const wasDead = ent.data.dead;
+            const oldHp = ent.data.hp;
+            Object.assign(ent.data, p);
+            if (p.dead && !wasDead) {
+              startEntityKOFade(ent);
+            } else if (!p.dead && wasDead) {
+              ent.group.position.set(p.x, p.y, p.z);
+              resetEntityVisual(ent);
+            } else if (p.dead && !ent.fadingOut) {
+              ent.group.visible = false;
+              ent.hpSprite.visible = false;
+            }
+            if (oldHp !== p.hp) drawEntityHP(ent);
           }
         }
         updateHUD();
@@ -1994,8 +2401,10 @@
         SFX.ko();
         addKillFeed(`${k.attackerName} KO'd ${k.victimName}${k.headshot ? ' [HEADSHOT]' : ''}`);
         if (k.victimId === localPlayer.id) {
-          localPlayer.dead = true;
-          showBanner('KO! WEAPON DROPPED — RESPAWNING WITH DEFAULT...', '#ff2244');
+          startLocalKO(k.respawnMs || 2500);
+        } else if (entities[k.victimId]) {
+          entities[k.victimId].data.dead = true;
+          startEntityKOFade(entities[k.victimId]);
         }
       });
 
@@ -2003,10 +2412,16 @@
         if (p.id === localPlayer.id) {
           localPlayer.x = p.x; localPlayer.y = p.y; localPlayer.z = p.z;
           localPlayer.vx = localPlayer.vy = localPlayer.vz = 0;
-          localPlayer.hp = p.hp; localPlayer.dead = false;
+          localPlayer.hp = p.hp;
           localPlayer.peakY = p.y;
+          endLocalKO();
           setLocalWeapon(0);
           updateHUD();
+        } else if (entities[p.id]) {
+          Object.assign(entities[p.id].data, p);
+          entities[p.id].group.position.set(p.x, p.y, p.z);
+          resetEntityVisual(entities[p.id]);
+          drawEntityHP(entities[p.id]);
         }
       });
 
@@ -2047,10 +2462,24 @@
       updateFloorBadge();
       updateHUD();
       initAudio();
+      requestOptimalPointerLock();
+      // If browser blocked lock (e.g. async online connect), reveal Click-to-Play without a 1-frame flash
+      setTimeout(() => {
+        if (isPlaying && document.pointerLockElement !== renderer.domElement) {
+          isPaused = true;
+          document.getElementById('pause-overlay').style.display = 'flex';
+        }
+      }, 120);
     }
 
-    document.getElementById('btn-online').addEventListener('click', startOnlineMode);
-    document.getElementById('btn-offline').addEventListener('click', startOfflineMode);
+    document.getElementById('btn-online').addEventListener('click', () => {
+      initAudio();
+      startOnlineMode();
+    });
+    document.getElementById('btn-offline').addEventListener('click', () => {
+      initAudio();
+      startOfflineMode();
+    });
 
     // =========================================================
     // MAIN GAME LOOP
@@ -2086,11 +2515,35 @@
           }
         }
 
-        // Smoothly position remote entities
+        // Smoothly position remote entities & animate KO fade-out dissolve
+        const KO_FADE_DURATION = 0.85;
         for (const id in entities) {
           const e = entities[id];
-          e.group.position.lerp(new THREE.Vector3(e.data.x, e.data.y, e.data.z), Math.min(1, dt * 14));
-          e.group.rotation.y = e.data.yaw;
+          if (e.fadingOut) {
+            e.fadeTimer += dt;
+            const prog = Math.min(1, e.fadeTimer / KO_FADE_DURATION);
+            const alpha = Math.max(0, 1 - prog * prog);
+            for (const m of e.materials) m.opacity = alpha;
+            e.group.position.y = e.fadeStartY + prog * 0.4;
+            e.group.rotation.x = -prog * 0.35;
+            e.hpSprite.visible = false;
+            if (prog >= 1) {
+              e.fadingOut = false;
+              e.group.visible = false;
+            }
+          } else if (!e.data.dead) {
+            e.group.position.lerp(new THREE.Vector3(e.data.x, e.data.y, e.data.z), Math.min(1, dt * 14));
+            e.group.rotation.y = e.data.yaw;
+          }
+        }
+
+        // Update local KO countdown ring smoothly at 60fps
+        if (localPlayer.dead) {
+          const elapsed = performance.now() - localKOStart;
+          const remaining = Math.max(0, localKODuration - elapsed);
+          const frac = Math.max(0, Math.min(1, remaining / localKODuration));
+          koRingProgressEl.style.strokeDashoffset = (KO_RING_CIRCUMFERENCE * (1 - frac)).toFixed(2);
+          koTimerNumEl.textContent = (remaining / 1000).toFixed(1);
         }
 
         // Animate chest lids smoothly
@@ -2123,7 +2576,7 @@
           dw.labelSprite.visible = distToDrop < 16;
         }
 
-        // Camera position + Screen Shake (level horizon, no mouse turning)
+        // Camera position + full 360° yaw & pitch FPS look + subtle screen shake
         shakeIntensity = Math.max(0, shakeIntensity - dt * 1.1);
         const sx = (Math.random() - 0.5) * shakeIntensity;
         const sy = (Math.random() - 0.5) * shakeIntensity;
@@ -2131,25 +2584,35 @@
         camera.position.set(localPlayer.x + sx, localPlayer.y + 1.7 + sy, localPlayer.z);
         camera.rotation.order = 'YXZ';
         camera.rotation.y = localPlayer.yaw;
-        camera.rotation.x = gunRecoil * 0.14;
+        camera.rotation.x = localPlayer.pitch;
         camera.updateMatrixWorld();
 
         // Update HP bar visibility strictly based on line-of-sight
         updateEntityHPVisibility();
 
-        // Highlight crosshair when an enemy is lined up horizontally & visible
-        if (!localPlayer.dead && !isPaused) {
-          const hasTarget = !!findVerticalAimTarget();
-          crosshairEl.classList.toggle('locked', hasTarget);
+        // Highlight crosshair when aimed directly over a visible enemy body or head
+        if (!localPlayer.dead && !isPaused && pointerLocked) {
+          const hoverPart = getCrosshairHoverPart();
+          crosshairEl.classList.toggle('head-locked', hoverPart === 'head');
+          crosshairEl.classList.toggle('locked', hoverPart === 'body');
         } else {
-          crosshairEl.classList.remove('locked');
+          crosshairEl.classList.remove('locked', 'head-locked');
         }
 
         updateInteractPrompt();
 
-        // Gun recoil recovery
-        gunRecoil = Math.max(0, gunRecoil - dt * 1.4);
-        gunGroup.position.z = -0.55 + gunRecoil;
+        // Smooth gun recoil, look sway, and walk bob on the viewmodel
+        gunRecoil = Math.max(0, gunRecoil - dt * 1.45);
+        const swayDecay = Math.min(1, dt * 10);
+        swayX += (0 - swayX) * swayDecay;
+        swayY += (0 - swayY) * swayDecay;
+        const moveAmp = localPlayer.onGround ? Math.min(1, Math.hypot(localPlayer.vx, localPlayer.vz) / 9.5) : 0;
+        const bobX = Math.cos(walkBobPhase * 0.5) * 0.014 * moveAmp;
+        const bobY = Math.abs(Math.sin(walkBobPhase)) * -0.016 * moveAmp;
+
+        gunGroup.position.set(0.32 + swayX + bobX, -0.28 + swayY + bobY + gunRecoil * 0.12, -0.55 + gunRecoil);
+        gunGroup.rotation.x = gunRecoil * 0.45;
+        gunGroup.rotation.y = swayX * 1.4;
       }
 
       // Fade out active laser beams
@@ -2163,6 +2626,24 @@
           const alpha = b.life / 0.16;
           b.mat.opacity = alpha;
           b.haloMat.opacity = alpha * 0.35;
+        }
+      }
+
+      // Update KO dissolve neon particles
+      for (let i = koParticles.length - 1; i >= 0; i--) {
+        const pt = koParticles[i];
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh);
+          koParticles.splice(i, 1);
+        } else {
+          pt.mesh.position.x += pt.vx * dt;
+          pt.mesh.position.y += pt.vy * dt;
+          pt.mesh.position.z += pt.vz * dt;
+          pt.vy -= 3.2 * dt;
+          pt.mesh.rotation.x += dt * 4;
+          pt.mesh.rotation.y += dt * 5;
+          pt.mat.opacity = Math.max(0, pt.life / pt.maxLife);
         }
       }
 
