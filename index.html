@@ -427,24 +427,35 @@
     }
     .code-join-row {
       display: flex;
+      align-items: stretch;
       gap: 8px;
       margin-top: 4px;
+      width: 100%;
     }
     .code-join-row input {
       flex: 1;
+      min-width: 0;
       background: #080d17;
       color: #fff;
       border: 2px solid #2b4d66;
       border-radius: 6px;
-      padding: 10px 12px;
+      padding: 10px;
       font-family: 'Orbitron', sans-serif;
-      font-size: 18px;
+      font-size: 15px;
       font-weight: 800;
-      letter-spacing: 5px;
+      letter-spacing: 3px;
       text-align: center;
       outline: none;
     }
     .code-join-row input:focus { border-color: #00ffff; }
+    .code-join-row .join-btn {
+      flex-shrink: 0;
+      width: 96px;
+      margin: 0;
+      padding: 0 12px;
+      font-size: 13px;
+      letter-spacing: 2px;
+    }
     .setup-err {
       color: #ff4466;
       font-size: 14px;
@@ -1164,13 +1175,13 @@
         <h3>PUBLIC MATCHMAKING</h3>
         <div class="mode-pills">
           <button class="mode-pill active" id="pub-mode-ffa">FREE-FOR-ALL<small>Min 2 Players &bull; Up to 10</small></button>
-          <button class="mode-pill base-opt" id="pub-mode-base">5v5 BASE DEFENSE<small>Min 4 Players &bull; 5v5</small></button>
+          <button class="mode-pill base-opt" id="pub-mode-base">5v5 BASE DEFENSE<small>Min 2 Players &bull; 5v5</small></button>
         </div>
         <button class="menu-btn" id="btn-find-public" style="width:100%;">FIND PUBLIC MATCH</button>
         <h3 style="margin-top:8px;">JOIN PRIVATE LOBBY</h3>
         <div class="code-join-row">
           <input id="join-code-input" type="text" maxlength="6" placeholder="6-DIGIT CODE" autocomplete="off" />
-          <button class="menu-btn" id="btn-join-private" style="width:118px;margin:0;padding:10px;font-size:14px;">JOIN</button>
+          <button class="menu-btn join-btn" id="btn-join-private">JOIN</button>
         </div>
       </div>
 
@@ -1179,7 +1190,7 @@
         <h3>HOST PRIVATE LOBBY</h3>
         <div class="mode-pills">
           <button class="mode-pill active" id="priv-mode-ffa">FREE-FOR-ALL<small>Min 2 Players</small></button>
-          <button class="mode-pill base-opt" id="priv-mode-base">5v5 BASE DEFENSE<small>Min 4 Players</small></button>
+          <button class="mode-pill base-opt" id="priv-mode-base">5v5 BASE DEFENSE<small>Min 2 Players</small></button>
         </div>
         <div class="setup-row">
           <label for="priv-max-players">PLAYER CAP</label>
@@ -4998,7 +5009,30 @@
         const pool = (currentGameMode === 'base_defense' && (victim.team === 0 || victim.team === 1) && TEAM_SPAWNS[victim.team].length > 0)
           ? TEAM_SPAWNS[victim.team]
           : SPAWN_POINTS;
-        const sp = pool[Math.floor(Math.random() * pool.length)];
+        const others = [localPlayer, ...Object.values(entities).map(e => e.data)]
+          .filter(p => p && p.id !== victim.id && !p.dead);
+        let sp = pool[Math.floor(Math.random() * pool.length)];
+        if (others.length > 0) {
+          let bestDistSq = -1;
+          let bestSpawns = [];
+          for (const cand of pool) {
+            let minDistSq = Infinity;
+            for (const o of others) {
+              const dx = cand.x - o.x;
+              const dy = cand.y - o.y;
+              const dz = cand.z - o.z;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 < minDistSq) minDistSq = d2;
+            }
+            if (minDistSq > bestDistSq + 0.5) {
+              bestDistSq = minDistSq;
+              bestSpawns = [cand];
+            } else if (Math.abs(minDistSq - bestDistSq) <= 0.5) {
+              bestSpawns.push(cand);
+            }
+          }
+          sp = bestSpawns[Math.floor(Math.random() * bestSpawns.length)];
+        }
         victim.x = sp.x; victim.y = sp.y; victim.z = sp.z;
         victim.hp = victim.maxHp; victim.dead = false;
         victim.weaponIdx = 0;
@@ -5033,46 +5067,11 @@
       }
 
       const roamSpan = (currentMapHalfSize - 6) * 1.8;
+      let botIdx = 0;
       for (const id in entities) {
         const bot = entities[id].data;
+        const slotNum = botIdx++;
         if (bot.dead) continue;
-
-        if (Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 2.5 || Math.random() < 0.012) {
-          if (currentGameMode === 'base_defense' && Math.random() < 0.55) {
-            const enemyBase = baseCoreObjects.find(b => b.team === (1 - bot.team));
-            if (enemyBase) {
-              bot.targetX = enemyBase.x + (Math.random() - 0.5) * 22;
-              bot.targetZ = enemyBase.z + (bot.team === 0 ? -8 : 8) + (Math.random() - 0.5) * 14;
-            }
-          } else {
-            bot.targetX = (Math.random() - 0.5) * roamSpan;
-            bot.targetZ = (Math.random() - 0.5) * roamSpan;
-          }
-        }
-        const ang = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
-        const rawNx = bot.x + Math.sin(ang) * 5.6 * dt;
-        const rawNz = bot.z + Math.cos(ang) * 5.6 * dt;
-        const res = resolveHorizontalCollision(rawNx, bot.y, rawNz, 0.55);
-        if (Math.hypot(res.x - bot.x, res.z - bot.z) < 1.2 * dt) {
-          bot.targetX = (Math.random() - 0.5) * roamSpan;
-          bot.targetZ = (Math.random() - 0.5) * roamSpan;
-        }
-        bot.x = res.x;
-        bot.z = res.z;
-        bot.y = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
-        bot.yaw = ang;
-
-        // Bots can collect additional non-basic dropped weapons they walk over
-        for (const dropId of Object.keys(droppedWeapons)) {
-          const d = droppedWeapons[dropId].data;
-          if (!Array.isArray(bot.inventory)) bot.inventory = [0];
-          if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.2) {
-            bot.inventory.push(d.weaponIdx);
-            if (d.weaponIdx > (bot.weaponIdx || 0)) bot.weaponIdx = d.weaponIdx;
-            removeDroppedWeaponVisual(dropId);
-            break;
-          }
-        }
 
         // Passive small heals over time for bots out of combat
         if (bot.hp < bot.maxHp && now - (bot.lastDamagedAt || 0) >= 3500) {
@@ -5085,22 +5084,28 @@
           }
         }
 
-        // Shoot nearest enemy STRICTLY within bot's forward Field of View (110° cone) & clear line-of-sight
-        const BOT_FOV_COS = Math.cos(55 * Math.PI / 180);
+        const BOT_FOV_COS = Math.cos(65 * Math.PI / 180);
         const botFwdX = Math.sin(bot.yaw);
         const botFwdZ = Math.cos(bot.yaw);
         const botOrigin = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
-        let nearest = null, bestD = 30;
+        const recentlyHit = (now - (bot.lastDamagedAt || 0)) < 2500;
+        const isBaseMode = currentGameMode === 'base_defense';
+        const ownBase = isBaseMode ? baseCoreObjects.find(b => b.team === bot.team) : null;
+        const enemyTeam = isBaseMode ? (1 - bot.team) : null;
+        const enemyBase = isBaseMode ? baseCoreObjects.find(b => b.team === enemyTeam) : null;
+        const isAttacker = isBaseMode && ((slotNum % 5) < 3);
+
+        // 1) Smart threat-priority enemy targeting (FOV + LOS + close-range / under-fire awareness)
+        let bestTarget = null, bestD = 42, bestScore = -Infinity;
         for (const t of allTargets) {
           if (t.id === bot.id || t.dead) continue;
-          if (currentGameMode === 'base_defense' && t.team === bot.team) continue;
+          if (isBaseMode && t.team === bot.team) continue;
           const dx = t.x - bot.x;
           const dz = t.z - bot.z;
           const d = Math.hypot(dx, t.y - bot.y, dz);
-          if (d >= bestD) continue;
-          // Enforce Field of View cone (bots cannot see or shoot targets behind/outside their vision)
+          if (d >= 42) continue;
           const hDist = Math.hypot(dx, dz);
-          if (hDist > 0.5) {
+          if (hDist > 9 && !recentlyHit) {
             const fovDot = (dx * botFwdX + dz * botFwdZ) / hDist;
             if (fovDot < BOT_FOV_COS) continue;
           }
@@ -5108,27 +5113,190 @@
           const targetPt = new THREE.Vector3(t.x, t.y + targetAimY, t.z);
           const dirToT = targetPt.clone().sub(botOrigin);
           const distToT = dirToT.length();
-          if (distToT < 0.2) { bestD = d; nearest = t; continue; }
-          losRaycaster.set(botOrigin, dirToT.divideScalar(distToT));
-          losRaycaster.far = distToT;
-          const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
-          if (block.length === 0 || block[0].distance >= distToT - 0.18) {
+          if (distToT >= 0.2) {
+            losRaycaster.set(botOrigin, dirToT.divideScalar(distToT));
+            losRaycaster.far = distToT;
+            const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
+            if (block.length > 0 && block[0].distance < distToT - 0.18) continue;
+          }
+          let score = (45 - d) + (100 - t.hp) * 0.35;
+          if (ownBase && Math.hypot(t.x - ownBase.x, t.z - ownBase.z) < 28) score += 30;
+          if (score > bestScore) {
+            bestScore = score;
+            bestTarget = t;
             bestD = d;
-            nearest = t;
           }
         }
 
-        if (nearest && now - bot.lastShot > 900 + Math.random() * 650) {
+        // Check if enemy Base Core is visible & in range
+        let canShootEnemyBase = false;
+        let basePt = null;
+        let dBase = Infinity;
+        if (enemyBase) {
+          basePt = new THREE.Vector3(enemyBase.x, enemyBase.y + 2.6, enemyBase.z);
+          const dirB = basePt.clone().sub(botOrigin);
+          dBase = dirB.length();
+          if (dBase < 40) {
+            losRaycaster.set(botOrigin, dirB.divideScalar(dBase));
+            losRaycaster.far = dBase;
+            const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
+            if (block.length === 0 || block[0].distance >= dBase - 0.25) canShootEnemyBase = true;
+          }
+        }
+
+        // 2) Human-like tactical movement (smooth turning, reaction delay, organic strafing, cover retreat, short-term memory)
+        let desiredYaw = bot.yaw;
+        let moveAngle = bot.yaw;
+        let shouldMove = true;
+        let moveScale = 1.0;
+
+        const wrapYaw = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        const turnToward = (targetAng, ratePerSec) => {
+          const diff = wrapYaw(targetAng - bot.yaw);
+          const step = ratePerSec * dt;
+          if (Math.abs(diff) <= step) bot.yaw = targetAng;
+          else bot.yaw = wrapYaw(bot.yaw + Math.sign(diff) * step);
+        };
+
+        if (bestTarget) {
+          if (bot.aiTargetId !== bestTarget.id) {
+            bot.aiTargetId = bestTarget.id;
+            bot.aiReactUntil = now + 240 + Math.random() * 200; // 240-440ms human reaction
+          }
+          bot.aiLastSeen = { x: bestTarget.x, z: bestTarget.z, at: now };
+        } else if (bot.aiTargetId && (!bot.aiLastSeen || now - bot.aiLastSeen.at > 2600)) {
+          bot.aiTargetId = null;
+        }
+
+        if (!bot.aiStrafeUntil || now > bot.aiStrafeUntil) {
+          bot.aiStrafeDir = Math.random() < 0.5 ? 1 : -1;
+          bot.aiStrafeUntil = now + 750 + Math.random() * 1350;
+        }
+
+        const lowHp = bot.hp < 35;
+
+        if (isBaseMode && canShootEnemyBase && isAttacker && (!bestTarget || bestD > 16)) {
+          const coreAng = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
+          desiredYaw = coreAng;
+          turnToward(desiredYaw, 5.4);
+          moveAngle = dBase > 24 ? coreAng : (coreAng + bot.aiStrafeDir * (Math.PI / 2));
+          moveScale = dBase > 24 ? 1.0 : 0.78;
+          bot.crouching = false;
+        } else if (bestTarget) {
+          const toAng = Math.atan2(bestTarget.x - bot.x, bestTarget.z - bot.z);
+          desiredYaw = toAng;
+          turnToward(desiredYaw, 6.2);
+          if (lowHp && bestD < 24) {
+            moveAngle = toAng + Math.PI + bot.aiStrafeDir * 0.45;
+            moveScale = 0.92;
+            bot.crouching = false;
+          } else if (bestD < 10) {
+            moveAngle = toAng + bot.aiStrafeDir * (Math.PI * 0.68);
+            moveScale = 0.9;
+            bot.crouching = false;
+          } else if (bestD < 24) {
+            moveAngle = toAng + bot.aiStrafeDir * (Math.PI * 0.46);
+            moveScale = 0.76;
+            if (!bot.aiCrouchUntil || now > bot.aiCrouchUntil) {
+              bot.crouching = Math.random() < 0.25;
+              bot.aiCrouchUntil = now + 900 + Math.random() * 1100;
+            }
+            if (bot.crouching) moveScale = 0.45;
+          } else {
+            moveAngle = toAng + bot.aiStrafeDir * 0.18;
+            bot.crouching = false;
+          }
+        } else {
+          bot.crouching = false;
+          let lootDrop = null;
+          if (!Array.isArray(bot.inventory)) bot.inventory = [0];
+          for (const dropId of Object.keys(droppedWeapons)) {
+            const d = droppedWeapons[dropId].data;
+            if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.abs(d.y - bot.y) < 1.5) {
+              if (Math.hypot(d.x - bot.x, d.z - bot.z) < 14) { lootDrop = d; break; }
+            }
+          }
+          if (lootDrop) {
+            bot.targetX = lootDrop.x;
+            bot.targetZ = lootDrop.z;
+            bot.aiPauseUntil = 0;
+          } else if (!lowHp && bot.aiLastSeen && now - bot.aiLastSeen.at < 2400 && Math.hypot(bot.aiLastSeen.x - bot.x, bot.aiLastSeen.z - bot.z) > 3.2) {
+            bot.targetX = bot.aiLastSeen.x;
+            bot.targetZ = bot.aiLastSeen.z;
+            bot.aiPauseUntil = 0;
+          } else if (Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 2.8 || Math.random() < 0.01) {
+            if ((!bot.aiPauseUntil || now > bot.aiPauseUntil + 2500) && Math.random() < 0.35) {
+              bot.aiPauseUntil = now + 350 + Math.random() * 550;
+              bot.aiScanYaw = wrapYaw(bot.yaw + (Math.random() - 0.5) * 1.4);
+            }
+            if (isBaseMode && isAttacker && enemyBase) {
+              const lane = ((slotNum % 3) - 1) * 18;
+              const zProgress = bot.team === 0 ? Math.min(enemyBase.z - 10, bot.z + 26) : Math.max(enemyBase.z + 10, bot.z - 26);
+              bot.targetX = Math.abs(bot.z - enemyBase.z) < 26 ? (enemyBase.x + (Math.random() - 0.5) * 18) : (lane + (Math.random() - 0.5) * 8);
+              bot.targetZ = Math.abs(bot.z - enemyBase.z) < 26 ? (enemyBase.z + (bot.team === 0 ? -12 : 12)) : zProgress;
+            } else if (isBaseMode && ownBase) {
+              bot.targetX = ownBase.x + (Math.random() - 0.5) * 28;
+              bot.targetZ = ownBase.z + (bot.team === 0 ? 12 : -12) + (Math.random() - 0.5) * 14;
+            } else {
+              bot.targetX = (Math.random() - 0.5) * roamSpan;
+              bot.targetZ = (Math.random() - 0.5) * roamSpan;
+            }
+          }
+
+          if (bot.aiPauseUntil && now < bot.aiPauseUntil) {
+            shouldMove = false;
+            turnToward(bot.aiScanYaw || bot.yaw, 3.2);
+          } else {
+            moveAngle = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
+            turnToward(moveAngle, 4.0);
+          }
+        }
+
+        if (shouldMove) {
+          const rawNx = bot.x + Math.sin(moveAngle) * 5.8 * moveScale * dt;
+          const rawNz = bot.z + Math.cos(moveAngle) * 5.8 * moveScale * dt;
+          const res = resolveHorizontalCollision(rawNx, bot.y, rawNz, 0.55);
+          if (Math.hypot(res.x - bot.x, res.z - bot.z) < 1.2 * moveScale * dt) {
+            bot.targetX = (Math.random() - 0.5) * roamSpan;
+            bot.targetZ = (Math.random() - 0.5) * roamSpan;
+          }
+          bot.x = res.x;
+          bot.z = res.z;
+          bot.y = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
+        }
+
+        // Bots collect non-basic dropped weapons on touch
+        for (const dropId of Object.keys(droppedWeapons)) {
+          const d = droppedWeapons[dropId].data;
+          if (!Array.isArray(bot.inventory)) bot.inventory = [0];
+          if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.2) {
+            bot.inventory.push(d.weaponIdx);
+            if (d.weaponIdx > (bot.weaponIdx || 0)) bot.weaponIdx = d.weaponIdx;
+            removeDroppedWeaponVisual(dropId);
+            break;
+          }
+        }
+
+        // 3) Smart Firing: wait for human reaction + aim alignment before firing
+        const prioritizeBase = isBaseMode && canShootEnemyBase && (isAttacker ? (!bestTarget || bestD > 16) : !bestTarget);
+        const aimAligned = Math.abs(wrapYaw(desiredYaw - bot.yaw)) < 0.35;
+
+        if (prioritizeBase && aimAligned && now - bot.lastShot > 680 + Math.random() * 280) {
           bot.lastShot = now;
-          bot.yaw = Math.atan2(nearest.x - bot.x, nearest.z - bot.z);
-          const crouchPenalty = nearest.crouching ? 0.65 : 1.0;
-          const didHit = Math.random() < ((bestD < 14 ? 0.45 : 0.25) * crouchPenalty);
-          const spread = didHit ? 0.2 : 2.0;
+          spawnLaserBeam(botOrigin, basePt, bot.color);
+          spawnWorldMuzzleFlash(botOrigin, bot.color);
+          applyOfflineBaseDamage(bot, enemyTeam, 18);
+        } else if (bestTarget && aimAligned && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > 720 + Math.random() * 480) {
+          bot.lastShot = now;
+          const crouchPenalty = bestTarget.crouching ? 0.65 : 1.0;
+          const baseAcc = bestD < 14 ? 0.58 : (bestD < 26 ? 0.38 : 0.23);
+          const didHit = Math.random() < (baseAcc * crouchPenalty);
+          const spread = didHit ? 0.2 : 1.85;
 
           const aimEnd = new THREE.Vector3(
-            nearest.x + (Math.random() - 0.5) * spread,
-            nearest.y + (nearest.crouching ? 0.78 : 1.25),
-            nearest.z + (Math.random() - 0.5) * spread
+            bestTarget.x + (Math.random() - 0.5) * spread,
+            bestTarget.y + (bestTarget.crouching ? 0.78 : 1.25),
+            bestTarget.z + (Math.random() - 0.5) * spread
           );
           const shotDir = aimEnd.clone().sub(botOrigin);
           const shotDist = shotDir.length();
@@ -5147,37 +5315,11 @@
           spawnWorldMuzzleFlash(botOrigin, bot.color);
 
           if (didHit && !blockedByWall) {
-            const isHead = Math.random() < (nearest.crouching ? 0.08 : 0.14);
-            const dmg = isHead ? 22 : 11;
-            const len = Math.max(0.1, Math.hypot(nearest.x - bot.x, nearest.z - bot.z));
-            const kb = { x: (nearest.x - bot.x) / len * 0.85, y: 0.28, z: (nearest.z - bot.z) / len * 0.85 };
-            applyOfflineDamage(bot, nearest, dmg, isHead, kb);
-          }
-        } else if (currentGameMode === 'base_defense' && now - bot.lastShot > 1100 + Math.random() * 500) {
-          const enemyTeam = 1 - bot.team;
-          const enemyBase = baseCoreObjects.find(b => b.team === enemyTeam);
-          if (enemyBase) {
-            const bdx = enemyBase.x - bot.x;
-            const bdz = enemyBase.z - bot.z;
-            const bhDist = Math.hypot(bdx, bdz);
-            const inBaseFov = bhDist <= 0.5 || ((bdx * botFwdX + bdz * botFwdZ) / bhDist >= BOT_FOV_COS);
-            if (inBaseFov) {
-              const basePt = new THREE.Vector3(enemyBase.x, enemyBase.y + 2.6, enemyBase.z);
-              const dirB = basePt.clone().sub(botOrigin);
-              const dB = dirB.length();
-              if (dB < 34) {
-                losRaycaster.set(botOrigin, dirB.divideScalar(dB));
-                losRaycaster.far = dB;
-                const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
-                if (block.length === 0 || block[0].distance >= dB - 0.25) {
-                  bot.lastShot = now;
-                  bot.yaw = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
-                  spawnLaserBeam(botOrigin, basePt, bot.color);
-                  spawnWorldMuzzleFlash(botOrigin, bot.color);
-                  applyOfflineBaseDamage(bot, enemyTeam, 16);
-                }
-              }
-            }
+            const isHead = Math.random() < (bestTarget.crouching ? 0.08 : 0.16);
+            const dmg = isHead ? 22 : 12;
+            const len = Math.max(0.1, Math.hypot(bestTarget.x - bot.x, bestTarget.z - bot.z));
+            const kb = { x: (bestTarget.x - bot.x) / len * 0.85, y: 0.28, z: (bestTarget.z - bot.z) / len * 0.85 };
+            applyOfflineDamage(bot, bestTarget, dmg, isHead, kb);
           }
         }
       }
@@ -5687,11 +5829,7 @@
 
     bindModeToggle('off-mode-ffa', 'off-mode-base', (m) => { selOffMode = m; });
     bindModeToggle('pub-mode-ffa', 'pub-mode-base', (m) => { selPubMode = m; });
-    bindModeToggle('priv-mode-ffa', 'priv-mode-base', (m) => {
-      selPrivMode = m;
-      const capSel = document.getElementById('priv-max-players');
-      if (m === 'base_defense' && parseInt(capSel.value, 10) < 4) capSel.value = '4';
-    });
+    bindModeToggle('priv-mode-ffa', 'priv-mode-base', (m) => { selPrivMode = m; });
 
     document.getElementById('btn-online').addEventListener('click', () => {
       initAudio();
@@ -5731,11 +5869,10 @@
       initAudio();
       const mapSize = document.getElementById('priv-map-size').value;
       const rawCap = parseInt(document.getElementById('priv-max-players').value, 10) || 10;
-      const minCap = selPrivMode === 'base_defense' ? 4 : 2;
       connectOnlineWithAction('hostPrivateLobby', {
         gameMode: selPrivMode,
         mapSize,
-        maxPlayers: Math.max(minCap, rawCap)
+        maxPlayers: Math.max(2, rawCap)
       });
     });
 
