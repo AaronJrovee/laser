@@ -285,6 +285,214 @@
       gap: 6px;
       margin-top: 4px;
     }
+    #lobby-code-box {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      background: rgba(0, 255, 255, 0.1);
+      border: 2px solid #00ffff;
+      border-radius: 7px;
+      padding: 8px 18px;
+      box-shadow: 0 0 18px rgba(0, 255, 255, 0.28);
+    }
+    #lobby-code-val {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 6px;
+      color: #ffffff;
+      text-shadow: 0 0 12px #00ffff;
+    }
+    #btn-copy-code {
+      padding: 6px 12px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      background: #00ffff;
+      color: #000;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    /* MODE SELECTION & PRIVATE LOBBY SCREENS */
+    .setup-screen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, #111829 0%, #03050a 78%);
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      z-index: 98;
+      padding: 20px;
+      overflow-y: auto;
+    }
+    .setup-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 34px;
+      font-weight: 900;
+      letter-spacing: 6px;
+      color: #00ffff;
+      text-shadow: 0 0 18px rgba(0, 255, 255, 0.6);
+    }
+    .setup-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 18px;
+      max-width: 920px;
+      width: 100%;
+    }
+    .setup-card {
+      background: rgba(10, 16, 28, 0.92);
+      border: 1px solid #2b4560;
+      border-radius: 10px;
+      padding: 20px 22px;
+      width: 400px;
+      max-width: 94vw;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 0 22px rgba(0, 255, 255, 0.12);
+    }
+    .setup-card h3 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 16px;
+      letter-spacing: 3px;
+      color: #7ee8ff;
+      border-bottom: 1px solid #22354a;
+      padding-bottom: 8px;
+    }
+    .mode-pills {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .mode-pill {
+      padding: 11px 10px;
+      border-radius: 6px;
+      border: 2px solid #2c4057;
+      background: rgba(15, 22, 36, 0.9);
+      color: #b5c9dc;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.12s ease;
+    }
+    .mode-pill small {
+      display: block;
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      color: #889fb5;
+      margin-top: 3px;
+      letter-spacing: 0.5px;
+    }
+    .mode-pill.active {
+      border-color: #00ffff;
+      background: rgba(0, 255, 255, 0.16);
+      color: #fff;
+      box-shadow: 0 0 16px rgba(0, 255, 255, 0.3);
+    }
+    .mode-pill.active.base-opt {
+      border-color: #ff00ff;
+      background: rgba(255, 0, 255, 0.16);
+      box-shadow: 0 0 16px rgba(255, 0, 255, 0.3);
+    }
+    .setup-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #c8daec;
+    }
+    .setup-row select, .setup-row input {
+      background: #080d17;
+      color: #fff;
+      border: 1px solid #35506d;
+      border-radius: 5px;
+      padding: 7px 10px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    .code-join-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .code-join-row input {
+      flex: 1;
+      background: #080d17;
+      color: #fff;
+      border: 2px solid #2b4d66;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 5px;
+      text-align: center;
+      outline: none;
+    }
+    .code-join-row input:focus { border-color: #00ffff; }
+    .setup-err {
+      color: #ff4466;
+      font-size: 14px;
+      font-weight: 700;
+      min-height: 20px;
+      text-align: center;
+    }
+
+    /* 5v5 Base Defense HP Bars flanking Top-Center Timer */
+    #base-hud {
+      display: none;
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      align-items: center;
+      gap: 136px;
+      pointer-events: none;
+    }
+    .base-bar-box {
+      width: 210px;
+      background: rgba(6, 10, 18, 0.84);
+      border: 2px solid #00ffff;
+      border-radius: 6px;
+      padding: 5px 8px;
+    }
+    .base-bar-box.team1 { border-color: #ff00ff; }
+    .base-bar-lbl {
+      display: flex;
+      justify-content: space-between;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      margin-bottom: 4px;
+    }
+    .base-bar-track {
+      width: 100%;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .base-bar-fill {
+      width: 100%;
+      height: 100%;
+      transition: width 0.12s ease-out;
+    }
 
     /* HUD */
     #hud { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 10; }
@@ -891,11 +1099,89 @@
     <div id="status-msg"></div>
   </div>
 
+  <!-- OFFLINE MODE SETUP SCREEN -->
+  <div id="offline-setup" class="setup-screen">
+    <div class="setup-title">OFFLINE MODE</div>
+    <div class="setup-card">
+      <h3>SELECT GAME MODE</h3>
+      <div class="mode-pills">
+        <button class="mode-pill active" id="off-mode-ffa">FREE-FOR-ALL<small>10 Players &bull; Highest Score</small></button>
+        <button class="mode-pill base-opt" id="off-mode-base">5v5 BASE DEFENSE<small>Defend &amp; Destroy Core</small></button>
+      </div>
+      <div class="setup-row">
+        <label for="off-map-size">MAP SIZE</label>
+        <select id="off-map-size">
+          <option value="small">SMALL (90m)</option>
+          <option value="medium" selected>MEDIUM (120m)</option>
+          <option value="large">LARGE (150m)</option>
+        </select>
+      </div>
+      <button class="menu-btn offline" id="btn-start-offline" style="width:100%;">START MATCH</button>
+    </div>
+    <button class="menu-btn leave" id="btn-offline-back">BACK</button>
+  </div>
+
+  <!-- ONLINE MODE & PRIVATE LOBBY HUB -->
+  <div id="online-setup" class="setup-screen">
+    <div class="setup-title">ONLINE ARENA</div>
+    <div class="setup-grid">
+      <!-- Public Matchmaking -->
+      <div class="setup-card">
+        <h3>PUBLIC MATCHMAKING</h3>
+        <div class="mode-pills">
+          <button class="mode-pill active" id="pub-mode-ffa">FREE-FOR-ALL<small>Min 2 Players &bull; Up to 10</small></button>
+          <button class="mode-pill base-opt" id="pub-mode-base">5v5 BASE DEFENSE<small>Min 4 Players &bull; 5v5</small></button>
+        </div>
+        <button class="menu-btn" id="btn-find-public" style="width:100%;">FIND PUBLIC MATCH</button>
+        <h3 style="margin-top:8px;">JOIN PRIVATE LOBBY</h3>
+        <div class="code-join-row">
+          <input id="join-code-input" type="text" maxlength="6" placeholder="6-DIGIT CODE" autocomplete="off" />
+          <button class="menu-btn" id="btn-join-private" style="width:118px;margin:0;padding:10px;font-size:14px;">JOIN</button>
+        </div>
+      </div>
+
+      <!-- Host Private Lobby -->
+      <div class="setup-card">
+        <h3>HOST PRIVATE LOBBY</h3>
+        <div class="mode-pills">
+          <button class="mode-pill active" id="priv-mode-ffa">FREE-FOR-ALL<small>Min 2 Players</small></button>
+          <button class="mode-pill base-opt" id="priv-mode-base">5v5 BASE DEFENSE<small>Min 4 Players</small></button>
+        </div>
+        <div class="setup-row">
+          <label for="priv-max-players">PLAYER CAP</label>
+          <select id="priv-max-players">
+            <option value="2">2 PLAYERS</option>
+            <option value="4">4 PLAYERS</option>
+            <option value="6">6 PLAYERS</option>
+            <option value="8">8 PLAYERS</option>
+            <option value="10" selected>10 PLAYERS</option>
+          </select>
+        </div>
+        <div class="setup-row">
+          <label for="priv-map-size">MAP SIZE</label>
+          <select id="priv-map-size">
+            <option value="small">SMALL (90m)</option>
+            <option value="medium" selected>MEDIUM (120m)</option>
+            <option value="large">LARGE (150m)</option>
+          </select>
+        </div>
+        <button class="menu-btn offline" id="btn-host-private" style="width:100%;">HOST (GET 6-DIGIT CODE)</button>
+      </div>
+    </div>
+    <div id="online-err" class="setup-err"></div>
+    <button class="menu-btn leave" id="btn-online-back">BACK</button>
+  </div>
+
   <!-- ONLINE WAITING LOBBY SCREEN -->
   <div id="lobby-screen">
     <div id="lobby-header">
       <div id="lobby-title">ARENA #1</div>
       <div id="lobby-subtitle">2+ PLAYERS START 1:00 TIMER &bull; ALL PRESENT READY STARTS NOW &bull; LOCKS ON START</div>
+    </div>
+    <div id="lobby-code-box">
+      <span style="font-size:12px;font-weight:700;letter-spacing:2px;color:#7ee8ff;">PRIVATE CODE:</span>
+      <span id="lobby-code-val">000000</span>
+      <button id="btn-copy-code">COPY</button>
     </div>
 
     <div id="lobby-timer-bar">
@@ -983,6 +1269,17 @@
     </div>
 
     <div id="floor-badge">FLOOR 1 — ARENA</div>
+
+    <div id="base-hud">
+      <div class="base-bar-box team0">
+        <div class="base-bar-lbl" style="color:#00ffff;"><span>CYAN BASE</span><span id="base0-hp-text">1000</span></div>
+        <div class="base-bar-track"><div id="base0-hp-fill" class="base-bar-fill" style="background:#00ffff;box-shadow:0 0 10px #00ffff;"></div></div>
+      </div>
+      <div class="base-bar-box team1">
+        <div class="base-bar-lbl" style="color:#ff00ff;"><span>MAGENTA BASE</span><span id="base1-hp-text">1000</span></div>
+        <div class="base-bar-track"><div id="base1-hp-fill" class="base-bar-fill" style="background:#ff00ff;box-shadow:0 0 10px #ff00ff;"></div></div>
+      </div>
+    </div>
 
     <div id="round-timer">05:00</div>
 
@@ -1237,10 +1534,18 @@
       '#ffff00', '#ff0055', '#aa00ff', '#00ffaa', '#ff3399'
     ];
 
-    // Dynamic spawn points populated by rebuildMap(seed)
-    let SPAWN_POINTS = [
-      { x: 0, y: 0, z: -45 }, { x: 0, y: 0, z: 45 }
-    ];
+    // Dynamic spawn points & arena metadata populated by rebuildMap(seed, opts)
+    const TEAM_COLORS = ['#00ffff', '#ff00ff'];
+    const TEAM_NAMES = ['CYAN TEAM', 'MAGENTA TEAM'];
+    const BASE_MAX_HP = 1000;
+    let SPAWN_POINTS = [{ x: 0, y: 0, z: -45 }, { x: 0, y: 0, z: 45 }];
+    let TEAM_SPAWNS = [[], []];
+    let currentGameMode = 'ffa';       // 'ffa' | 'base_defense'
+    let currentMapSize = 'medium';     // 'small' | 'medium' | 'large'
+    let currentMapHalfSize = 60;
+    let baseHp = [BASE_MAX_HP, BASE_MAX_HP];
+    const baseCoreObjects = [];        // [{ team, x, y, z, group, crystal, ring1, ring2, hitMesh }]
+    const BASE_HIT_MESHES = [];
 
     // =========================================================
     // DEEP, SATISFYING WEB AUDIO SYNTH ENGINE
@@ -1769,19 +2074,27 @@
       };
     }
 
-    function generateMapLayout(seed) {
+    function generateMapLayout(seed, opts = {}) {
+      const mode = opts.mode === 'base_defense' ? 'base_defense' : 'ffa';
+      const mapSize = (opts.mapSize === 'small' || opts.mapSize === 'large') ? opts.mapSize : 'medium';
+      const S = mapSize === 'small' ? 0.78 : (mapSize === 'large' ? 1.22 : 1.0);
+      const halfSize = Math.round(60 * S);
+      const fullSize = halfSize * 2;
+
       const rng = createRNG(seed);
       const randRange = (min, max) => min + rng() * (max - min);
       const pick = (arr) => arr[Math.floor(rng() * arr.length)];
 
-      const rot = Math.floor(rng() * 4);
+      const rot = mode === 'base_defense' ? 0 : Math.floor(rng() * 4);
       const themes = [
         { f2: 0x00ffff, f3: 0xff00ff, l1: 0x00ffff, l2: 0xff00ff },
         { f2: 0x39ff14, f3: 0xff6600, l1: 0x39ff14, l2: 0xff6600 },
         { f2: 0x00aaff, f3: 0xffdd00, l1: 0x00aaff, l2: 0xffbb00 },
         { f2: 0xaa44ff, f3: 0x00ffaa, l1: 0xaa44ff, l2: 0x00ffaa }
       ];
-      const theme = pick(themes);
+      const theme = mode === 'base_defense'
+        ? { f2: 0x00ffff, f3: 0xff00ff, l1: 0x00ffff, l2: 0xff00ff }
+        : pick(themes);
 
       const rotPt = (x, z) => {
         if (rot === 1) return { x: -z, z: x };
@@ -1795,6 +2108,8 @@
       const stairs = [];
       const chests = [];
       const spawns = [];
+      const teamSpawns = [[], []];
+      const bases = [];
       const clearZones = [];
 
       function pushBox(x, y, z, w, h, d, isFloor = false, neonColor = null) {
@@ -1838,9 +2153,11 @@
         }
       }
 
-      function pushSpawn(x, y, z) {
+      function pushSpawn(x, y, z, team = null) {
         const p = rotPt(x, z);
-        spawns.push({ x: p.x, y, z: p.z });
+        const sp = { x: p.x, y, z: p.z };
+        spawns.push(sp);
+        if (team === 0 || team === 1) teamSpawns[team].push(sp);
         if (y === 0) clearZones.push({ minX: x - 3.5, maxX: x + 3.5, minZ: z - 3.5, maxZ: z + 3.5 });
       }
 
@@ -1854,152 +2171,253 @@
       }
 
       // Perimeter walls
-      pushBox(0, 12, -60, 122, 24, 2);
-      pushBox(0, 12, 60, 122, 24, 2);
-      pushBox(-60, 12, 0, 2, 24, 122);
-      pushBox(60, 12, 0, 2, 24, 122);
+      pushBox(0, 12, -halfSize, fullSize + 2, 24, 2);
+      pushBox(0, 12, halfSize, fullSize + 2, 24, 2);
+      pushBox(-halfSize, 12, 0, 2, 24, fullSize + 2);
+      pushBox(halfSize, 12, 0, 2, 24, fullSize + 2);
 
-      // Randomized Floor 2 dimensions
-      const hubSize = pick([20, 22, 24]);
+      if (mode === 'base_defense') {
+        const baseZ = Math.round(halfSize - 11 * S);
+        bases.push({ team: 0, x: 0, y: 0, z: -baseZ, color: TEAM_COLORS[0], name: 'CYAN BASE' });
+        bases.push({ team: 1, x: 0, y: 0, z: baseZ,  color: TEAM_COLORS[1], name: 'MAGENTA BASE' });
+        clearZones.push({ minX: -9, maxX: 9, minZ: -baseZ - 8, maxZ: -baseZ + 8 });
+        clearZones.push({ minX: -9, maxX: 9, minZ: baseZ - 8,  maxZ: baseZ + 8 });
+
+        const hubW = Math.round(20 * S);
+        const hubD = Math.round(16 * S);
+        pushBox(0, 5.75, 0, hubW, 0.5, hubD, true, 0xffdd44);
+
+        const flankW = Math.round(14 * S);
+        const flankL = Math.round(44 * S);
+        const flankX = Math.round(halfSize - 6 * S - flankW / 2);
+        const flankInnerX = flankX - flankW / 2;
+        pushBox(-flankX, 5.75, 0, flankW, 0.5, flankL, true, 0x00ffff);
+        pushBox(flankX, 5.75, 0, flankW, 0.5, flankL, true, 0xff00ff);
+
+        const bridgeLen = flankInnerX - hubW / 2;
+        if (bridgeLen > 1) {
+          pushBox(-(hubW / 2 + bridgeLen / 2), 5.75, 0, bridgeLen, 0.5, Math.round(7 * S), true, 0xffdd44);
+          pushBox(hubW / 2 + bridgeLen / 2, 5.75, 0, bridgeLen, 0.5, Math.round(7 * S), true, 0xffdd44);
+        }
+
+        const baseBalcZ = Math.round(baseZ - 14 * S);
+        const baseBalcW = Math.round(28 * S);
+        const baseBalcD = Math.round(10 * S);
+        pushBox(0, 5.75, -baseBalcZ, baseBalcW, 0.5, baseBalcD, true, 0x00ffff);
+        pushBox(0, 5.75, baseBalcZ, baseBalcW, 0.5, baseBalcD, true, 0xff00ff);
+
+        const nsBridgeLen = (baseBalcZ - baseBalcD / 2) - hubD / 2;
+        if (nsBridgeLen > 1) {
+          pushBox(0, 5.75, -(hubD / 2 + nsBridgeLen / 2), Math.round(7 * S), 0.5, nsBridgeLen, true, 0x00ffff);
+          pushBox(0, 5.75, hubD / 2 + nsBridgeLen / 2, Math.round(7 * S), 0.5, nsBridgeLen, true, 0xff00ff);
+        }
+
+        const stairL = 13;
+        const stairZ = flankL / 2 + stairL / 2;
+        pushStair(-flankX, -stairZ, 5.5, stairL, 0, 6, 'z', 1, 0x00ffff);
+        pushStair(flankX, -stairZ, 5.5, stairL, 0, 6, 'z', 1, 0x00ffff);
+        pushStair(-flankX, stairZ, 5.5, stairL, 0, 6, 'z', -1, 0xff00ff);
+        pushStair(flankX, stairZ, 5.5, stairL, 0, 6, 'z', -1, 0xff00ff);
+
+        pushBox(-flankInnerX - 0.4, 6.75, -Math.round(11 * S), 0.8, 1.5, Math.round(8 * S));
+        pushBox(flankInnerX + 0.4, 6.75, -Math.round(11 * S), 0.8, 1.5, Math.round(8 * S));
+        pushBox(-flankInnerX - 0.4, 6.75, Math.round(11 * S), 0.8, 1.5, Math.round(8 * S));
+        pushBox(flankInnerX + 0.4, 6.75, Math.round(11 * S), 0.8, 1.5, Math.round(8 * S));
+
+        for (const side of [-1, 1]) {
+          pushBox(0, 1.7, side * (baseZ - Math.round(7 * S)), Math.round(11 * S), 3.4, 1.4);
+          pushBox(-hubW / 2 + 1.2, 2.75, side * (hubD / 2 - 1.2), 2.0, 5.5, 2.0);
+          pushBox(hubW / 2 - 1.2, 2.75, side * (hubD / 2 - 1.2), 2.0, 5.5, 2.0);
+
+          for (const sx of [-1, 1]) {
+            const cx = sx * (halfSize - 7);
+            const cz = side * (halfSize - 7);
+            pushBox(cx, 0.7, side * (halfSize - 12.2), 9, 1.4, 1.0);
+            pushBox(cx, 4.0, side * (halfSize - 12.2), 9, 2.8, 1.0);
+            pushBox(sx * (halfSize - 12.2), 2.7, side * (halfSize - 8.6), 1.0, 5.4, 6.4);
+            pushBox(cx, 5.3, cz, 11, 0.5, 11);
+            clearZones.push({ minX: Math.min(cx - 7, sx * (halfSize - 14)), maxX: Math.max(cx + 7, sx * (halfSize - 14)), minZ: Math.min(cz - 7, side * (halfSize - 14)), maxZ: Math.max(cz + 7, side * (halfSize - 14)) });
+          }
+        }
+
+        const spBackZ = halfSize - 6;
+        const spMidZ = Math.round(baseZ - 6 * S);
+        const spX = Math.round(16 * S);
+        pushSpawn(-spX, 0, -spBackZ, 0);
+        pushSpawn(spX, 0, -spBackZ, 0);
+        pushSpawn(-Math.round(24 * S), 0, -spMidZ, 0);
+        pushSpawn(Math.round(24 * S), 0, -spMidZ, 0);
+        pushSpawn(0, 6, -baseBalcZ, 0);
+        pushSpawn(-spX, 0, spBackZ, 1);
+        pushSpawn(spX, 0, spBackZ, 1);
+        pushSpawn(-Math.round(24 * S), 0, spMidZ, 1);
+        pushSpawn(Math.round(24 * S), 0, spMidZ, 1);
+        pushSpawn(0, 6, baseBalcZ, 1);
+
+        pushChest(-(halfSize - 6), 0, -(halfSize - 6), -(halfSize - 8.5), -(halfSize - 8.5), Math.PI * 0.25, false);
+        pushChest(halfSize - 6, 0, halfSize - 6, halfSize - 8.5, halfSize - 8.5, -Math.PI * 0.75, false);
+        pushChest(-flankX, 6, -Math.round(10 * S), -flankX + 2.5, -Math.round(10 * S), Math.PI * 0.5, false);
+        pushChest(flankX, 6, Math.round(10 * S), flankX - 2.5, Math.round(10 * S), -Math.PI * 0.5, false);
+        pushChest(0, 6, 0, 2.6, 0, Math.PI * 0.5, true);
+        pushChest(0, 0, 0, -2.6, 0, -Math.PI * 0.5, false);
+
+        const pairCount = 5 + Math.floor(rng() * 4);
+        for (let i = 0; i < pairCount; i++) {
+          const cx = Math.round(randRange(-halfSize * 0.55, halfSize * 0.55));
+          const cz = Math.round(randRange(8 * S, baseZ - 11 * S));
+          const horiz = rng() < 0.5;
+          const w = horiz ? randRange(6, 9) : 1.5;
+          const d = horiz ? 1.5 : randRange(6, 9);
+          const h = randRange(3.2, 4.2);
+          if (overlapsClearZone(cx, -cz, w + 2, d + 2) || overlapsClearZone(cx, cz, w + 2, d + 2)) continue;
+          pushBox(cx, h / 2, -cz, w, h, d);
+          pushBox(cx, h / 2, cz, w, h, d);
+          clearZones.push({ minX: cx - w / 2 - 2.5, maxX: cx + w / 2 + 2.5, minZ: -cz - d / 2 - 2.5, maxZ: -cz + d / 2 + 2.5 });
+          clearZones.push({ minX: cx - w / 2 - 2.5, maxX: cx + w / 2 + 2.5, minZ: cz - d / 2 - 2.5, maxZ: cz + d / 2 + 2.5 });
+        }
+
+        return { seed, mode, mapSize, halfSize, fullSize, rot, theme, boxes, stairs, chests, spawns, teamSpawns, bases };
+      }
+
+      // FFA 3-Floor Random Arena (scaled by mapSize)
+      const hubSize = Math.round(pick([20, 22, 24]) * S);
       const hubHalf = hubSize / 2;
-      const sideBalcW = pick([18, 20]);
-      const sideBalcL = pick([40, 44]);
-      const sideBalcX = 54 - sideBalcW / 2;
+      const sideBalcW = Math.round(pick([18, 20]) * S);
+      const sideBalcL = Math.round(pick([40, 44]) * S);
+      const sideBalcX = Math.round(halfSize - 6 * S - sideBalcW / 2);
       const sideInnerX = sideBalcX - sideBalcW / 2;
-      const nsBalcW = pick([40, 44]);
-      const nsBalcD = pick([14, 16]);
-      const nsBalcZ = 52 - nsBalcD / 2;
+      const nsBalcW = Math.round(pick([40, 44]) * S);
+      const nsBalcD = Math.round(pick([14, 16]) * S);
+      const nsBalcZ = Math.round(halfSize - 8 * S - nsBalcD / 2);
       const nsInnerZ = nsBalcZ - nsBalcD / 2;
-      const bridgeW = pick([6.5, 7.5, 8.5]);
+      const bridgeW = Math.max(5.5, Math.round(pick([6.5, 7.5, 8.5]) * S * 2) / 2);
 
-      // Floor 2 Balconies & Center Hub
       pushBox(-sideBalcX, 5.75, 0, sideBalcW, 0.5, sideBalcL, true, theme.f2);
       pushBox(sideBalcX, 5.75, 0, sideBalcW, 0.5, sideBalcL, true, theme.f2);
       pushBox(0, 5.75, -nsBalcZ, nsBalcW, 0.5, nsBalcD, true, theme.f2);
       pushBox(0, 5.75, nsBalcZ, nsBalcW, 0.5, nsBalcD, true, theme.f2);
       pushBox(0, 5.75, 0, hubSize, 0.5, hubSize, true, theme.f2);
 
-      // 4 Floor 2 Bridges
       const sideBridgeLen = sideInnerX - hubHalf;
       const nsBridgeLen = nsInnerZ - hubHalf;
-      pushBox(-(hubHalf + sideBridgeLen / 2), 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
-      pushBox(hubHalf + sideBridgeLen / 2, 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
-      pushBox(0, 5.75, -(hubHalf + nsBridgeLen / 2), bridgeW, 0.5, nsBridgeLen, true, theme.f2);
-      pushBox(0, 5.75, hubHalf + nsBridgeLen / 2, bridgeW, 0.5, nsBridgeLen, true, theme.f2);
+      if (sideBridgeLen > 0.5) {
+        pushBox(-(hubHalf + sideBridgeLen / 2), 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
+        pushBox(hubHalf + sideBridgeLen / 2, 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
+      }
+      if (nsBridgeLen > 0.5) {
+        pushBox(0, 5.75, -(hubHalf + nsBridgeLen / 2), bridgeW, 0.5, nsBridgeLen, true, theme.f2);
+        pushBox(0, 5.75, hubHalf + nsBridgeLen / 2, bridgeW, 0.5, nsBridgeLen, true, theme.f2);
+      }
 
-      // 4 Unobstructed Staircases: Floor 1 -> Floor 2
-      const stairL = 14;
+      const stairL = Math.max(11, Math.round(14 * Math.min(1.05, S)));
       const stairZ = sideBalcL / 2 + stairL / 2;
-      pushStair(-sideBalcX, -stairZ, 6, stairL, 0, 6, 'z', 1, theme.f2);
-      pushStair(-sideBalcX, stairZ, 6, stairL, 0, 6, 'z', -1, theme.f2);
-      pushStair(sideBalcX, -stairZ, 6, stairL, 0, 6, 'z', 1, theme.f2);
-      pushStair(sideBalcX, stairZ, 6, stairL, 0, 6, 'z', -1, theme.f2);
+      pushStair(-sideBalcX, -stairZ, 5.6, stairL, 0, 6, 'z', 1, theme.f2);
+      pushStair(-sideBalcX, stairZ, 5.6, stairL, 0, 6, 'z', -1, theme.f2);
+      pushStair(sideBalcX, -stairZ, 5.6, stairL, 0, 6, 'z', 1, theme.f2);
+      pushStair(sideBalcX, stairZ, 5.6, stairL, 0, 6, 'z', -1, theme.f2);
 
-      // Floor 2 Cover Parapets + 2 Secret Balcony Sniper Cubbies
-      pushBox(-(sideInnerX + 0.4), 6.75, -12, 0.8, 1.5, 9);
-      pushBox(-(sideInnerX + 0.4), 6.75, 12, 0.8, 1.5, 9);
-      pushBox(sideInnerX + 0.4, 6.75, -12, 0.8, 1.5, 9);
-      pushBox(sideInnerX + 0.4, 6.75, 12, 0.8, 1.5, 9);
-      pushBox(16, 7.6, -(nsBalcZ - 2.2), 8, 3.2, 0.8);
-      pushBox(12, 7.6, -(nsBalcZ + 1.5), 0.8, 3.2, 7.5);
-      pushBox(-16, 7.6, nsBalcZ - 2.2, 8, 3.2, 0.8);
-      pushBox(-12, 7.6, nsBalcZ + 1.5, 0.8, 3.2, 7.5);
+      const f2CovZ = Math.round(12 * S);
+      pushBox(-(sideInnerX + 0.4), 6.75, -f2CovZ, 0.8, 1.5, Math.round(9 * S));
+      pushBox(-(sideInnerX + 0.4), 6.75, f2CovZ, 0.8, 1.5, Math.round(9 * S));
+      pushBox(sideInnerX + 0.4, 6.75, -f2CovZ, 0.8, 1.5, Math.round(9 * S));
+      pushBox(sideInnerX + 0.4, 6.75, f2CovZ, 0.8, 1.5, Math.round(9 * S));
 
-      // Floor 3 Tower, Upper Balconies & Skybridges
-      const towerSize = pick([16, 18]);
+      const cubX = Math.round(15 * S);
+      pushBox(cubX, 7.6, -(nsBalcZ - 2.0), Math.round(7 * S), 3.2, 0.8);
+      pushBox(cubX - Math.round(3.5 * S), 7.6, -(nsBalcZ + 1.2), 0.8, 3.2, Math.round(6.5 * S));
+      pushBox(-cubX, 7.6, nsBalcZ - 2.0, Math.round(7 * S), 3.2, 0.8);
+      pushBox(-(cubX - Math.round(3.5 * S)), 7.6, nsBalcZ + 1.2, 0.8, 3.2, Math.round(6.5 * S));
+
+      const towerSize = Math.round(pick([16, 18]) * S);
       const towerHalf = towerSize / 2;
-      const skyW = pick([5, 6]);
+      const skyW = Math.max(4.5, Math.round(pick([5, 6]) * S * 2) / 2);
+      const upBalcX = Math.round(halfSize - 16 * S);
+      const upBalcW = Math.round(14 * S);
+      const upBalcInnerX = upBalcX - upBalcW / 2;
       pushBox(0, 11.75, 0, towerSize, 0.5, towerSize, true, theme.f3);
-      pushBox(-44, 11.75, 0, 16, 0.5, 22, true, theme.f3);
-      pushBox(44, 11.75, 0, 16, 0.5, 22, true, theme.f3);
-      const skyLen = 36 - towerHalf;
-      pushBox(-(towerHalf + skyLen / 2), 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
-      pushBox(towerHalf + skyLen / 2, 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
+      pushBox(-upBalcX, 11.75, 0, upBalcW, 0.5, Math.round(20 * S), true, theme.f3);
+      pushBox(upBalcX, 11.75, 0, upBalcW, 0.5, Math.round(20 * S), true, theme.f3);
+      const skyLen = upBalcInnerX - towerHalf;
+      if (skyLen > 0.5) {
+        pushBox(-(towerHalf + skyLen / 2), 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
+        pushBox(towerHalf + skyLen / 2, 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
+      }
 
-      // Floor 2 -> Floor 3 Staircases + Landings
       const f3StairStartZ = nsInnerZ;
-      const f3StairLen = 16;
+      const f3StairLen = Math.max(11, Math.min(16, Math.round(f3StairStartZ - towerHalf - 1)));
       const f3StairEndZ = f3StairStartZ - f3StairLen;
-      const f3LandingLen = Math.max(8, f3StairEndZ - (towerHalf - 4));
+      const f3LandingLen = Math.max(6, f3StairEndZ - (towerHalf - 4));
       const f3LandingCenterZ = f3StairEndZ - f3LandingLen / 2;
-      pushBox(-(towerHalf + 4), 11.75, -f3LandingCenterZ, 8, 0.5, f3LandingLen, true, theme.f3);
-      pushBox(towerHalf + 4, 11.75, f3LandingCenterZ, 8, 0.5, f3LandingLen, true, theme.f3);
-      pushStair(-(towerHalf + 5), -(f3StairStartZ - f3StairLen / 2), 5, f3StairLen, 6, 12, 'z', 1, theme.f3);
-      pushStair(towerHalf + 5, f3StairStartZ - f3StairLen / 2, 5, f3StairLen, 6, 12, 'z', -1, theme.f3);
+      pushBox(-(towerHalf + 3.5), 11.75, -f3LandingCenterZ, 7, 0.5, f3LandingLen, true, theme.f3);
+      pushBox(towerHalf + 3.5, 11.75, f3LandingCenterZ, 7, 0.5, f3LandingLen, true, theme.f3);
+      pushStair(-(towerHalf + 4.2), -(f3StairStartZ - f3StairLen / 2), 4.6, f3StairLen, 6, 12, 'z', 1, theme.f3);
+      pushStair(towerHalf + 4.2, f3StairStartZ - f3StairLen / 2, 4.6, f3StairLen, 6, 12, 'z', -1, theme.f3);
 
-      // Floor 3 Cover Parapets
-      pushBox(0, 12.8, -(towerHalf - 0.4), 7, 1.6, 0.7);
-      pushBox(0, 12.8, towerHalf - 0.4, 7, 1.6, 0.7);
-      pushBox(-36.4, 12.8, -7.2, 0.7, 1.6, 6);
-      pushBox(-36.4, 12.8, 7.2, 0.7, 1.6, 6);
-      pushBox(36.4, 12.8, -7.2, 0.7, 1.6, 6);
-      pushBox(36.4, 12.8, 7.2, 0.7, 1.6, 6);
+      pushBox(0, 12.8, -(towerHalf - 0.4), Math.round(7 * S), 1.6, 0.7);
+      pushBox(0, 12.8, towerHalf - 0.4, Math.round(7 * S), 1.6, 0.7);
 
-      // Floor 1 Center Pillars + Secret Under-Tower Shadow Vault
       const pilOff = hubHalf - 1.2;
       pushBox(-pilOff, 2.75, -pilOff, 2.2, 5.5, 2.2);
       pushBox(pilOff, 2.75, -pilOff, 2.2, 5.5, 2.2);
       pushBox(-pilOff, 2.75, pilOff, 2.2, 5.5, 2.2);
       pushBox(pilOff, 2.75, pilOff, 2.2, 5.5, 2.2);
 
-      const vaultWallW = hubSize - 7.5;
-      pushBox(-2.2, 2.75, -pilOff, vaultWallW, 5.5, 1.1);
-      pushBox(2.2, 2.75, pilOff, vaultWallW, 5.5, 1.1);
-      pushBox(-pilOff, 2.75, 2.2, 1.1, 5.5, vaultWallW);
-      pushBox(pilOff, 2.75, -2.2, 1.1, 5.5, vaultWallW);
+      const vaultWallW = Math.max(6, hubSize - 7.5);
+      pushBox(-2.0, 2.75, -pilOff, vaultWallW, 5.5, 1.1);
+      pushBox(2.0, 2.75, pilOff, vaultWallW, 5.5, 1.1);
+      pushBox(-pilOff, 2.75, 2.0, 1.1, 5.5, vaultWallW);
+      pushBox(pilOff, 2.75, -2.0, 1.1, 5.5, vaultWallW);
       clearZones.push({ minX: -hubHalf - 2, maxX: hubHalf + 2, minZ: -hubHalf - 2, maxZ: hubHalf + 2 });
 
-      // 4 Secret Corner Ambush Rooms (enclosed hideouts with roof & firing peek slit!)
       const cornerSpecs = [
         { sx: -1, sz: -1 }, { sx: 1, sz: 1 }, { sx: 1, sz: -1 }, { sx: -1, sz: 1 }
       ];
       for (const cs of cornerSpecs) {
-        const cx = cs.sx * 53;
-        const cz = cs.sz * 53;
-        pushBox(cx, 0.7, cs.sz * 47.5, 10, 1.4, 1.0);
-        pushBox(cx, 4.0, cs.sz * 47.5, 10, 2.8, 1.0);
-        pushBox(cs.sx * 47.5, 2.7, cs.sz * 51.2, 1.0, 5.4, 6.8);
-        pushBox(cx, 5.3, cz, 12, 0.5, 12);
-        clearZones.push({ minX: Math.min(cx - 7, cs.sx * 46), maxX: Math.max(cx + 7, cs.sx * 46), minZ: Math.min(cz - 7, cs.sz * 46), maxZ: Math.max(cz + 7, cs.sz * 46) });
+        const cx = cs.sx * (halfSize - 6.5);
+        const cz = cs.sz * (halfSize - 6.5);
+        pushBox(cx, 0.7, cs.sz * (halfSize - 11.8), 9.5, 1.4, 1.0);
+        pushBox(cx, 4.0, cs.sz * (halfSize - 11.8), 9.5, 2.8, 1.0);
+        pushBox(cs.sx * (halfSize - 11.8), 2.7, cs.sz * (halfSize - 8.2), 1.0, 5.4, 6.4);
+        pushBox(cx, 5.3, cz, 11.5, 0.5, 11.5);
+        clearZones.push({ minX: Math.min(cx - 7, cs.sx * (halfSize - 14)), maxX: Math.max(cx + 7, cs.sx * (halfSize - 14)), minZ: Math.min(cz - 7, cs.sz * (halfSize - 14)), maxZ: Math.max(cz + 7, cs.sz * (halfSize - 14)) });
       }
 
-      // 2 Hidden Under-Balcony Shadow Bunkers
       for (const side of [-1, 1]) {
-        const bx = side * (sideBalcX + 2.5);
-        const bz = (side === -1 ? 1 : -1) * (rng() < 0.5 ? 10 : -10);
-        pushBox(bx - side * 5.2, 2.75, bz, 1.0, 5.5, 8.5);
-        pushBox(bx, 2.75, bz + 4.5, 9.5, 5.5, 1.0);
-        pushBox(bx, 0.75, bz - 4.5, 6.2, 1.5, 1.0);
+        const bx = side * (sideBalcX + 1.5);
+        const bz = (side === -1 ? 1 : -1) * Math.round((rng() < 0.5 ? 9 : -9) * S);
+        pushBox(bx - side * 4.8, 2.75, bz, 1.0, 5.5, 8.0);
+        pushBox(bx, 2.75, bz + 4.2, 8.8, 5.5, 1.0);
+        pushBox(bx, 0.75, bz - 4.2, 5.6, 1.5, 1.0);
         clearZones.push({ minX: bx - 7, maxX: bx + 7, minZ: bz - 7, maxZ: bz + 7 });
       }
 
-      // 10 Spawns
-      pushSpawn(0, 0, -45);
-      pushSpawn(0, 0, 45);
-      pushSpawn(-28, 0, -28);
-      pushSpawn(28, 0, 28);
-      pushSpawn(28, 0, -28);
-      pushSpawn(-28, 0, 28);
-      pushSpawn(-sideBalcX, 6, -10);
-      pushSpawn(sideBalcX, 6, 10);
-      pushSpawn(-8, 6, -nsBalcZ);
-      pushSpawn(8, 6, nsBalcZ);
+      const spDiag = Math.round(25 * S);
+      const spNS = Math.round(halfSize - 14 * S);
+      pushSpawn(0, 0, -spNS);
+      pushSpawn(0, 0, spNS);
+      pushSpawn(-spDiag, 0, -spDiag);
+      pushSpawn(spDiag, 0, spDiag);
+      pushSpawn(spDiag, 0, -spDiag);
+      pushSpawn(-spDiag, 0, spDiag);
+      pushSpawn(-sideBalcX, 6, -Math.round(9 * S));
+      pushSpawn(sideBalcX, 6, Math.round(9 * S));
+      pushSpawn(-Math.round(7 * S), 6, -nsBalcZ);
+      pushSpawn(Math.round(7 * S), 6, nsBalcZ);
 
-      // 8 Chests (including Secret Corner Rooms & Under-Tower Vault)
-      pushChest(-54, 0, -54, -51.5, -51.5, Math.PI * 0.25, false);
-      pushChest(54, 0, 54, 51.5, 51.5, -Math.PI * 0.75, false);
+      pushChest(-(halfSize - 5.5), 0, -(halfSize - 5.5), -(halfSize - 8), -(halfSize - 8), Math.PI * 0.25, false);
+      pushChest(halfSize - 5.5, 0, halfSize - 5.5, halfSize - 8, halfSize - 8, -Math.PI * 0.75, false);
       pushChest(0, 0, 0, 2.4, 0, Math.PI * 0.5, false);
-      pushChest(-(sideBalcX + 4), 6, 0, -(sideBalcX + 1), 0, Math.PI * 0.5, false);
-      pushChest(sideBalcX + 4, 6, 0, sideBalcX + 1, 0, -Math.PI * 0.5, false);
-      pushChest(0, 6, -(nsBalcZ + 3), 0, -nsBalcZ, 0, false);
-      pushChest(0, 6, nsBalcZ + 3, 0, nsBalcZ, Math.PI, false);
+      pushChest(-(sideBalcX + 3), 6, 0, -sideBalcX, 0, Math.PI * 0.5, false);
+      pushChest(sideBalcX + 3, 6, 0, sideBalcX, 0, -Math.PI * 0.5, false);
+      pushChest(0, 6, -(nsBalcZ + 2.5), 0, -nsBalcZ, 0, false);
+      pushChest(0, 6, nsBalcZ + 2.5, 0, nsBalcZ, Math.PI, false);
       pushChest(0, 12, 0, 0, 2.8, 0, true);
 
-      // Random Floor 1 Cover Walls, L-Bunkers & Pillars
-      const coverCount = 12 + Math.floor(rng() * 7);
+      const coverCount = Math.round((12 + Math.floor(rng() * 7)) * S);
+      const covBound = Math.round(halfSize * 0.6);
       for (let i = 0; i < coverCount; i++) {
-        const cx = Math.round(randRange(-36, 36));
-        const cz = Math.round(randRange(-36, 36));
+        const cx = Math.round(randRange(-covBound, covBound));
+        const cz = Math.round(randRange(-covBound, covBound));
         const shape = Math.floor(rng() * 3);
         const horiz = rng() < 0.5;
         const w = shape === 2 ? 3.2 : (horiz ? randRange(6, 10) : 1.5);
@@ -2013,13 +2431,76 @@
           const lz = cz + (horiz ? 3.2 : d / 2);
           const lw = horiz ? 1.5 : 5.5;
           const ld = horiz ? 5.5 : 1.5;
-          if (!overlapsClearZone(lx, lz, lw, ld)) {
-            pushBox(lx, h / 2, lz, lw, h, ld);
-          }
+          if (!overlapsClearZone(lx, lz, lw, ld)) pushBox(lx, h / 2, lz, lw, h, ld);
         }
       }
 
-      return { seed, rot, theme, boxes, stairs, chests, spawns };
+      return { seed, mode, mapSize, halfSize, fullSize, rot, theme, boxes, stairs, chests, spawns, teamSpawns, bases };
+    }
+
+    function buildBaseCores(bases) {
+      baseCoreObjects.length = 0;
+      BASE_HIT_MESHES.length = 0;
+      if (!bases || bases.length === 0) return;
+
+      for (const b of bases) {
+        const col = new THREE.Color(b.color);
+        const group = new THREE.Group();
+        group.position.set(b.x, b.y, b.z);
+
+        // Armored pedestal (added to COLLIDERS so players walk around it cleanly)
+        const pedMat = new THREE.MeshStandardMaterial({ color: 0x161c28, metalness: 0.7, roughness: 0.35 });
+        const ped = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.6, 1.0, 12), pedMat);
+        ped.position.y = 0.5;
+        group.add(ped);
+        COLLIDERS.push({ minX: b.x - 2.2, maxX: b.x + 2.2, minY: 0, maxY: 4.8, minZ: b.z - 2.2, maxZ: b.z + 2.2 });
+
+        // Glowing shootable energy crystal core
+        const crystalMat = new THREE.MeshBasicMaterial({ color: col });
+        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.45, 0), crystalMat);
+        crystal.position.y = 2.8;
+        crystal.userData = { isBase: true, team: b.team };
+        group.add(crystal);
+
+        // Generous cylinder hitbox around core so shooting the enemy base feels super crisp
+        const hitMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.9, 1.9, 3.6, 10),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitMesh.position.y = 2.6;
+        hitMesh.userData = { isBase: true, team: b.team };
+        group.add(hitMesh);
+        BASE_HIT_MESHES.push(hitMesh);
+
+        // Orbiting energy rings
+        const ringMat = new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.75 });
+        const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.08, 8, 28), ringMat);
+        ring1.position.y = 2.8;
+        const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.06, 8, 28), ringMat);
+        ring2.position.y = 2.8;
+        ring2.rotation.x = Math.PI / 2;
+        group.add(ring1, ring2);
+
+        const baseLight = new THREE.PointLight(col, 2.2, 26);
+        baseLight.position.y = 3.5;
+        group.add(baseLight);
+
+        mapGroup.add(group);
+        baseCoreObjects.push({ team: b.team, x: b.x, y: b.y, z: b.z, color: b.color, group, crystal, ring1, ring2, hitMesh });
+      }
+    }
+
+    function updateBaseHUD() {
+      const hudEl = document.getElementById('base-hud');
+      if (currentGameMode !== 'base_defense') {
+        hudEl.style.display = 'none';
+        return;
+      }
+      hudEl.style.display = 'flex';
+      document.getElementById('base0-hp-text').textContent = Math.max(0, Math.ceil(baseHp[0]));
+      document.getElementById('base1-hp-text').textContent = Math.max(0, Math.ceil(baseHp[1]));
+      document.getElementById('base0-hp-fill').style.width = Math.max(0, Math.min(100, (baseHp[0] / BASE_MAX_HP) * 100)) + '%';
+      document.getElementById('base1-hp-fill').style.width = Math.max(0, Math.min(100, (baseHp[1] / BASE_MAX_HP) * 100)) + '%';
     }
 
     let CHEST_DATA = [];
@@ -2062,7 +2543,7 @@
       });
     }
 
-    function rebuildMap(seed) {
+    function rebuildMap(seed, opts = {}) {
       scene.remove(mapGroup);
       mapGroup = new THREE.Group();
       scene.add(mapGroup);
@@ -2072,18 +2553,34 @@
       WORLD_MESHES.length = 0;
       chestMeshes.length = 0;
 
-      const layout = generateMapLayout(seed);
+      const layout = generateMapLayout(seed, opts);
+      currentGameMode = layout.mode;
+      currentMapSize = layout.mapSize;
+      currentMapHalfSize = layout.halfSize;
       SPAWN_POINTS = layout.spawns;
+      TEAM_SPAWNS = layout.teamSpawns;
       CHEST_DATA = layout.chests;
+      baseHp = [BASE_MAX_HP, BASE_MAX_HP];
 
       pt1.color.setHex(layout.theme.l1);
       pt2.color.setHex(layout.theme.l2);
 
-      // Spacious Ground Floor (120 x 120)
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), floorMat);
+      // Ground Floor sized to arena fullSize
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(layout.fullSize, layout.fullSize), floorMat);
       ground.rotation.x = -Math.PI / 2;
       mapGroup.add(ground);
       WORLD_MESHES.push(ground);
+
+      // Centerline divider strip in 5v5 Base Defense
+      if (layout.mode === 'base_defense') {
+        const divider = new THREE.Mesh(
+          new THREE.PlaneGeometry(layout.fullSize - 2, 0.7),
+          new THREE.MeshBasicMaterial({ color: 0xffdd44, transparent: true, opacity: 0.55 })
+        );
+        divider.rotation.x = -Math.PI / 2;
+        divider.position.y = 0.03;
+        mapGroup.add(divider);
+      }
 
       for (const b of layout.boxes) {
         addBox(b.x, b.y, b.z, b.w, b.h, b.d, b.isFloor, b.neonColor);
@@ -2091,9 +2588,11 @@
       for (const st of layout.stairs) {
         addStaircase(st.x, st.z, st.width, st.length, st.yBottom, st.yTop, st.axis, st.dir, st.railColor);
       }
+      buildBaseCores(layout.bases);
       buildChests();
+      updateBaseHUD();
     }
-    rebuildMap(Math.floor(Math.random() * 2147483646) + 1);
+    rebuildMap(Math.floor(Math.random() * 2147483646) + 1, { mode: 'ffa', mapSize: 'medium' });
 
     // =========================================================
     // DROPPED WEAPON PICKUPS IN THE 3D WORLD
@@ -3393,7 +3892,13 @@
       const targets = [];
       for (const id in entities) {
         if (!entities[id].data.dead) {
+          if (currentGameMode === 'base_defense' && entities[id].data.team === localPlayer.team) continue;
           targets.push(entities[id].headMesh, entities[id].bodyMesh);
+        }
+      }
+      if (currentGameMode === 'base_defense') {
+        for (const bm of BASE_HIT_MESHES) {
+          if (bm.userData.team !== localPlayer.team) targets.push(bm);
         }
       }
 
@@ -3419,37 +3924,54 @@
         if (playerHits.length > 0 && playerHits[0].distance < maxDist) {
           const hit = playerHits[0];
           endPoint = hit.point;
-          const { entityId, part } = hit.object.userData;
-          const isHead = part === 'head';
-          const dmg = Math.round(w.damage * (isHead ? w.headMult : 1));
-          const kb = { x: dir.x * w.knockback, y: 0.25 * w.knockback, z: dir.z * w.knockback };
+          const ud = hit.object.userData;
 
-          flashHitmarker(isHead);
-          if (isHead) {
-            SFX.head();
-            showHeadshotText(dmg);
-            spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, '#ffdd00', 14, 4.6, 6.5, 0.08, 0.36, 1.5);
-            spawnShockwaveRing(hit.point.x, hit.point.y, hit.point.z, '#ffdd00', 0.12, 1.15, 0.24, false);
-          } else {
+          if (ud.isBase) {
+            const targetTeam = ud.team;
+            const dmg = w.damage;
+            flashHitmarker(false);
             SFX.hit();
             showHitText(dmg);
-            spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, localPlayer.color, 9, 3.6, 7.5, 0.065, 0.28, 1.0);
-          }
-
-          if (mode === 'online' && socket) {
-            const targetSlot = entities[entityId] ? entities[entityId].data.slot : -1;
-            if (targetSlot >= 0) {
-              socket.emit('h', [
-                targetSlot,
-                dmg,
-                isHead ? 1 : 0,
-                Math.round(kb.x * 100),
-                Math.round(kb.y * 100),
-                Math.round(kb.z * 100)
-              ]);
+            spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, TEAM_COLORS[targetTeam], 10, 4.2, 7.0, 0.075, 0.3, 1.2);
+            spawnShockwaveRing(hit.point.x, hit.point.y, hit.point.z, TEAM_COLORS[targetTeam], 0.14, 0.9, 0.22, false);
+            if (mode === 'online' && socket) {
+              socket.emit('bh', [targetTeam, dmg]);
+            } else {
+              applyOfflineBaseDamage(localPlayer, targetTeam, dmg);
             }
           } else {
-            applyOfflineDamage(localPlayer, entities[entityId].data, dmg, isHead, kb);
+            const { entityId, part } = ud;
+            const isHead = part === 'head';
+            const dmg = Math.round(w.damage * (isHead ? w.headMult : 1));
+            const kb = { x: dir.x * w.knockback, y: 0.25 * w.knockback, z: dir.z * w.knockback };
+
+            flashHitmarker(isHead);
+            if (isHead) {
+              SFX.head();
+              showHeadshotText(dmg);
+              spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, '#ffdd00', 14, 4.6, 6.5, 0.08, 0.36, 1.5);
+              spawnShockwaveRing(hit.point.x, hit.point.y, hit.point.z, '#ffdd00', 0.12, 1.15, 0.24, false);
+            } else {
+              SFX.hit();
+              showHitText(dmg);
+              spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, localPlayer.color, 9, 3.6, 7.5, 0.065, 0.28, 1.0);
+            }
+
+            if (mode === 'online' && socket) {
+              const targetSlot = entities[entityId] ? entities[entityId].data.slot : -1;
+              if (targetSlot >= 0) {
+                socket.emit('h', [
+                  targetSlot,
+                  dmg,
+                  isHead ? 1 : 0,
+                  Math.round(kb.x * 100),
+                  Math.round(kb.y * 100),
+                  Math.round(kb.z * 100)
+                ]);
+              }
+            } else {
+              applyOfflineDamage(localPlayer, entities[entityId].data, dmg, isHead, kb);
+            }
           }
         }
 
@@ -3510,21 +4032,59 @@
     }
 
     // =========================================================
-    // PLAYER PHYSICS, COLLISION & FALL DAMAGE
+    // ANTI-STUCK CIRCLE-VS-AABB COLLISION & PHYSICS
     // =========================================================
-    function checkHorizontalCollision(nx, ny, nz) {
-      const r = 0.55;
-      // Allow stepping smoothly onto floor slabs / stair landings up to 0.72 higher than feet
-      const feet = ny + 0.72;
-      const head = ny + 1.8;
-      for (const b of COLLIDERS) {
-        if (head > b.minY && feet < b.maxY) {
-          if (nx + r > b.minX && nx - r < b.maxX && nz + r > b.minZ && nz - r < b.maxZ) {
-            return true;
+    function resolveHorizontalCollision(x, y, z, r = 0.55) {
+      let rx = x;
+      let rz = z;
+      const feet = y + 0.72;
+      const head = y + 1.8;
+
+      for (let iter = 0; iter < 3; iter++) {
+        let pushed = false;
+        for (let i = 0; i < COLLIDERS.length; i++) {
+          const b = COLLIDERS[i];
+          if (head <= b.minY || feet >= b.maxY) continue;
+
+          const cx = Math.max(b.minX, Math.min(rx, b.maxX));
+          const cz = Math.max(b.minZ, Math.min(rz, b.maxZ));
+          const dx = rx - cx;
+          const dz = rz - cz;
+          const distSq = dx * dx + dz * dz;
+
+          if (distSq < r * r) {
+            pushed = true;
+            if (distSq > 1e-8) {
+              const dist = Math.sqrt(distSq);
+              const overlap = (r - dist) + 0.01;
+              rx += (dx / dist) * overlap;
+              rz += (dz / dist) * overlap;
+            } else {
+              // Deep inside box -> push cleanly out to nearest face so player/bot can NEVER get stuck!
+              const penL = Math.abs(rx - b.minX);
+              const penR = Math.abs(b.maxX - rx);
+              const penN = Math.abs(rz - b.minZ);
+              const penS = Math.abs(b.maxZ - rz);
+              const m = Math.min(penL, penR, penN, penS);
+              if (m === penL) rx = b.minX - r - 0.02;
+              else if (m === penR) rx = b.maxX + r + 0.02;
+              else if (m === penN) rz = b.minZ - r - 0.02;
+              else rz = b.maxZ + r + 0.02;
+            }
           }
         }
+        if (!pushed) break;
       }
-      return false;
+
+      const lim = currentMapHalfSize - 1.6;
+      rx = Math.max(-lim, Math.min(lim, rx));
+      rz = Math.max(-lim, Math.min(lim, rz));
+      return { x: rx, z: rz };
+    }
+
+    function checkHorizontalCollision(nx, ny, nz) {
+      const res = resolveHorizontalCollision(nx, ny, nz, 0.55);
+      return Math.hypot(res.x - nx, res.z - nz) > 0.015;
     }
 
     function getGroundHeight(x, y, z) {
@@ -3611,14 +4171,14 @@
       // Gravity
       localPlayer.vy -= 26 * dt;
 
-      // Move X & Z separately for wall sliding
-      const nextX = localPlayer.x + localPlayer.vx * dt;
-      if (!checkHorizontalCollision(nextX, localPlayer.y, localPlayer.z)) localPlayer.x = nextX;
-      else localPlayer.vx = 0;
-
-      const nextZ = localPlayer.z + localPlayer.vz * dt;
-      if (!checkHorizontalCollision(localPlayer.x, localPlayer.y, nextZ)) localPlayer.z = nextZ;
-      else localPlayer.vz = 0;
+      // Smooth circle-vs-AABB depenetration (slides cleanly along walls & never gets stuck in corners!)
+      const rawX = localPlayer.x + localPlayer.vx * dt;
+      const rawZ = localPlayer.z + localPlayer.vz * dt;
+      const res = resolveHorizontalCollision(rawX, localPlayer.y, rawZ, 0.55);
+      if (Math.abs(res.x - rawX) > 0.02) localPlayer.vx *= 0.2;
+      if (Math.abs(res.z - rawZ) > 0.02) localPlayer.vz *= 0.2;
+      localPlayer.x = res.x;
+      localPlayer.z = res.z;
 
       // Vertical & Fall Damage
       localPlayer.y += localPlayer.vy * dt;
@@ -3871,10 +4431,9 @@
       winnerStage = { root, bodyPivot, headPivot, armL, armR, legL, legR, ring, sparks };
     }
 
-    function showWinnerScreen(winner, standings) {
+    function showWinnerScreen(winner, standings, extra = {}) {
       if (winnerScreenActive) return;
 
-      // Stop active play & unlock pointer cleanly
       isPlaying = false;
       isPaused = false;
       mouseDown = false;
@@ -3890,7 +4449,6 @@
       document.getElementById('pause-overlay').style.display = 'none';
       koOverlayEl.classList.remove('active');
 
-      // Disconnect from ended online match so no lingering socket stays open
       if (socket) {
         socket.emit('leaveLobby');
         socket.disconnect();
@@ -3906,6 +4464,15 @@
       winnerScreenActive = true;
       winnerCanContinue = false;
       winnerPhase = 0;
+
+      const kickerEl = document.getElementById('winner-kicker');
+      if (extra && extra.winningTeamName) {
+        kickerEl.textContent = `${extra.winningTeamName} WINS! \u2022 MATCH MVP`;
+        kickerEl.style.color = wColor;
+      } else {
+        kickerEl.textContent = 'ROUND COMPLETE \u2022 CHAMPION';
+        kickerEl.style.color = '#ffdd44';
+      }
 
       winnerNameEl.textContent = wName;
       winnerNameEl.style.color = wColor;
@@ -3999,6 +4566,8 @@
       document.getElementById('hud').style.display = 'none';
       document.getElementById('pause-overlay').style.display = 'none';
       document.getElementById('lobby-screen').style.display = 'none';
+      document.getElementById('offline-setup').style.display = 'none';
+      document.getElementById('online-setup').style.display = 'none';
       document.getElementById('menu').style.display = 'flex';
       document.getElementById('status-msg').textContent = statusText;
     }
@@ -4018,18 +4587,19 @@
     }
 
     // =========================================================
-    // OFFLINE MODE BOT ENGINE (9 BOTS + YOU = 10 PLAYERS)
+    // OFFLINE MODE BOT ENGINE (FFA OR 5v5 BASE DEFENSE)
     // =========================================================
     const BOT_NAMES = ['VEX-01', 'NOVA-7', 'KAIRO', 'ZED-9', 'LYRA', 'ORION', 'PULSE', 'CIPHER', 'ECHO-4'];
 
-    function startOfflineMode() {
+    function startOfflineMode(gameMode = 'ffa', mapSize = 'medium') {
       clearWinnerStage();
       clearArenaEntities();
-      rebuildMap(Math.floor(Math.random() * 2147483646) + 1);
+      rebuildMap(Math.floor(Math.random() * 2147483646) + 1, { mode: gameMode, mapSize });
       mode = 'offline';
       localPlayer.id = 'local';
       localPlayer.name = getChosenUsername('YOU');
-      localPlayer.color = NEON_COLORS[0];
+      localPlayer.team = gameMode === 'base_defense' ? 0 : null;
+      localPlayer.color = gameMode === 'base_defense' ? TEAM_COLORS[0] : NEON_COLORS[0];
       localPlayer.hp = 100;
       localPlayer.score = 0;
       localPlayer.kos = 0;
@@ -4041,17 +4611,23 @@
       gunAccentMat.color.set(localPlayer.color);
       setLocalWeapon(0, [0], true);
 
-      const sp = SPAWN_POINTS[0];
+      const sp = gameMode === 'base_defense' ? TEAM_SPAWNS[0][0] : SPAWN_POINTS[0];
       localPlayer.x = sp.x; localPlayer.y = sp.y; localPlayer.z = sp.z;
+      localPlayer.yaw = gameMode === 'base_defense' ? Math.PI : 0;
       localPlayer.peakY = sp.y;
 
       for (let i = 0; i < 9; i++) {
-        const spawn = SPAWN_POINTS[(i + 1) % SPAWN_POINTS.length];
+        // In 5v5 Base Defense: 4 Cyan teammates (with you = 5) vs 5 Magenta enemies
+        const botTeam = gameMode === 'base_defense' ? (i < 4 ? 0 : 1) : null;
+        const spawn = gameMode === 'base_defense'
+          ? TEAM_SPAWNS[botTeam][(i + 1) % TEAM_SPAWNS[botTeam].length]
+          : SPAWN_POINTS[(i + 1) % SPAWN_POINTS.length];
         const bot = {
           id: 'bot_' + i,
           name: BOT_NAMES[i],
           isBot: true,
-          color: NEON_COLORS[(i + 1) % NEON_COLORS.length],
+          team: botTeam,
+          color: gameMode === 'base_defense' ? TEAM_COLORS[botTeam] : NEON_COLORS[(i + 1) % NEON_COLORS.length],
           x: spawn.x, y: spawn.y, z: spawn.z,
           yaw: Math.random() * Math.PI * 2,
           hp: 100, maxHp: 100,
@@ -4064,11 +4640,58 @@
         entities[bot.id] = createArmorAvatar(bot);
       }
 
+      document.getElementById('offline-setup').style.display = 'none';
       enterGame();
+      if (gameMode === 'base_defense') {
+        showBanner('5v5 BASE DEFENSE — DEFEND CYAN BASE & DESTROY MAGENTA CORE!', '#00ffff');
+      }
+    }
+
+    function finishOfflineBaseDefense(winningTeam) {
+      const all = [localPlayer, ...Object.values(entities).map(e => e.data)]
+        .sort((a, b) => (b.score - a.score) || (b.kos - a.kos));
+      let winT = winningTeam;
+      if (winT === null) {
+        if (baseHp[0] !== baseHp[1]) winT = baseHp[0] > baseHp[1] ? 0 : 1;
+        else {
+          const s0 = all.filter(p => p.team === 0).reduce((a, p) => a + p.score, 0);
+          const s1 = all.filter(p => p.team === 1).reduce((a, p) => a + p.score, 0);
+          winT = s0 >= s1 ? 0 : 1;
+        }
+      }
+      const mvp = all.find(p => p.team === winT) || all[0] || localPlayer;
+      showWinnerScreen(
+        { name: mvp.name, color: TEAM_COLORS[winT], score: mvp.score, kos: mvp.kos },
+        all.slice(0, 6).map(p => [p.name, p.color, p.score, p.kos]),
+        { winningTeamName: TEAM_NAMES[winT] }
+      );
+    }
+
+    let lastBaseWarnAt = 0;
+    function applyOfflineBaseDamage(attacker, targetTeam, dmg) {
+      if (currentGameMode !== 'base_defense' || !isPlaying) return;
+      if (attacker && attacker.team === targetTeam) return;
+      baseHp[targetTeam] = Math.max(0, baseHp[targetTeam] - dmg);
+      if (attacker) attacker.score += Math.max(5, Math.round(dmg * 0.5));
+      updateBaseHUD();
+      updateHUD();
+
+      if (targetTeam === localPlayer.team && performance.now() - lastBaseWarnAt > 3500) {
+        lastBaseWarnAt = performance.now();
+        showBanner('WARNING: YOUR BASE IS UNDER ATTACK!', '#ff3355');
+      }
+
+      if (baseHp[targetTeam] <= 0) {
+        const bc = baseCoreObjects.find(b => b.team === targetTeam);
+        if (bc) spawnKOParticles(bc.x, bc.y + 1.5, bc.z, bc.color);
+        SFX.ko();
+        finishOfflineBaseDefense(1 - targetTeam);
+      }
     }
 
     function applyOfflineDamage(attacker, victim, dmg, headshot, knockback) {
       if (victim.dead) return;
+      if (currentGameMode === 'base_defense' && attacker && attacker.team === victim.team) return;
       victim.hp = Math.max(0, victim.hp - dmg);
       if (attacker) attacker.score += headshot ? 25 : 10;
 
@@ -4076,8 +4699,9 @@
         takeLocalDamage(dmg, knockback, false);
       } else {
         if (knockback) {
-          victim.x = Math.max(-57, Math.min(57, victim.x + knockback.x * 2.8));
-          victim.z = Math.max(-57, Math.min(57, victim.z + knockback.z * 2.8));
+          const pushed = resolveHorizontalCollision(victim.x + knockback.x * 2.8, victim.y, victim.z + knockback.z * 2.8, 0.55);
+          victim.x = pushed.x;
+          victim.z = pushed.z;
         }
         drawEntityHP(entities[victim.id]);
       }
@@ -4123,7 +4747,10 @@
       const tid = setTimeout(() => {
         offlineRespawnTimers.delete(tid);
         if (!isPlaying || mode !== 'offline') return;
-        const sp = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
+        const pool = (currentGameMode === 'base_defense' && (victim.team === 0 || victim.team === 1) && TEAM_SPAWNS[victim.team].length > 0)
+          ? TEAM_SPAWNS[victim.team]
+          : SPAWN_POINTS;
+        const sp = pool[Math.floor(Math.random() * pool.length)];
         victim.x = sp.x; victim.y = sp.y; victim.z = sp.z;
         victim.hp = victim.maxHp; victim.dead = false;
         victim.weaponIdx = 0;
@@ -4157,23 +4784,33 @@
         }
       }
 
+      const roamSpan = (currentMapHalfSize - 6) * 1.8;
       for (const id in entities) {
         const bot = entities[id].data;
         if (bot.dead) continue;
 
         if (Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 2.5 || Math.random() < 0.012) {
-          bot.targetX = (Math.random() - 0.5) * 106;
-          bot.targetZ = (Math.random() - 0.5) * 106;
+          if (currentGameMode === 'base_defense' && Math.random() < 0.55) {
+            const enemyBase = baseCoreObjects.find(b => b.team === (1 - bot.team));
+            if (enemyBase) {
+              bot.targetX = enemyBase.x + (Math.random() - 0.5) * 22;
+              bot.targetZ = enemyBase.z + (bot.team === 0 ? -8 : 8) + (Math.random() - 0.5) * 14;
+            }
+          } else {
+            bot.targetX = (Math.random() - 0.5) * roamSpan;
+            bot.targetZ = (Math.random() - 0.5) * roamSpan;
+          }
         }
         const ang = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
-        const nx = bot.x + Math.sin(ang) * 5.6 * dt;
-        const nz = bot.z + Math.cos(ang) * 5.6 * dt;
-        if (!checkHorizontalCollision(nx, bot.y, nz)) {
-          bot.x = nx; bot.z = nz;
-        } else {
-          bot.targetX = (Math.random() - 0.5) * 106;
-          bot.targetZ = (Math.random() - 0.5) * 106;
+        const rawNx = bot.x + Math.sin(ang) * 5.6 * dt;
+        const rawNz = bot.z + Math.cos(ang) * 5.6 * dt;
+        const res = resolveHorizontalCollision(rawNx, bot.y, rawNz, 0.55);
+        if (Math.hypot(res.x - bot.x, res.z - bot.z) < 1.2 * dt) {
+          bot.targetX = (Math.random() - 0.5) * roamSpan;
+          bot.targetZ = (Math.random() - 0.5) * roamSpan;
         }
+        bot.x = res.x;
+        bot.z = res.z;
         bot.y = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
         bot.yaw = ang;
 
@@ -4189,11 +4826,12 @@
           }
         }
 
-        // Shoot nearest target with clear line-of-sight (bots never shoot through walls)
+        // Shoot nearest enemy with clear line-of-sight (respecting teams in Base Defense)
         const botOrigin = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
         let nearest = null, bestD = 30;
         for (const t of allTargets) {
           if (t.id === bot.id || t.dead) continue;
+          if (currentGameMode === 'base_defense' && t.team === bot.team) continue;
           const d = Math.hypot(t.x - bot.x, t.y - bot.y, t.z - bot.z);
           if (d >= bestD) continue;
           const targetPt = new THREE.Vector3(t.x, t.y + 1.3, t.z);
@@ -4243,6 +4881,26 @@
             const kb = { x: (nearest.x - bot.x) / len * 0.85, y: 0.28, z: (nearest.z - bot.z) / len * 0.85 };
             applyOfflineDamage(bot, nearest, dmg, isHead, kb);
           }
+        } else if (currentGameMode === 'base_defense' && now - bot.lastShot > 1100 + Math.random() * 500) {
+          const enemyTeam = 1 - bot.team;
+          const enemyBase = baseCoreObjects.find(b => b.team === enemyTeam);
+          if (enemyBase) {
+            const basePt = new THREE.Vector3(enemyBase.x, enemyBase.y + 2.6, enemyBase.z);
+            const dirB = basePt.clone().sub(botOrigin);
+            const dB = dirB.length();
+            if (dB < 34) {
+              losRaycaster.set(botOrigin, dirB.divideScalar(dB));
+              losRaycaster.far = dB;
+              const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
+              if (block.length === 0 || block[0].distance >= dB - 0.25) {
+                bot.lastShot = now;
+                bot.yaw = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
+                spawnLaserBeam(botOrigin, basePt, bot.color);
+                spawnWorldMuzzleFlash(botOrigin, bot.color);
+                applyOfflineBaseDamage(bot, enemyTeam, 16);
+              }
+            }
+          }
         }
       }
     }
@@ -4260,8 +4918,23 @@
 
     let inWaitingLobby = false;
     let lobbyCountdownEndsAt = 0;
+    let lobbyMinPlayers = 2;
     let lobbyClockInterval = null;
     let myOnlineSocketId = null;
+    const lobbyCodeBoxEl = document.getElementById('lobby-code-box');
+    const lobbyCodeValEl = document.getElementById('lobby-code-val');
+    const lobbySubtitleEl = document.getElementById('lobby-subtitle');
+
+    document.getElementById('btn-copy-code').addEventListener('click', () => {
+      const code = lobbyCodeValEl.textContent.trim();
+      if (navigator.clipboard && code) {
+        navigator.clipboard.writeText(code).then(() => {
+          const btn = document.getElementById('btn-copy-code');
+          btn.textContent = 'COPIED!';
+          setTimeout(() => { btn.textContent = 'COPY'; }, 1400);
+        }).catch(() => {});
+      }
+    });
 
     function formatLobbyClock(ms) {
       const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -4273,7 +4946,7 @@
     function updateLobbyClockUI() {
       if (!inWaitingLobby) return;
       if (lobbyCountdownEndsAt === null) {
-        lobbyTimerEl.textContent = 'WAIT 2+';
+        lobbyTimerEl.textContent = `WAIT ${lobbyMinPlayers}+`;
         lobbyTimerEl.style.color = '#7ee8ff';
         return;
       }
@@ -4289,13 +4962,25 @@
     }
 
     function renderLobbyScreen(lobby) {
+      lobbyMinPlayers = lobby.minPlayers || 2;
       lobbyTitleEl.textContent = lobby.name || 'ARENA LOBBY';
+      const modeLbl = lobby.gameMode === 'base_defense' ? '5v5 BASE DEFENSE' : 'FREE-FOR-ALL';
+      const sizeLbl = String(lobby.mapSize || 'medium').toUpperCase();
+      lobbySubtitleEl.textContent = `${modeLbl} \u2022 ${sizeLbl} MAP \u2022 ${lobbyMinPlayers}+ PLAYERS START TIMER \u2022 ALL READY STARTS NOW`;
+
+      if (lobby.isPrivate && lobby.code) {
+        lobbyCodeBoxEl.style.display = 'flex';
+        lobbyCodeValEl.textContent = lobby.code;
+      } else {
+        lobbyCodeBoxEl.style.display = 'none';
+      }
+
       lobbyCountdownEndsAt = lobby.countdownRemainingMs === null || lobby.countdownRemainingMs === undefined
         ? null
         : Date.now() + lobby.countdownRemainingMs;
       updateLobbyClockUI();
 
-      const requiredReady = Math.max(lobby.minPlayers || 2, lobby.players.length);
+      const requiredReady = Math.max(lobbyMinPlayers, lobby.players.length);
       lobbyReadyCountEl.textContent = `${lobby.readyCount} / ${requiredReady}`;
 
       const me = lobby.players.find(p => p.id === myOnlineSocketId);
@@ -4352,10 +5037,10 @@
       exitWaitingLobbyToMenu('');
     });
 
-    function startOnlineMode() {
-      const status = document.getElementById('status-msg');
+    function connectOnlineWithAction(actionEvent, payload) {
+      const errEl = document.getElementById('online-err');
       if (typeof io === 'undefined') {
-        status.textContent = 'Socket.IO not found. Deploy to Render or run server.js first, or play OFFLINE MODE.';
+        errEl.textContent = 'Socket.IO not found. Deploy to Render or run server.js first, or play OFFLINE MODE.';
         return;
       }
 
@@ -4364,30 +5049,39 @@
         socket = null;
       }
 
-      status.textContent = 'Joining open arena lobby...';
+      errEl.textContent = 'Connecting to server...';
       const chosenName = getChosenUsername('');
 
-      // Use direct WebSocket transport to eliminate HTTP polling bandwidth overhead
       socket = io({ transports: ['websocket'] });
 
       socket.on('connect', () => {
-        socket.emit('joinLobby', { username: chosenName });
+        socket.emit(actionEvent, { ...payload, username: chosenName });
+      });
+
+      socket.on('lobbyError', (msg) => {
+        errEl.textContent = msg || 'Unable to join lobby.';
+        if (socket) {
+          socket.disconnect();
+          socket = null;
+        }
       });
 
       socket.on('connect_error', () => {
         if (inWaitingLobby) {
           exitWaitingLobbyToMenu('Connection lost. Try again or play OFFLINE MODE.');
         } else {
-          status.textContent = 'Could not reach server. Try again or play OFFLINE MODE.';
+          errEl.textContent = 'Could not reach server. Try again or play OFFLINE MODE.';
         }
       });
 
-      socket.on('lobbyJoined', (payload) => {
-        myOnlineSocketId = payload.selfId;
+      socket.on('lobbyJoined', (res) => {
+        errEl.textContent = '';
+        myOnlineSocketId = res.selfId;
         inWaitingLobby = true;
         document.getElementById('menu').style.display = 'none';
+        document.getElementById('online-setup').style.display = 'none';
         lobbyScreenEl.style.display = 'flex';
-        renderLobbyScreen(payload.lobby);
+        renderLobbyScreen(res.lobby);
         clearInterval(lobbyClockInterval);
         lobbyClockInterval = setInterval(updateLobbyClockUI, 150);
       });
@@ -4405,7 +5099,13 @@
 
         clearWinnerStage();
         clearArenaEntities();
-        if (data.mapSeed) rebuildMap(data.mapSeed);
+        if (data.mapSeed) {
+          rebuildMap(data.mapSeed, { mode: data.gameMode || 'ffa', mapSize: data.mapSize || 'medium' });
+        }
+        if (Array.isArray(data.baseHp)) {
+          baseHp = [data.baseHp[0], data.baseHp[1]];
+          updateBaseHUD();
+        }
         mode = 'online';
         localPlayer.id = myOnlineSocketId || socket.id;
         const me = data.players[localPlayer.id];
@@ -4633,9 +5333,23 @@
         }
       });
 
-      // Round over -> show 3D dancing winner screen
+      // Base HP update in 5v5 Base Defense: [base0Hp, base1Hp, hitTeam]
+      socket.on('bh', (arr) => {
+        if (!Array.isArray(arr) || arr.length < 2) return;
+        baseHp[0] = arr[0];
+        baseHp[1] = arr[1];
+        updateBaseHUD();
+        if (arr[2] === localPlayer.team && performance.now() - lastBaseWarnAt > 3500) {
+          lastBaseWarnAt = performance.now();
+          showBanner('WARNING: YOUR BASE IS UNDER ATTACK!', '#ff3355');
+        }
+      });
+
+      // Round over -> show 3D dancing winner screen (with winning team name in Base Defense)
       socket.on('ro', (data) => {
-        showWinnerScreen(data.winner, data.standings);
+        showWinnerScreen(data.winner, data.standings, {
+          winningTeamName: data.winningTeamName || null
+        });
       });
     }
 
@@ -4643,24 +5357,16 @@
       isPlaying = true;
       isPaused = false;
       document.getElementById('menu').style.display = 'none';
+      document.getElementById('offline-setup').style.display = 'none';
+      document.getElementById('online-setup').style.display = 'none';
       document.getElementById('hud').style.display = 'block';
       document.getElementById('pause-overlay').style.display = 'none';
-      // Auto-collect dropped weapons on touch (if not already carried)
-      for (const id in droppedWeapons) {
-        const d = droppedWeapons[id].data;
-        if (localPlayer.inventory.includes(d.weaponIdx)) continue;
-        if (Math.abs(localPlayer.y - d.y) > 2.0) continue;
-        if (Math.hypot(localPlayer.x - d.x, localPlayer.z - d.z) < 2.2) {
-          collectDroppedWeapon(d);
-        }
-      }
-
+      updateBaseHUD();
       updateFloorBadge();
       updateHUD();
       initAudio();
       MUSIC.setMode('combat');
       requestOptimalPointerLock();
-      // If browser blocked lock (e.g. async online connect), reveal Click-to-Play without a 1-frame flash
       setTimeout(() => {
         if (isPlaying && document.pointerLockElement !== renderer.domElement) {
           isPaused = true;
@@ -4669,13 +5375,92 @@
       }, 120);
     }
 
+    // =========================================================
+    // MODE SELECTION & PRIVATE LOBBY UI HANDLERS
+    // =========================================================
+    let selOffMode = 'ffa';
+    let selPubMode = 'ffa';
+    let selPrivMode = 'ffa';
+
+    function bindModeToggle(ffaBtnId, baseBtnId, onSelect) {
+      const bFfa = document.getElementById(ffaBtnId);
+      const bBase = document.getElementById(baseBtnId);
+      bFfa.addEventListener('click', () => {
+        bFfa.classList.add('active'); bBase.classList.remove('active');
+        onSelect('ffa');
+      });
+      bBase.addEventListener('click', () => {
+        bBase.classList.add('active'); bFfa.classList.remove('active');
+        onSelect('base_defense');
+      });
+    }
+
+    bindModeToggle('off-mode-ffa', 'off-mode-base', (m) => { selOffMode = m; });
+    bindModeToggle('pub-mode-ffa', 'pub-mode-base', (m) => { selPubMode = m; });
+    bindModeToggle('priv-mode-ffa', 'priv-mode-base', (m) => {
+      selPrivMode = m;
+      const capSel = document.getElementById('priv-max-players');
+      if (m === 'base_defense' && parseInt(capSel.value, 10) < 4) capSel.value = '4';
+    });
+
     document.getElementById('btn-online').addEventListener('click', () => {
       initAudio();
-      startOnlineMode();
+      document.getElementById('online-err').textContent = '';
+      document.getElementById('menu').style.display = 'none';
+      document.getElementById('online-setup').style.display = 'flex';
     });
+
     document.getElementById('btn-offline').addEventListener('click', () => {
       initAudio();
-      startOfflineMode();
+      document.getElementById('menu').style.display = 'none';
+      document.getElementById('offline-setup').style.display = 'flex';
+    });
+
+    document.getElementById('btn-offline-back').addEventListener('click', () => {
+      document.getElementById('offline-setup').style.display = 'none';
+      document.getElementById('menu').style.display = 'flex';
+    });
+
+    document.getElementById('btn-online-back').addEventListener('click', () => {
+      document.getElementById('online-setup').style.display = 'none';
+      document.getElementById('menu').style.display = 'flex';
+    });
+
+    document.getElementById('btn-start-offline').addEventListener('click', () => {
+      initAudio();
+      const mapSize = document.getElementById('off-map-size').value;
+      startOfflineMode(selOffMode, mapSize);
+    });
+
+    document.getElementById('btn-find-public').addEventListener('click', () => {
+      initAudio();
+      connectOnlineWithAction('joinLobby', { gameMode: selPubMode });
+    });
+
+    document.getElementById('btn-host-private').addEventListener('click', () => {
+      initAudio();
+      const mapSize = document.getElementById('priv-map-size').value;
+      const rawCap = parseInt(document.getElementById('priv-max-players').value, 10) || 10;
+      const minCap = selPrivMode === 'base_defense' ? 4 : 2;
+      connectOnlineWithAction('hostPrivateLobby', {
+        gameMode: selPrivMode,
+        mapSize,
+        maxPlayers: Math.max(minCap, rawCap)
+      });
+    });
+
+    const joinCodeInput = document.getElementById('join-code-input');
+    joinCodeInput.addEventListener('input', () => {
+      joinCodeInput.value = joinCodeInput.value.replace(/\D/g, '').slice(0, 6);
+    });
+    document.getElementById('btn-join-private').addEventListener('click', () => {
+      initAudio();
+      const code = joinCodeInput.value.replace(/\D/g, '').slice(0, 6);
+      if (code.length !== 6) {
+        document.getElementById('online-err').textContent = 'Enter a valid 6-digit lobby code.';
+        return;
+      }
+      connectOnlineWithAction('joinPrivateLobby', { code });
     });
 
     // =========================================================
@@ -4741,13 +5526,17 @@
             roundRemainingMs = Math.max(0, roundRemainingMs - dt * 1000);
             updateRoundTimerDisplay(roundRemainingMs);
             if (roundRemainingMs <= 0) {
-              const allPlayers = [localPlayer, ...Object.values(entities).map(e => e.data)]
-                .sort((a, b) => (b.score - a.score) || (b.kos - a.kos));
-              const top = allPlayers[0] || localPlayer;
-              showWinnerScreen(
-                { name: top.name, color: top.color, score: top.score, kos: top.kos },
-                allPlayers.slice(0, 5).map(p => [p.name, p.color, p.score, p.kos])
-              );
+              if (currentGameMode === 'base_defense') {
+                finishOfflineBaseDefense(null);
+              } else {
+                const allPlayers = [localPlayer, ...Object.values(entities).map(e => e.data)]
+                  .sort((a, b) => (b.score - a.score) || (b.kos - a.kos));
+                const top = allPlayers[0] || localPlayer;
+                showWinnerScreen(
+                  { name: top.name, color: top.color, score: top.score, kos: top.kos },
+                  allPlayers.slice(0, 5).map(p => [p.name, p.color, p.score, p.kos])
+                );
+              }
             }
           }
         } else if (mode === 'online') {
@@ -4812,6 +5601,15 @@
           const frac = Math.max(0, Math.min(1, remaining / localKODuration));
           koRingProgressEl.style.strokeDashoffset = (KO_RING_CIRCUMFERENCE * (1 - frac)).toFixed(2);
           koTimerNumEl.textContent = (remaining / 1000).toFixed(1);
+        }
+
+        // Animate 5v5 Base Defense Energy Cores
+        for (const bc of baseCoreObjects) {
+          bc.crystal.rotation.y += dt * 1.4;
+          bc.crystal.position.y = 2.8 + Math.sin(now * 0.003 + bc.team) * 0.22;
+          bc.ring1.rotation.x += dt * 1.8;
+          bc.ring1.rotation.y += dt * 1.2;
+          bc.ring2.rotation.z += dt * 1.5;
         }
 
         // Animate chest lids smoothly

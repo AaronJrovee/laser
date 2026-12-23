@@ -11,17 +11,17 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*' },
   transports: ['websocket', 'polling'],
-  perMessageDeflate: false, // Tiny binary packets are smaller without deflate framing
+  perMessageDeflate: false,
   pingInterval: 30000,
   pingTimeout: 20000
 });
 
 const PORT = process.env.PORT || 3000;
-const MAX_LOBBY = 10;
-const LOBBY_WAIT_MS = 60 * 1000;     // 1 minute countdown before auto-start
-const ROUND_DURATION_MS = 5 * 60 * 1000; // 5 minute match round timer
-const MIN_READY_TO_START = 2;        // Start immediately when 2+ players are ready
-const TICK_MS = 83;                  // ~12 Hz bandwidth-optimized network tick
+const DEFAULT_MAX_LOBBY = 10;
+const LOBBY_WAIT_MS = 60 * 1000;
+const ROUND_DURATION_MS = 5 * 60 * 1000;
+const BASE_MAX_HP = 1000;
+const TICK_MS = 83; // ~12 Hz bandwidth-optimized network tick
 
 // =========================================================
 // PRE-COMPRESSED STATIC INDEX.HTML (BROTLI + GZIP + ETAG)
@@ -61,14 +61,31 @@ const NEON_COLORS = [
   '#00ffff', '#ff00ff', '#39ff14', '#ff6600', '#0088ff',
   '#ffff00', '#ff0055', '#aa00ff', '#00ffaa', '#ff3399'
 ];
+const TEAM_COLORS = ['#00ffff', '#ff00ff'];
+const TEAM_NAMES = ['CYAN TEAM', 'MAGENTA TEAM'];
 
 const BOT_NAMES = [
   'VEX-01', 'NOVA-7', 'KAIRO', 'ZED-9', 'LYRA',
   'ORION', 'PULSE', 'CIPHER', 'ECHO-4', 'NEXUS'
 ];
 
+const WEAPON_RANGES = [48, 44, 26, 34, 92, 58, 78, 40, 22, 46];
+
+function getMinPlayersForMode(gameMode) {
+  return gameMode === 'base_defense' ? 4 : 2;
+}
+
+function normalizeGameMode(raw) {
+  return raw === 'base_defense' ? 'base_defense' : 'ffa';
+}
+
+function normalizeMapSize(raw) {
+  if (raw === 'small' || raw === 'large') return raw;
+  return 'medium';
+}
+
 // =========================================================
-// DETERMINISTIC SEEDED RANDOM MAP GENERATOR (SHARED WITH CLIENT)
+// DETERMINISTIC SEEDED RANDOM MAP GENERATOR (FFA & 5v5 BASE DEFENSE)
 // =========================================================
 function createRNG(seed) {
   let s = (seed >>> 0) || 1;
@@ -84,19 +101,28 @@ function makeBoxAABB(x, y, z, w, h, d) {
   return { minX: x - w / 2, maxX: x + w / 2, minY: y - h / 2, maxY: y + h / 2, minZ: z - d / 2, maxZ: z + d / 2 };
 }
 
-function generateMapLayout(seed) {
+function generateMapLayout(seed, opts = {}) {
+  const mode = normalizeGameMode(opts.mode);
+  const mapSize = normalizeMapSize(opts.mapSize);
+  const S = mapSize === 'small' ? 0.78 : (mapSize === 'large' ? 1.22 : 1.0);
+  const halfSize = Math.round(60 * S);
+  const fullSize = halfSize * 2;
+
   const rng = createRNG(seed);
   const randRange = (min, max) => min + rng() * (max - min);
   const pick = (arr) => arr[Math.floor(rng() * arr.length)];
 
-  const rot = Math.floor(rng() * 4); // 0, 90, 180, 270 deg arena rotation
+  // Base Defense keeps fixed North (Cyan) vs South (Magenta) symmetry; FFA rotates 0/90/180/270
+  const rot = mode === 'base_defense' ? 0 : Math.floor(rng() * 4);
   const themes = [
     { f2: 0x00ffff, f3: 0xff00ff, l1: 0x00ffff, l2: 0xff00ff },
     { f2: 0x39ff14, f3: 0xff6600, l1: 0x39ff14, l2: 0xff6600 },
     { f2: 0x00aaff, f3: 0xffdd00, l1: 0x00aaff, l2: 0xffbb00 },
     { f2: 0xaa44ff, f3: 0x00ffaa, l1: 0xaa44ff, l2: 0x00ffaa }
   ];
-  const theme = pick(themes);
+  const theme = mode === 'base_defense'
+    ? { f2: 0x00ffff, f3: 0xff00ff, l1: 0x00ffff, l2: 0xff00ff }
+    : pick(themes);
 
   const rotPt = (x, z) => {
     if (rot === 1) return { x: -z, z: x };
@@ -113,7 +139,9 @@ function generateMapLayout(seed) {
   const stairs = [];
   const chests = [];
   const spawns = [];
-  const clearZones = []; // Keep staircases, chests & spawns 100% unobstructed
+  const teamSpawns = [[], []];
+  const bases = [];
+  const clearZones = [];
 
   function pushBox(x, y, z, w, h, d, isFloor = false, neonColor = null) {
     const p = rotPt(x, z);
@@ -157,7 +185,6 @@ function generateMapLayout(seed) {
       });
     }
 
-    // Reserve wide runway clearance in unrotated coords
     if (axis === 'z') {
       clearZones.push({ minX: x - width / 2 - 2.5, maxX: x + width / 2 + 2.5, minZ: z - length / 2 - 5, maxZ: z + length / 2 + 5 });
     } else {
@@ -181,9 +208,11 @@ function generateMapLayout(seed) {
     }
   }
 
-  function pushSpawn(x, y, z) {
+  function pushSpawn(x, y, z, team = null) {
     const p = rotPt(x, z);
-    spawns.push({ x: p.x, y, z: p.z });
+    const sp = { x: p.x, y, z: p.z };
+    spawns.push(sp);
+    if (team === 0 || team === 1) teamSpawns[team].push(sp);
     if (y === 0) clearZones.push({ minX: x - 3.5, maxX: x + 3.5, minZ: z - 3.5, maxZ: z + 3.5 });
   }
 
@@ -196,24 +225,149 @@ function generateMapLayout(seed) {
     return false;
   }
 
-  // Outer perimeter brick walls (120x120)
-  pushBox(0, 12, -60, 122, 24, 2);
-  pushBox(0, 12, 60, 122, 24, 2);
-  pushBox(-60, 12, 0, 2, 24, 122);
-  pushBox(60, 12, 0, 2, 24, 122);
+  // Outer perimeter brick walls
+  pushBox(0, 12, -halfSize, fullSize + 2, 24, 2);
+  pushBox(0, 12, halfSize, fullSize + 2, 24, 2);
+  pushBox(-halfSize, 12, 0, 2, 24, fullSize + 2);
+  pushBox(halfSize, 12, 0, 2, 24, fullSize + 2);
 
-  // Randomized Floor 2 dimensions
-  const hubSize = pick([20, 22, 24]);
+  if (mode === 'base_defense') {
+    // =========================================================
+    // 5v5 SYMMETRICAL BASE DEFENSE ARENA (NORTH CYAN vs SOUTH MAGENTA)
+    // =========================================================
+    const baseZ = Math.round(halfSize - 11 * S);
+    bases.push({ team: 0, x: 0, y: 0, z: -baseZ, color: TEAM_COLORS[0], name: 'CYAN BASE' });
+    bases.push({ team: 1, x: 0, y: 0, z: baseZ,  color: TEAM_COLORS[1], name: 'MAGENTA BASE' });
+    // Keep wide arena clearance around both base cores
+    clearZones.push({ minX: -9, maxX: 9, minZ: -baseZ - 8, maxZ: -baseZ + 8 });
+    clearZones.push({ minX: -9, maxX: 9, minZ: baseZ - 8,  maxZ: baseZ + 8 });
+
+    // Center Floor 2 Neutral Bridge Hub (spans centerline z = 0)
+    const hubW = Math.round(20 * S);
+    const hubD = Math.round(16 * S);
+    pushBox(0, 5.75, 0, hubW, 0.5, hubD, true, 0xffdd44);
+
+    // Symmetrical West & East Floor 2 Flank Balconies (spanning both halves!)
+    const flankW = Math.round(14 * S);
+    const flankL = Math.round(44 * S);
+    const flankX = Math.round(halfSize - 6 * S - flankW / 2);
+    const flankInnerX = flankX - flankW / 2;
+    pushBox(-flankX, 5.75, 0, flankW, 0.5, flankL, true, 0x00ffff);
+    pushBox(flankX, 5.75, 0, flankW, 0.5, flankL, true, 0xff00ff);
+
+    // West & East Connecting Bridges to Center Hub
+    const bridgeLen = flankInnerX - hubW / 2;
+    if (bridgeLen > 1) {
+      pushBox(-(hubW / 2 + bridgeLen / 2), 5.75, 0, bridgeLen, 0.5, Math.round(7 * S), true, 0xffdd44);
+      pushBox(hubW / 2 + bridgeLen / 2, 5.75, 0, bridgeLen, 0.5, Math.round(7 * S), true, 0xffdd44);
+    }
+
+    // Symmetrical Team Overlook Balconies defending each base (z = +-baseBalcZ)
+    const baseBalcZ = Math.round(baseZ - 14 * S);
+    const baseBalcW = Math.round(28 * S);
+    const baseBalcD = Math.round(10 * S);
+    pushBox(0, 5.75, -baseBalcZ, baseBalcW, 0.5, baseBalcD, true, 0x00ffff);
+    pushBox(0, 5.75, baseBalcZ, baseBalcW, 0.5, baseBalcD, true, 0xff00ff);
+
+    // North & South Center Bridges connecting Base Overlooks to Center Hub
+    const nsBridgeLen = (baseBalcZ - baseBalcD / 2) - hubD / 2;
+    if (nsBridgeLen > 1) {
+      pushBox(0, 5.75, -(hubD / 2 + nsBridgeLen / 2), Math.round(7 * S), 0.5, nsBridgeLen, true, 0x00ffff);
+      pushBox(0, 5.75, hubD / 2 + nsBridgeLen / 2, Math.round(7 * S), 0.5, nsBridgeLen, true, 0xff00ff);
+    }
+
+    // 4 Symmetrical Unobstructed Staircases (Floor 1 -> Floor 2)
+    const stairL = 13;
+    const stairZ = flankL / 2 + stairL / 2;
+    pushStair(-flankX, -stairZ, 5.5, stairL, 0, 6, 'z', 1, 0x00ffff);
+    pushStair(flankX, -stairZ, 5.5, stairL, 0, 6, 'z', 1, 0x00ffff);
+    pushStair(-flankX, stairZ, 5.5, stairL, 0, 6, 'z', -1, 0xff00ff);
+    pushStair(flankX, stairZ, 5.5, stairL, 0, 6, 'z', -1, 0xff00ff);
+
+    // Symmetrical Floor 2 Cover Parapets
+    pushBox(-flankInnerX - 0.4, 6.75, -Math.round(11 * S), 0.8, 1.5, Math.round(8 * S));
+    pushBox(flankInnerX + 0.4, 6.75, -Math.round(11 * S), 0.8, 1.5, Math.round(8 * S));
+    pushBox(-flankInnerX - 0.4, 6.75, Math.round(11 * S), 0.8, 1.5, Math.round(8 * S));
+    pushBox(flankInnerX + 0.4, 6.75, Math.round(11 * S), 0.8, 1.5, Math.round(8 * S));
+
+    // Symmetrical Base Defense Bunkers & Secret Flank Hiding Rooms on BOTH sides!
+    for (const side of [-1, 1]) {
+      // Defensive bunker wall in front of Base Core (leaving wide flank lanes)
+      pushBox(0, 1.7, side * (baseZ - Math.round(7 * S)), Math.round(11 * S), 3.4, 1.4);
+      // Support pillars under Center Hub
+      pushBox(-hubW / 2 + 1.2, 2.75, side * (hubD / 2 - 1.2), 2.0, 5.5, 2.0);
+      pushBox(hubW / 2 - 1.2, 2.75, side * (hubD / 2 - 1.2), 2.0, 5.5, 2.0);
+
+      // Symmetrical Secret Corner Ambush Rooms (NW/NE for Cyan, SW/SE for Magenta)
+      for (const sx of [-1, 1]) {
+        const cx = sx * (halfSize - 7);
+        const cz = side * (halfSize - 7);
+        pushBox(cx, 0.7, side * (halfSize - 12.2), 9, 1.4, 1.0);
+        pushBox(cx, 4.0, side * (halfSize - 12.2), 9, 2.8, 1.0);
+        pushBox(sx * (halfSize - 12.2), 2.7, side * (halfSize - 8.6), 1.0, 5.4, 6.4);
+        pushBox(cx, 5.3, cz, 11, 0.5, 11);
+        clearZones.push({ minX: Math.min(cx - 7, sx * (halfSize - 14)), maxX: Math.max(cx + 7, sx * (halfSize - 14)), minZ: Math.min(cz - 7, side * (halfSize - 14)), maxZ: Math.max(cz + 7, side * (halfSize - 14)) });
+      }
+    }
+
+    // Symmetrical Team Spawns (5 per team!)
+    const spBackZ = halfSize - 6;
+    const spMidZ = Math.round(baseZ - 6 * S);
+    const spX = Math.round(16 * S);
+    // Team 0 (Cyan, North z < 0)
+    pushSpawn(-spX, 0, -spBackZ, 0);
+    pushSpawn(spX, 0, -spBackZ, 0);
+    pushSpawn(-Math.round(24 * S), 0, -spMidZ, 0);
+    pushSpawn(Math.round(24 * S), 0, -spMidZ, 0);
+    pushSpawn(0, 6, -baseBalcZ, 0);
+    // Team 1 (Magenta, South z > 0)
+    pushSpawn(-spX, 0, spBackZ, 1);
+    pushSpawn(spX, 0, spBackZ, 1);
+    pushSpawn(-Math.round(24 * S), 0, spMidZ, 1);
+    pushSpawn(Math.round(24 * S), 0, spMidZ, 1);
+    pushSpawn(0, 6, baseBalcZ, 1);
+
+    // Symmetrical Chests (both teams get identical loot access + contested center Gold Chest!)
+    pushChest(-(halfSize - 6), 0, -(halfSize - 6), -(halfSize - 8.5), -(halfSize - 8.5), Math.PI * 0.25, false);
+    pushChest(halfSize - 6, 0, halfSize - 6, halfSize - 8.5, halfSize - 8.5, -Math.PI * 0.75, false);
+    pushChest(-flankX, 6, -Math.round(10 * S), -flankX + 2.5, -Math.round(10 * S), Math.PI * 0.5, false);
+    pushChest(flankX, 6, Math.round(10 * S), flankX - 2.5, Math.round(10 * S), -Math.PI * 0.5, false);
+    pushChest(0, 6, 0, 2.6, 0, Math.PI * 0.5, true); // Contested Mid Gold Chest!
+    pushChest(0, 0, 0, -2.6, 0, -Math.PI * 0.5, false);
+
+    // Symmetrical Random Tactical Cover (mirrored across Z = 0 so both sides are 100% fair!)
+    const pairCount = 5 + Math.floor(rng() * 4);
+    for (let i = 0; i < pairCount; i++) {
+      const cx = Math.round(randRange(-halfSize * 0.55, halfSize * 0.55));
+      const cz = Math.round(randRange(8 * S, baseZ - 11 * S));
+      const horiz = rng() < 0.5;
+      const w = horiz ? randRange(6, 9) : 1.5;
+      const d = horiz ? 1.5 : randRange(6, 9);
+      const h = randRange(3.2, 4.2);
+      if (overlapsClearZone(cx, -cz, w + 2, d + 2) || overlapsClearZone(cx, cz, w + 2, d + 2)) continue;
+      pushBox(cx, h / 2, -cz, w, h, d);
+      pushBox(cx, h / 2, cz, w, h, d);
+      clearZones.push({ minX: cx - w / 2 - 2.5, maxX: cx + w / 2 + 2.5, minZ: -cz - d / 2 - 2.5, maxZ: -cz + d / 2 + 2.5 });
+      clearZones.push({ minX: cx - w / 2 - 2.5, maxX: cx + w / 2 + 2.5, minZ: cz - d / 2 - 2.5, maxZ: cz + d / 2 + 2.5 });
+    }
+
+    return { seed, mode, mapSize, halfSize, fullSize, rot, theme, boxes, aabbs, platforms, ramps, stairs, chests, spawns, teamSpawns, bases };
+  }
+
+  // =========================================================
+  // FREE-FOR-ALL (FFA) RANDOM 3-FLOOR ARENA (SCALED BY mapSize)
+  // =========================================================
+  const hubSize = Math.round(pick([20, 22, 24]) * S);
   const hubHalf = hubSize / 2;
-  const sideBalcW = pick([18, 20]);
-  const sideBalcL = pick([40, 44]);
-  const sideBalcX = 54 - sideBalcW / 2; // outer edge at +-54
+  const sideBalcW = Math.round(pick([18, 20]) * S);
+  const sideBalcL = Math.round(pick([40, 44]) * S);
+  const sideBalcX = Math.round(halfSize - 6 * S - sideBalcW / 2);
   const sideInnerX = sideBalcX - sideBalcW / 2;
-  const nsBalcW = pick([40, 44]);
-  const nsBalcD = pick([14, 16]);
-  const nsBalcZ = 52 - nsBalcD / 2; // outer edge at +-52
+  const nsBalcW = Math.round(pick([40, 44]) * S);
+  const nsBalcD = Math.round(pick([14, 16]) * S);
+  const nsBalcZ = Math.round(halfSize - 8 * S - nsBalcD / 2);
   const nsInnerZ = nsBalcZ - nsBalcD / 2;
-  const bridgeW = pick([6.5, 7.5, 8.5]);
+  const bridgeW = Math.max(5.5, Math.round(pick([6.5, 7.5, 8.5]) * S * 2) / 2);
 
   // Floor 2 Platforms (y = 6)
   pushBox(-sideBalcX, 5.75, 0, sideBalcW, 0.5, sideBalcL, true, theme.f2);
@@ -225,134 +379,136 @@ function generateMapLayout(seed) {
   // 4 Floor 2 Bridges
   const sideBridgeLen = sideInnerX - hubHalf;
   const nsBridgeLen = nsInnerZ - hubHalf;
-  pushBox(-(hubHalf + sideBridgeLen / 2), 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
-  pushBox(hubHalf + sideBridgeLen / 2, 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
-  pushBox(0, 5.75, -(hubHalf + nsBridgeLen / 2), bridgeW, 0.5, nsBridgeLen, true, theme.f2);
-  pushBox(0, 5.75, hubHalf + nsBridgeLen / 2, bridgeW, 0.5, nsBridgeLen, true, theme.f2);
+  if (sideBridgeLen > 0.5) {
+    pushBox(-(hubHalf + sideBridgeLen / 2), 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
+    pushBox(hubHalf + sideBridgeLen / 2, 5.75, 0, sideBridgeLen, 0.5, bridgeW, true, theme.f2);
+  }
+  if (nsBridgeLen > 0.5) {
+    pushBox(0, 5.75, -(hubHalf + nsBridgeLen / 2), bridgeW, 0.5, nsBridgeLen, true, theme.f2);
+    pushBox(0, 5.75, hubHalf + nsBridgeLen / 2, bridgeW, 0.5, nsBridgeLen, true, theme.f2);
+  }
 
   // 4 Unobstructed Staircases: Floor 1 -> Floor 2
-  const stairL = 14;
+  const stairL = Math.max(11, Math.round(14 * Math.min(1.05, S)));
   const stairZ = sideBalcL / 2 + stairL / 2;
-  pushStair(-sideBalcX, -stairZ, 6, stairL, 0, 6, 'z', 1, theme.f2);
-  pushStair(-sideBalcX, stairZ, 6, stairL, 0, 6, 'z', -1, theme.f2);
-  pushStair(sideBalcX, -stairZ, 6, stairL, 0, 6, 'z', 1, theme.f2);
-  pushStair(sideBalcX, stairZ, 6, stairL, 0, 6, 'z', -1, theme.f2);
+  pushStair(-sideBalcX, -stairZ, 5.6, stairL, 0, 6, 'z', 1, theme.f2);
+  pushStair(-sideBalcX, stairZ, 5.6, stairL, 0, 6, 'z', -1, theme.f2);
+  pushStair(sideBalcX, -stairZ, 5.6, stairL, 0, 6, 'z', 1, theme.f2);
+  pushStair(sideBalcX, stairZ, 5.6, stairL, 0, 6, 'z', -1, theme.f2);
 
-  // Floor 2 Waist-High Cover + 2 Secret Balcony Sniper Cubbies!
-  pushBox(-(sideInnerX + 0.4), 6.75, -12, 0.8, 1.5, 9);
-  pushBox(-(sideInnerX + 0.4), 6.75, 12, 0.8, 1.5, 9);
-  pushBox(sideInnerX + 0.4, 6.75, -12, 0.8, 1.5, 9);
-  pushBox(sideInnerX + 0.4, 6.75, 12, 0.8, 1.5, 9);
+  // Floor 2 Waist-High Cover + 2 Secret Balcony Sniper Cubbies
+  const f2CovZ = Math.round(12 * S);
+  pushBox(-(sideInnerX + 0.4), 6.75, -f2CovZ, 0.8, 1.5, Math.round(9 * S));
+  pushBox(-(sideInnerX + 0.4), 6.75, f2CovZ, 0.8, 1.5, Math.round(9 * S));
+  pushBox(sideInnerX + 0.4, 6.75, -f2CovZ, 0.8, 1.5, Math.round(9 * S));
+  pushBox(sideInnerX + 0.4, 6.75, f2CovZ, 0.8, 1.5, Math.round(9 * S));
 
-  // Secret Floor 2 Sniper Cubbies tucked at back corners of North & South Balconies (enclosed hideouts with peek slits!)
-  pushBox(16, 7.6, -(nsBalcZ - 2.2), 8, 3.2, 0.8);
-  pushBox(12, 7.6, -(nsBalcZ + 1.5), 0.8, 3.2, 7.5);
-  pushBox(-16, 7.6, nsBalcZ - 2.2, 8, 3.2, 0.8);
-  pushBox(-12, 7.6, nsBalcZ + 1.5, 0.8, 3.2, 7.5);
+  const cubX = Math.round(15 * S);
+  pushBox(cubX, 7.6, -(nsBalcZ - 2.0), Math.round(7 * S), 3.2, 0.8);
+  pushBox(cubX - Math.round(3.5 * S), 7.6, -(nsBalcZ + 1.2), 0.8, 3.2, Math.round(6.5 * S));
+  pushBox(-cubX, 7.6, nsBalcZ - 2.0, Math.round(7 * S), 3.2, 0.8);
+  pushBox(-(cubX - Math.round(3.5 * S)), 7.6, nsBalcZ + 1.2, 0.8, 3.2, Math.round(6.5 * S));
 
-  // Floor 3 Platforms (y = 12): Center Tower + Upper Balconies + Skybridges
-  const towerSize = pick([16, 18]);
+  // Floor 3 Platforms (y = 12)
+  const towerSize = Math.round(pick([16, 18]) * S);
   const towerHalf = towerSize / 2;
-  const skyW = pick([5, 6]);
+  const skyW = Math.max(4.5, Math.round(pick([5, 6]) * S * 2) / 2);
+  const upBalcX = Math.round(halfSize - 16 * S);
+  const upBalcW = Math.round(14 * S);
+  const upBalcInnerX = upBalcX - upBalcW / 2;
   pushBox(0, 11.75, 0, towerSize, 0.5, towerSize, true, theme.f3);
-  pushBox(-44, 11.75, 0, 16, 0.5, 22, true, theme.f3);
-  pushBox(44, 11.75, 0, 16, 0.5, 22, true, theme.f3);
-  const skyLen = 36 - towerHalf;
-  pushBox(-(towerHalf + skyLen / 2), 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
-  pushBox(towerHalf + skyLen / 2, 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
+  pushBox(-upBalcX, 11.75, 0, upBalcW, 0.5, Math.round(20 * S), true, theme.f3);
+  pushBox(upBalcX, 11.75, 0, upBalcW, 0.5, Math.round(20 * S), true, theme.f3);
+  const skyLen = upBalcInnerX - towerHalf;
+  if (skyLen > 0.5) {
+    pushBox(-(towerHalf + skyLen / 2), 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
+    pushBox(towerHalf + skyLen / 2, 11.75, 0, skyLen, 0.5, skyW, true, theme.f3);
+  }
 
-  // Floor 2 -> Floor 3 Staircases + Landings (always flush & unobstructed)
+  // Floor 2 -> Floor 3 Staircases + Landings
   const f3StairStartZ = nsInnerZ;
-  const f3StairLen = 16;
+  const f3StairLen = Math.max(11, Math.min(16, Math.round(f3StairStartZ - towerHalf - 1)));
   const f3StairEndZ = f3StairStartZ - f3StairLen;
-  const f3LandingLen = Math.max(8, f3StairEndZ - (towerHalf - 4));
+  const f3LandingLen = Math.max(6, f3StairEndZ - (towerHalf - 4));
   const f3LandingCenterZ = f3StairEndZ - f3LandingLen / 2;
-  pushBox(-(towerHalf + 4), 11.75, -f3LandingCenterZ, 8, 0.5, f3LandingLen, true, theme.f3);
-  pushBox(towerHalf + 4, 11.75, f3LandingCenterZ, 8, 0.5, f3LandingLen, true, theme.f3);
-  pushStair(-(towerHalf + 5), -(f3StairStartZ - f3StairLen / 2), 5, f3StairLen, 6, 12, 'z', 1, theme.f3);
-  pushStair(towerHalf + 5, f3StairStartZ - f3StairLen / 2, 5, f3StairLen, 6, 12, 'z', -1, theme.f3);
+  pushBox(-(towerHalf + 3.5), 11.75, -f3LandingCenterZ, 7, 0.5, f3LandingLen, true, theme.f3);
+  pushBox(towerHalf + 3.5, 11.75, f3LandingCenterZ, 7, 0.5, f3LandingLen, true, theme.f3);
+  pushStair(-(towerHalf + 4.2), -(f3StairStartZ - f3StairLen / 2), 4.6, f3StairLen, 6, 12, 'z', 1, theme.f3);
+  pushStair(towerHalf + 4.2, f3StairStartZ - f3StairLen / 2, 4.6, f3StairLen, 6, 12, 'z', -1, theme.f3);
 
   // Floor 3 Cover Parapets
-  pushBox(0, 12.8, -(towerHalf - 0.4), 7, 1.6, 0.7);
-  pushBox(0, 12.8, towerHalf - 0.4, 7, 1.6, 0.7);
-  pushBox(-36.4, 12.8, -7.2, 0.7, 1.6, 6);
-  pushBox(-36.4, 12.8, 7.2, 0.7, 1.6, 6);
-  pushBox(36.4, 12.8, -7.2, 0.7, 1.6, 6);
-  pushBox(36.4, 12.8, 7.2, 0.7, 1.6, 6);
+  pushBox(0, 12.8, -(towerHalf - 0.4), Math.round(7 * S), 1.6, 0.7);
+  pushBox(0, 12.8, towerHalf - 0.4, Math.round(7 * S), 1.6, 0.7);
 
-  // Floor 1 Support Pillars under Center Hub
+  // Floor 1 Center Pillars + Secret Under-Tower Shadow Vault
   const pilOff = hubHalf - 1.2;
   pushBox(-pilOff, 2.75, -pilOff, 2.2, 5.5, 2.2);
   pushBox(pilOff, 2.75, -pilOff, 2.2, 5.5, 2.2);
   pushBox(-pilOff, 2.75, pilOff, 2.2, 5.5, 2.2);
   pushBox(pilOff, 2.75, pilOff, 2.2, 5.5, 2.2);
 
-  // =========================================================
-  // SECRET HIDING SPOTS (FLOOR 1)
-  // =========================================================
-  // 1) Secret Under-Tower Shadow Vault (center ground floor, dark ambush room with staggered doorways!)
-  const vaultWallW = hubSize - 7.5;
-  pushBox(-2.2, 2.75, -(pilOff), vaultWallW, 5.5, 1.1);
-  pushBox(2.2, 2.75, pilOff, vaultWallW, 5.5, 1.1);
-  pushBox(-(pilOff), 2.75, 2.2, 1.1, 5.5, vaultWallW);
-  pushBox(pilOff, 2.75, -2.2, 1.1, 5.5, vaultWallW);
+  const vaultWallW = Math.max(6, hubSize - 7.5);
+  pushBox(-2.0, 2.75, -pilOff, vaultWallW, 5.5, 1.1);
+  pushBox(2.0, 2.75, pilOff, vaultWallW, 5.5, 1.1);
+  pushBox(-pilOff, 2.75, 2.0, 1.1, 5.5, vaultWallW);
+  pushBox(pilOff, 2.75, -2.0, 1.1, 5.5, vaultWallW);
   clearZones.push({ minX: -hubHalf - 2, maxX: hubHalf + 2, minZ: -hubHalf - 2, maxZ: hubHalf + 2 });
 
-  // 2) 4 Secret Corner Ambush Rooms (enclosed nooks tucked in perimeter corners with narrow entry & peek slit!)
+  // 4 Secret Corner Ambush Rooms (enclosed hideouts with roof & firing peek slit)
   const cornerSpecs = [
     { sx: -1, sz: -1 }, { sx: 1, sz: 1 }, { sx: 1, sz: -1 }, { sx: -1, sz: 1 }
   ];
   for (const cs of cornerSpecs) {
-    const cx = cs.sx * 53;
-    const cz = cs.sz * 53;
-    // Front low wall + upper header leaves a sneaky peek/fire slit at y = 1.4..2.5!
-    pushBox(cx, 0.7, cs.sz * 47.5, 10, 1.4, 1.0);
-    pushBox(cx, 4.0, cs.sz * 47.5, 10, 2.8, 1.0);
-    // Side wall with a narrow 3.2-unit hidden doorway at the back corner!
-    pushBox(cs.sx * 47.5, 2.7, cs.sz * 51.2, 1.0, 5.4, 6.8);
-    // Roof slab over the corner hiding room so balcony players can't see inside!
-    pushBox(cx, 5.3, cz, 12, 0.5, 12);
-    clearZones.push({ minX: Math.min(cx - 7, cs.sx * 46), maxX: Math.max(cx + 7, cs.sx * 46), minZ: Math.min(cz - 7, cs.sz * 46), maxZ: Math.max(cz + 7, cs.sz * 46) });
+    const cx = cs.sx * (halfSize - 6.5);
+    const cz = cs.sz * (halfSize - 6.5);
+    pushBox(cx, 0.7, cs.sz * (halfSize - 11.8), 9.5, 1.4, 1.0);
+    pushBox(cx, 4.0, cs.sz * (halfSize - 11.8), 9.5, 2.8, 1.0);
+    pushBox(cs.sx * (halfSize - 11.8), 2.7, cs.sz * (halfSize - 8.2), 1.0, 5.4, 6.4);
+    pushBox(cx, 5.3, cz, 11.5, 0.5, 11.5);
+    clearZones.push({ minX: Math.min(cx - 7, cs.sx * (halfSize - 14)), maxX: Math.max(cx + 7, cs.sx * (halfSize - 14)), minZ: Math.min(cz - 7, cs.sz * (halfSize - 14)), maxZ: Math.max(cz + 7, cs.sz * (halfSize - 14)) });
   }
 
-  // 3) 2 Hidden Under-Balcony Shadow Bunkers (tucked beneath West & East Floor 2 overhangs!)
+  // 2 Hidden Under-Balcony Shadow Bunkers
   for (const side of [-1, 1]) {
-    const bx = side * (sideBalcX + 2.5);
-    const bz = (side === -1 ? 1 : -1) * (rng() < 0.5 ? 10 : -10);
-    pushBox(bx - side * 5.2, 2.75, bz, 1.0, 5.5, 8.5);
-    pushBox(bx, 2.75, bz + 4.5, 9.5, 5.5, 1.0);
-    pushBox(bx, 0.75, bz - 4.5, 6.2, 1.5, 1.0); // Low ambush peek wall + doorway gap
+    const bx = side * (sideBalcX + 1.5);
+    const bz = (side === -1 ? 1 : -1) * Math.round((rng() < 0.5 ? 9 : -9) * S);
+    pushBox(bx - side * 4.8, 2.75, bz, 1.0, 5.5, 8.0);
+    pushBox(bx, 2.75, bz + 4.2, 8.8, 5.5, 1.0);
+    pushBox(bx, 0.75, bz - 4.2, 5.6, 1.5, 1.0);
     clearZones.push({ minX: bx - 7, maxX: bx + 7, minZ: bz - 7, maxZ: bz + 7 });
   }
 
-  // Spawns (Floor 1 open lanes + Floor 2 balconies)
-  pushSpawn(0, 0, -45);
-  pushSpawn(0, 0, 45);
-  pushSpawn(-28, 0, -28);
-  pushSpawn(28, 0, 28);
-  pushSpawn(28, 0, -28);
-  pushSpawn(-28, 0, 28);
-  pushSpawn(-sideBalcX, 6, -10);
-  pushSpawn(sideBalcX, 6, 10);
-  pushSpawn(-8, 6, -nsBalcZ);
-  pushSpawn(8, 6, nsBalcZ);
+  // 10 Spawns
+  const spDiag = Math.round(25 * S);
+  const spNS = Math.round(halfSize - 14 * S);
+  pushSpawn(0, 0, -spNS);
+  pushSpawn(0, 0, spNS);
+  pushSpawn(-spDiag, 0, -spDiag);
+  pushSpawn(spDiag, 0, spDiag);
+  pushSpawn(spDiag, 0, -spDiag);
+  pushSpawn(-spDiag, 0, spDiag);
+  pushSpawn(-sideBalcX, 6, -Math.round(9 * S));
+  pushSpawn(sideBalcX, 6, Math.round(9 * S));
+  pushSpawn(-Math.round(7 * S), 6, -nsBalcZ);
+  pushSpawn(Math.round(7 * S), 6, nsBalcZ);
 
-  // 8 Chests (including chests hidden in Secret Corner Rooms & Under-Tower Vault!)
-  pushChest(-54, 0, -54, -51.5, -51.5, Math.PI * 0.25, false); // NW Secret Corner Room
-  pushChest(54, 0, 54, 51.5, 51.5, -Math.PI * 0.75, false);    // SE Secret Corner Room
-  pushChest(0, 0, 0, 2.4, 0, Math.PI * 0.5, false);            // Secret Under-Tower Center Vault!
-  pushChest(-(sideBalcX + 4), 6, 0, -(sideBalcX + 1), 0, Math.PI * 0.5, false);
-  pushChest(sideBalcX + 4, 6, 0, sideBalcX + 1, 0, -Math.PI * 0.5, false);
-  pushChest(0, 6, -(nsBalcZ + 3), 0, -(nsBalcZ), 0, false);
-  pushChest(0, 6, nsBalcZ + 3, 0, nsBalcZ, Math.PI, false);
-  pushChest(0, 12, 0, 0, 2.8, 0, true);                        // Floor 3 Gold High-Tier Chest
+  // 8 Chests (including Secret Corner Rooms & Under-Tower Vault)
+  pushChest(-(halfSize - 5.5), 0, -(halfSize - 5.5), -(halfSize - 8), -(halfSize - 8), Math.PI * 0.25, false);
+  pushChest(halfSize - 5.5, 0, halfSize - 5.5, halfSize - 8, halfSize - 8, -Math.PI * 0.75, false);
+  pushChest(0, 0, 0, 2.4, 0, Math.PI * 0.5, false);
+  pushChest(-(sideBalcX + 3), 6, 0, -sideBalcX, 0, Math.PI * 0.5, false);
+  pushChest(sideBalcX + 3, 6, 0, sideBalcX, 0, -Math.PI * 0.5, false);
+  pushChest(0, 6, -(nsBalcZ + 2.5), 0, -nsBalcZ, 0, false);
+  pushChest(0, 6, nsBalcZ + 2.5, 0, nsBalcZ, Math.PI, false);
+  pushChest(0, 12, 0, 0, 2.8, 0, true);
 
-  // Procedural Random Floor 1 Cover Walls, L-Bunkers & Pillars (strictly outside clearZones!)
-  const coverCount = 12 + Math.floor(rng() * 7);
+  // Procedural Random Floor 1 Cover Walls, L-Bunkers & Pillars
+  const coverCount = Math.round((12 + Math.floor(rng() * 7)) * S);
+  const covBound = Math.round(halfSize * 0.6);
   for (let i = 0; i < coverCount; i++) {
-    const cx = Math.round(randRange(-36, 36));
-    const cz = Math.round(randRange(-36, 36));
-    const shape = Math.floor(rng() * 3); // 0=wall, 1=L-cover, 2=pillar
+    const cx = Math.round(randRange(-covBound, covBound));
+    const cz = Math.round(randRange(-covBound, covBound));
+    const shape = Math.floor(rng() * 3);
     const horiz = rng() < 0.5;
     const w = shape === 2 ? 3.2 : (horiz ? randRange(6, 10) : 1.5);
     const d = shape === 2 ? 3.2 : (horiz ? 1.5 : randRange(6, 10));
@@ -371,7 +527,59 @@ function generateMapLayout(seed) {
     }
   }
 
-  return { seed, rot, theme, boxes, aabbs, platforms, ramps, stairs, chests, spawns };
+  return { seed, mode, mapSize, halfSize, fullSize, rot, theme, boxes, aabbs, platforms, ramps, stairs, chests, spawns, teamSpawns, bases };
+}
+
+// =========================================================
+// ANTI-STUCK CIRCLE-VS-AABB PHYSICS & RAYCASTING
+// =========================================================
+function resolveServerHorizontalCollision(map, x, y, z, r = 0.55) {
+  let rx = x;
+  let rz = z;
+  const feet = y + 0.72;
+  const head = y + 1.8;
+  const aabbs = map.aabbs;
+
+  for (let iter = 0; iter < 3; iter++) {
+    let pushed = false;
+    for (let i = 0; i < aabbs.length; i++) {
+      const b = aabbs[i];
+      if (head <= b.minY || feet >= b.maxY) continue;
+
+      const cx = Math.max(b.minX, Math.min(rx, b.maxX));
+      const cz = Math.max(b.minZ, Math.min(rz, b.maxZ));
+      const dx = rx - cx;
+      const dz = rz - cz;
+      const distSq = dx * dx + dz * dz;
+
+      if (distSq < r * r) {
+        pushed = true;
+        if (distSq > 1e-8) {
+          const dist = Math.sqrt(distSq);
+          const overlap = (r - dist) + 0.01;
+          rx += (dx / dist) * overlap;
+          rz += (dz / dist) * overlap;
+        } else {
+          // Deep inside AABB: push cleanly out to the nearest face
+          const penL = Math.abs(rx - b.minX);
+          const penR = Math.abs(b.maxX - rx);
+          const penN = Math.abs(rz - b.minZ);
+          const penS = Math.abs(b.maxZ - rz);
+          const m = Math.min(penL, penR, penN, penS);
+          if (m === penL) rx = b.minX - r - 0.02;
+          else if (m === penR) rx = b.maxX + r + 0.02;
+          else if (m === penN) rz = b.minZ - r - 0.02;
+          else rz = b.maxZ + r + 0.02;
+        }
+      }
+    }
+    if (!pushed) break;
+  }
+
+  const lim = map.halfSize - 1.6;
+  rx = Math.max(-lim, Math.min(lim, rx));
+  rz = Math.max(-lim, Math.min(lim, rz));
+  return { x: rx, z: rz };
 }
 
 function getServerGroundHeight(map, x, y, z) {
@@ -392,7 +600,6 @@ function getServerGroundHeight(map, x, y, z) {
   return ground;
 }
 
-// Fast 3D segment-vs-AABB raycast; returns null if clear LOS, or closest hit point { x, y, z, t }
 function raycastServerWorld(map, from, to) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -449,65 +656,51 @@ function raycastServerWorld(map, from, to) {
   }
 
   if (!hit) return null;
-  return {
-    x: from.x + dx * bestT,
-    y: from.y + dy * bestT,
-    z: from.z + dz * bestT,
-    t: bestT
-  };
+  return { x: from.x + dx * bestT, y: from.y + dy * bestT, z: from.z + dz * bestT, t: bestT };
 }
 
-function randomSpawn(map) {
-  const list = map.spawns;
+function randomSpawn(map, team = null) {
+  const list = (team === 0 || team === 1) && map.teamSpawns[team].length > 0
+    ? map.teamSpawns[team]
+    : map.spawns;
   return { ...list[Math.floor(Math.random() * list.length)] };
 }
 
-function wrapAngle(a) {
-  return Math.atan2(Math.sin(a), Math.cos(a));
-}
-
-function clampInt16(v) {
-  return Math.max(-32768, Math.min(32767, Math.round(v)));
-}
+function wrapAngle(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
+function clampInt16(v) { return Math.max(-32768, Math.min(32767, Math.round(v))); }
 
 function sanitizeUsername(raw, socketId) {
-  const cleaned = String(raw || '')
-    .replace(/[^a-zA-Z0-9_\-\s]/g, '')
-    .trim()
-    .slice(0, 16);
+  const cleaned = String(raw || '').replace(/[^a-zA-Z0-9_\-\s]/g, '').trim().slice(0, 16);
   return cleaned || `PLAYER-${socketId.slice(0, 4).toUpperCase()}`;
 }
 
 function rollChestWeapon(highTier) {
   if (highTier) {
-    // Floor 3 Gold Chest favors Legendary (4, 8) and Epic (2, 6, 7)
     const r = Math.random();
-    if (r < 0.25) return 4; // Hyper Railgun
-    if (r < 0.48) return 8; // Arc Shredder
-    if (r < 0.66) return 6; // Solar DMR
-    if (r < 0.84) return 7; // Plasma Minigun
-    return 2;               // Nova Scatter
+    if (r < 0.25) return 4;
+    if (r < 0.48) return 8;
+    if (r < 0.66) return 6;
+    if (r < 0.84) return 7;
+    return 2;
   }
-  // Standard chests roll across all 9 lootable weapons (1..9) with rarity weighting
   const r = Math.random();
-  if (r < 0.14) return 9; // Ion Pistol (Uncommon)
-  if (r < 0.28) return 1; // Twin Striker (Rare)
-  if (r < 0.42) return 3; // Vortex SMG (Rare)
-  if (r < 0.56) return 5; // Triple Pulse (Rare)
-  if (r < 0.68) return 2; // Nova Scatter (Epic)
-  if (r < 0.79) return 6; // Solar DMR (Epic)
-  if (r < 0.89) return 7; // Plasma Minigun (Epic)
-  if (r < 0.95) return 4; // Hyper Railgun (Legendary)
-  return 8;               // Arc Shredder (Legendary)
+  if (r < 0.14) return 9;
+  if (r < 0.28) return 1;
+  if (r < 0.42) return 3;
+  if (r < 0.56) return 5;
+  if (r < 0.68) return 2;
+  if (r < 0.79) return 6;
+  if (r < 0.89) return 7;
+  if (r < 0.95) return 4;
+  return 8;
 }
 
 // =========================================================
-// BINARY PACKING HELPERS (SLASHES GAME TRAFFIC BY ~95%+)
+// BINARY PACKING HELPERS
 // =========================================================
-function quantizePos(v) { return clampInt16(v * 20); } // 5cm precision
+function quantizePos(v) { return clampInt16(v * 20); }
 function quantizeYaw(a) { return clampInt16(wrapAngle(a) * 100); }
 
-// Pack changed player transforms: 9 bytes per moving player [uint8 slot, int16 x, int16 y, int16 z, int16 yaw]
 function buildDeltaStateBuffer(lobby) {
   const changed = [];
   for (const p of Object.values(lobby.players)) {
@@ -536,7 +729,6 @@ function buildDeltaStateBuffer(lobby) {
   return buf;
 }
 
-// Pack a single or multi-pellet laser shot: 1 byte slot + (3 + N*3) int16 coords (0.1u precision)
 function packBeamBuffer(shooterSlot, from, toList) {
   const count = Math.min(8, toList.length);
   const buf = Buffer.allocUnsafe(1 + (3 + count * 3) * 2);
@@ -555,13 +747,13 @@ function packBeamBuffer(shooterSlot, from, toList) {
   return buf;
 }
 
-// Strip server-only AI/delta fields when sending initial player roster
 function serializePlayerPublic(p) {
   return {
     id: p.id,
     slot: p.slot,
     name: p.name,
     isBot: !!p.isBot,
+    team: p.team,
     color: p.color,
     x: Math.round(p.x * 20) / 20,
     y: Math.round(p.y * 20) / 20,
@@ -582,34 +774,66 @@ function emitVitals(lobby, playersList) {
 }
 
 // =========================================================
-// MULTI-LOBBY MANAGER
+// MULTI-LOBBY MANAGER (PUBLIC & 6-DIGIT PRIVATE LOBBIES)
 // =========================================================
 const lobbies = new Map();
+const privateCodes = new Map(); // 6-digit string -> lobbyId
 let nextLobbyNumber = 1;
 
-function createLobby() {
+function generateUniquePrivateCode() {
+  for (let tries = 0; tries < 50; tries++) {
+    const code = String(100000 + Math.floor(Math.random() * 900000));
+    if (!privateCodes.has(code)) return code;
+  }
+  return String(100000 + (Date.now() % 900000));
+}
+
+function createLobby(opts = {}) {
   const num = nextLobbyNumber++;
   const id = `lobby_${num}`;
+  const gameMode = normalizeGameMode(opts.gameMode);
+  const mapSize = normalizeMapSize(opts.mapSize);
+  const minPlayers = getMinPlayersForMode(gameMode);
+  const maxPlayers = Math.max(minPlayers, Math.min(10, Number(opts.maxPlayers) || DEFAULT_MAX_LOBBY));
+  const isPrivate = !!opts.isPrivate;
+  const code = isPrivate ? generateUniquePrivateCode() : null;
+
   const mapSeed = Math.floor(Math.random() * 2147483646) + 1;
-  const map = generateMapLayout(mapSeed);
+  const map = generateMapLayout(mapSeed, { mode: gameMode, mapSize });
+
   const lobby = {
     id,
-    name: `ARENA #${num}`,
+    name: isPrivate ? `PRIVATE #${code}` : `${gameMode === 'base_defense' ? '5v5 BASE' : 'FFA'} ARENA #${num}`,
+    isPrivate,
+    code,
+    gameMode,
+    mapSize,
+    minPlayers,
+    maxPlayers,
     mapSeed,
     map,
     status: 'waiting', // 'waiting' | 'playing' | 'ended'
     createdAt: Date.now(),
-    countdownEndsAt: null, // Starts only when 2+ human players are present
+    countdownEndsAt: null,
     roundEndsAt: 0,
+    baseHp: [BASE_MAX_HP, BASE_MAX_HP],
     players: {},
-    slotMap: new Map(), // uint8 slot -> player
+    slotMap: new Map(),
     nextSlot: 0,
     chests: map.chests,
     droppedWeapons: {},
     nextDropSeq: 1
   };
   lobbies.set(id, lobby);
+  if (code) privateCodes.set(code, id);
   return lobby;
+}
+
+function deleteLobby(lobbyId) {
+  const lobby = lobbies.get(lobbyId);
+  if (!lobby) return;
+  if (lobby.code) privateCodes.delete(lobby.code);
+  lobbies.delete(lobbyId);
 }
 
 function allocateSlot(lobby) {
@@ -627,16 +851,28 @@ function getHumanPlayers(lobby) {
   return Object.values(lobby.players).filter(p => !p.isBot);
 }
 
-function findOrCreateOpenLobby() {
+function findOrCreatePublicLobby(gameMode) {
+  const gm = normalizeGameMode(gameMode);
   for (const lobby of lobbies.values()) {
-    if (lobby.status === 'waiting' && getHumanPlayers(lobby).length < MAX_LOBBY) {
+    if (!lobby.isPrivate && lobby.gameMode === gm && lobby.status === 'waiting' && getHumanPlayers(lobby).length < lobby.maxPlayers) {
       return lobby;
     }
   }
-  return createLobby();
+  return createLobby({ gameMode: gm, mapSize: 'medium', maxPlayers: DEFAULT_MAX_LOBBY, isPrivate: false });
 }
 
-function pickColorForLobby(lobby) {
+function pickTeamForLobby(lobby) {
+  if (lobby.gameMode !== 'base_defense') return null;
+  let c0 = 0, c1 = 0;
+  for (const p of Object.values(lobby.players)) {
+    if (p.team === 0) c0++;
+    else if (p.team === 1) c1++;
+  }
+  return c0 <= c1 ? 0 : 1;
+}
+
+function pickColorForLobby(lobby, team = null) {
+  if (team === 0 || team === 1) return TEAM_COLORS[team];
   const used = new Set(Object.values(lobby.players).map(p => p.color));
   const available = NEON_COLORS.filter(c => !used.has(c));
   const pool = available.length > 0 ? available : NEON_COLORS;
@@ -648,27 +884,31 @@ function serializeLobby(lobby) {
     id: p.id,
     name: p.name,
     color: p.color,
+    team: p.team,
     ready: !!p.ready
   }));
   const readyCount = humans.filter(p => p.ready).length;
   return {
     id: lobby.id,
     name: lobby.name,
+    isPrivate: lobby.isPrivate,
+    code: lobby.code,
+    gameMode: lobby.gameMode,
+    mapSize: lobby.mapSize,
     status: lobby.status,
-    maxPlayers: MAX_LOBBY,
-    minPlayers: MIN_READY_TO_START,
-    minReady: Math.max(MIN_READY_TO_START, humans.length),
+    maxPlayers: lobby.maxPlayers,
+    minPlayers: lobby.minPlayers,
+    minReady: Math.max(lobby.minPlayers, humans.length),
     readyCount,
     countdownRemainingMs: lobby.countdownEndsAt !== null ? Math.max(0, lobby.countdownEndsAt - Date.now()) : null,
     players: humans
   };
 }
 
-// Enforce: 2+ players required to run the 1-min timer; 2+ players & ALL present ready starts immediately
 function syncWaitingLobbyState(lobby) {
   if (!lobby || lobby.status !== 'waiting') return false;
   const humans = getHumanPlayers(lobby);
-  if (humans.length < MIN_READY_TO_START) {
+  if (humans.length < lobby.minPlayers) {
     lobby.countdownEndsAt = null;
     return false;
   }
@@ -688,8 +928,9 @@ function broadcastLobbyUpdate(lobby) {
 
 function spawnDroppedWeapon(lobby, weaponIdx, x, y, z, fromChest = false) {
   const id = `d${lobby.nextDropSeq++}`;
-  const clampedX = Math.max(-57.5, Math.min(57.5, Number(x) || 0));
-  const clampedZ = Math.max(-57.5, Math.min(57.5, Number(z) || 0));
+  const lim = lobby.map.halfSize - 2.0;
+  const clampedX = Math.max(-lim, Math.min(lim, Number(x) || 0));
+  const clampedZ = Math.max(-lim, Math.min(lim, Number(z) || 0));
   const safeY = getServerGroundHeight(lobby.map, clampedX, Math.max(0, Number(y) || 0) + 0.5, clampedZ);
 
   const drop = {
@@ -702,7 +943,6 @@ function spawnDroppedWeapon(lobby, weaponIdx, x, y, z, fromChest = false) {
     fromChest: !!fromChest
   };
   lobby.droppedWeapons[id] = drop;
-  // Compact tuple: [id, weaponIdx, x, y, z, fromChest?1:0]
   io.to(lobby.id).emit('ws', [drop.id, drop.weaponIdx, drop.x, drop.y, drop.z, drop.fromChest ? 1 : 0]);
   return drop;
 }
@@ -716,31 +956,31 @@ function removeDroppedWeapon(lobby, dropId) {
 
 function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false) {
   let botCounter = Object.values(lobby.players).filter(p => p.isBot).length;
-  let spawnIdxCursor = 0;
   const spawns = lobby.map.spawns;
-  const nextFreeSpawn = () => {
-    while (usedSpawnIndices.has(spawnIdxCursor) && spawnIdxCursor < spawns.length) {
-      spawnIdxCursor++;
-    }
-    return spawnIdxCursor < spawns.length
-      ? { ...spawns[spawnIdxCursor++] }
-      : randomSpawn(lobby.map);
-  };
+  let spawnIdxCursor = 0;
 
-  while (Object.keys(lobby.players).length < MAX_LOBBY) {
+  while (Object.keys(lobby.players).length < lobby.maxPlayers) {
     const slot = allocateSlot(lobby);
     const id = `b${slot}`;
-    const spawn = nextFreeSpawn();
+    const team = pickTeamForLobby(lobby);
+    let spawn;
+    if (team === 0 || team === 1) {
+      spawn = randomSpawn(lobby.map, team);
+    } else {
+      while (usedSpawnIndices.has(spawnIdxCursor) && spawnIdxCursor < spawns.length) spawnIdxCursor++;
+      spawn = spawnIdxCursor < spawns.length ? { ...spawns[spawnIdxCursor++] } : randomSpawn(lobby.map);
+    }
     const bot = {
       id,
       slot,
       name: BOT_NAMES[botCounter++ % BOT_NAMES.length],
       isBot: true,
-      color: pickColorForLobby(lobby),
+      team,
+      color: pickColorForLobby(lobby, team),
       x: spawn.x,
       y: spawn.y,
       z: spawn.z,
-      yaw: Math.random() * Math.PI * 2,
+      yaw: team === 0 ? 0 : (team === 1 ? Math.PI : Math.random() * Math.PI * 2),
       hp: 100,
       maxHp: 100,
       score: 0,
@@ -765,29 +1005,34 @@ function startLobbyMatch(lobby) {
   if (!lobby || lobby.status !== 'waiting') return;
   const humans = getHumanPlayers(lobby);
   if (humans.length === 0) {
-    lobbies.delete(lobby.id);
+    deleteLobby(lobby.id);
     return;
   }
 
   lobby.status = 'playing';
   lobby.roundEndsAt = Date.now() + ROUND_DURATION_MS;
+  lobby.baseHp = [BASE_MAX_HP, BASE_MAX_HP];
 
-  const spawns = lobby.map.spawns;
-  const shuffledIndices = spawns.map((_, idx) => idx).sort(() => Math.random() - 0.5);
   const usedSpawnIndices = new Set();
+  const teamCursors = [0, 0];
+  const shuffledFfa = lobby.map.spawns.map((_, idx) => idx).sort(() => Math.random() - 0.5);
 
   humans.forEach((p, idx) => {
-    const spIdx = shuffledIndices[idx % shuffledIndices.length];
-    usedSpawnIndices.add(spIdx);
-    const sp = spawns[spIdx];
-    p.x = sp.x;
-    p.y = sp.y;
-    p.z = sp.z;
-    p.yaw = Math.atan2(-sp.x, -sp.z);
-    p.hp = 100;
-    p.maxHp = 100;
-    p.score = 0;
-    p.kos = 0;
+    let sp;
+    if (lobby.gameMode === 'base_defense') {
+      const t = p.team === 1 ? 1 : 0;
+      const tList = lobby.map.teamSpawns[t];
+      sp = tList[teamCursors[t]++ % tList.length];
+      p.yaw = t === 0 ? Math.PI : 0; // Face center arena
+    } else {
+      const spIdx = shuffledFfa[idx % shuffledFfa.length];
+      usedSpawnIndices.add(spIdx);
+      sp = lobby.map.spawns[spIdx];
+      p.yaw = Math.atan2(-sp.x, -sp.z);
+    }
+    p.x = sp.x; p.y = sp.y; p.z = sp.z;
+    p.hp = 100; p.maxHp = 100;
+    p.score = 0; p.kos = 0;
     p.dead = false;
     p.weaponIdx = 0;
     p.inventory = [0];
@@ -811,37 +1056,110 @@ function startLobbyMatch(lobby) {
   io.to(lobby.id).emit('matchStart', {
     lobbyId: lobby.id,
     lobbyName: lobby.name,
+    gameMode: lobby.gameMode,
+    mapSize: lobby.mapSize,
     mapSeed: lobby.mapSeed,
     roundRemainingMs: ROUND_DURATION_MS,
+    baseHp: lobby.baseHp,
     players: publicPlayers,
     chests: lobby.chests.map(c => c.openUntil),
     droppedWeapons: Object.values(lobby.droppedWeapons).map(d => [d.id, d.weaponIdx, d.x, d.y, d.z, d.fromChest ? 1 : 0])
   });
 }
 
-function endLobbyRound(lobby) {
+function endLobbyRound(lobby, forcedWinningTeam = null) {
   if (!lobby || lobby.status !== 'playing') return;
   lobby.status = 'ended';
 
-  const sorted = Object.values(lobby.players).sort((a, b) => (b.score - a.score) || (b.kos - a.kos));
-  const top = sorted[0] || { name: 'CHAMPION', color: '#00ffff', score: 0, kos: 0 };
+  const all = Object.values(lobby.players);
+  const sorted = all.sort((a, b) => (b.score - a.score) || (b.kos - a.kos));
 
-  io.to(lobby.id).emit('ro', {
-    winner: {
-      name: top.name,
-      color: top.color,
-      score: top.score,
-      kos: top.kos
-    },
-    standings: sorted.slice(0, 5).map(p => [p.name, p.color, p.score, p.kos])
-  });
-
-  // Clean up ended lobby automatically after a short grace window
-  setTimeout(() => {
-    if (lobbies.get(lobby.id) === lobby) {
-      lobbies.delete(lobby.id);
+  if (lobby.gameMode === 'base_defense') {
+    let winTeam = forcedWinningTeam;
+    if (winTeam === null) {
+      if (lobby.baseHp[0] !== lobby.baseHp[1]) {
+        winTeam = lobby.baseHp[0] > lobby.baseHp[1] ? 0 : 1;
+      } else {
+        const s0 = all.filter(p => p.team === 0).reduce((acc, p) => acc + p.score, 0);
+        const s1 = all.filter(p => p.team === 1).reduce((acc, p) => acc + p.score, 0);
+        winTeam = s0 >= s1 ? 0 : 1;
+      }
     }
+    const teamPlayers = sorted.filter(p => p.team === winTeam);
+    const mvp = teamPlayers[0] || sorted[0] || { name: 'CHAMPION', color: TEAM_COLORS[winTeam], score: 0, kos: 0 };
+
+    io.to(lobby.id).emit('ro', {
+      gameMode: 'base_defense',
+      winningTeam: winTeam,
+      winningTeamName: TEAM_NAMES[winTeam],
+      baseHp: lobby.baseHp,
+      winner: {
+        name: mvp.name,
+        color: TEAM_COLORS[winTeam],
+        score: mvp.score,
+        kos: mvp.kos
+      },
+      standings: sorted.slice(0, 6).map(p => [p.name, p.color, p.score, p.kos])
+    });
+  } else {
+    const top = sorted[0] || { name: 'CHAMPION', color: '#00ffff', score: 0, kos: 0 };
+    io.to(lobby.id).emit('ro', {
+      gameMode: 'ffa',
+      winner: {
+        name: top.name,
+        color: top.color,
+        score: top.score,
+        kos: top.kos
+      },
+      standings: sorted.slice(0, 5).map(p => [p.name, p.color, p.score, p.kos])
+    });
+  }
+
+  setTimeout(() => {
+    if (lobbies.get(lobby.id) === lobby) deleteLobby(lobby.id);
   }, 15000);
+}
+
+function addHumanToLobby(socket, lobby, rawUsername) {
+  const slot = allocateSlot(lobby);
+  const name = sanitizeUsername(rawUsername, socket.id);
+  const team = pickTeamForLobby(lobby);
+  const spawn = randomSpawn(lobby.map, team);
+
+  const p = {
+    id: socket.id,
+    slot,
+    name,
+    isBot: false,
+    team,
+    ready: false,
+    color: pickColorForLobby(lobby, team),
+    x: spawn.x,
+    y: spawn.y,
+    z: spawn.z,
+    yaw: 0,
+    hp: 100,
+    maxHp: 100,
+    score: 0,
+    kos: 0,
+    dead: false,
+    weaponIdx: 0,
+    inventory: [0],
+    _lx: null, _ly: null, _lz: null, _lyaw: null
+  };
+  lobby.players[socket.id] = p;
+  lobby.slotMap.set(slot, p);
+
+  socket.data.lobbyId = lobby.id;
+  socket.join(lobby.id);
+
+  syncWaitingLobbyState(lobby);
+
+  socket.emit('lobbyJoined', {
+    selfId: socket.id,
+    lobby: serializeLobby(lobby)
+  });
+  broadcastLobbyUpdate(lobby);
 }
 
 function removePlayerFromLobby(socket) {
@@ -861,7 +1179,7 @@ function removePlayerFromLobby(socket) {
 
   const remainingHumans = getHumanPlayers(lobby).length;
   if (remainingHumans === 0) {
-    lobbies.delete(lobbyId);
+    deleteLobby(lobbyId);
     return;
   }
 
@@ -909,7 +1227,6 @@ function handleKO(lobby, attacker, victim, headshot) {
   victim.weaponIdx = 0;
 
   const RESPAWN_MS = 2500;
-  // Compact KO packet: [attackerSlot|-1, victimSlot, headshot?1:0, respawnMs]
   io.to(lobby.id).emit('ko', [
     attacker ? attacker.slot : -1,
     victim.slot,
@@ -920,8 +1237,8 @@ function handleKO(lobby, attacker, victim, headshot) {
   emitVitals(lobby, attacker ? [victim, attacker] : [victim]);
 
   setTimeout(() => {
-    if (!lobbies.has(lobby.id) || !lobby.players[victim.id]) return;
-    const spawn = randomSpawn(lobby.map);
+    if (!lobbies.has(lobby.id) || !lobby.players[victim.id] || lobby.status !== 'playing') return;
+    const spawn = randomSpawn(lobby.map, victim.team);
     victim.x = spawn.x;
     victim.y = spawn.y;
     victim.z = spawn.z;
@@ -933,56 +1250,70 @@ function handleKO(lobby, attacker, victim, headshot) {
     victim._ly = quantizePos(victim.y);
     victim._lz = quantizePos(victim.z);
     victim._lyaw = quantizeYaw(victim.yaw);
-    // Compact respawn packet: [slot, x, y, z, hp]
     io.to(lobby.id).emit('rp', [victim.slot, victim.x, victim.y, victim.z, victim.hp]);
   }, RESPAWN_MS);
 }
 
+function applyBaseDamage(lobby, attacker, targetTeam, rawDmg) {
+  if (!lobby || lobby.status !== 'playing' || lobby.gameMode !== 'base_defense') return;
+  if (targetTeam !== 0 && targetTeam !== 1) return;
+  if (attacker && attacker.team === targetTeam) return; // No friendly fire on own base
+
+  const dmg = Math.min(110, Math.max(1, Math.round(Number(rawDmg) || 15)));
+  lobby.baseHp[targetTeam] = Math.max(0, lobby.baseHp[targetTeam] - dmg);
+  if (attacker) {
+    attacker.score += Math.max(5, Math.round(dmg * 0.5));
+    emitVitals(lobby, [attacker]);
+  }
+  io.to(lobby.id).emit('bh', [lobby.baseHp[0], lobby.baseHp[1], targetTeam]);
+
+  if (lobby.baseHp[targetTeam] <= 0) {
+    endLobbyRound(lobby, 1 - targetTeam);
+  }
+}
+
 // =========================================================
-// SOCKET.IO CONNECTION & COMPACT EVENTS
+// SOCKET.IO CONNECTION & EVENTS
 // =========================================================
 io.on('connection', (socket) => {
+  // Public matchmaking by game mode
   socket.on('joinLobby', (payload = {}) => {
     if (socket.data.lobbyId) removePlayerFromLobby(socket);
+    const lobby = findOrCreatePublicLobby(payload.gameMode);
+    addHumanToLobby(socket, lobby, payload.username);
+  });
 
-    const lobby = findOrCreateOpenLobby();
-    const slot = allocateSlot(lobby);
-    const name = sanitizeUsername(payload.username, socket.id);
-    const spawn = randomSpawn(lobby.map);
-
-    const p = {
-      id: socket.id,
-      slot,
-      name,
-      isBot: false,
-      ready: false,
-      color: pickColorForLobby(lobby),
-      x: spawn.x,
-      y: spawn.y,
-      z: spawn.z,
-      yaw: 0,
-      hp: 100,
-      maxHp: 100,
-      score: 0,
-      kos: 0,
-      dead: false,
-      weaponIdx: 0,
-      inventory: [0],
-      _lx: null, _ly: null, _lz: null, _lyaw: null
-    };
-    lobby.players[socket.id] = p;
-    lobby.slotMap.set(slot, p);
-
-    socket.data.lobbyId = lobby.id;
-    socket.join(lobby.id);
-
-    syncWaitingLobbyState(lobby);
-
-    socket.emit('lobbyJoined', {
-      selfId: socket.id,
-      lobby: serializeLobby(lobby)
+  // Host a custom 6-digit private lobby
+  socket.on('hostPrivateLobby', (payload = {}) => {
+    if (socket.data.lobbyId) removePlayerFromLobby(socket);
+    const lobby = createLobby({
+      isPrivate: true,
+      gameMode: payload.gameMode,
+      mapSize: payload.mapSize,
+      maxPlayers: payload.maxPlayers
     });
-    broadcastLobbyUpdate(lobby);
+    addHumanToLobby(socket, lobby, payload.username);
+  });
+
+  // Join an existing 6-digit private lobby
+  socket.on('joinPrivateLobby', (payload = {}) => {
+    if (socket.data.lobbyId) removePlayerFromLobby(socket);
+    const code = String(payload.code || '').replace(/\D/g, '').slice(0, 6);
+    const lobbyId = privateCodes.get(code);
+    const lobby = lobbyId ? lobbies.get(lobbyId) : null;
+    if (!lobby) {
+      socket.emit('lobbyError', 'Invalid 6-digit lobby code.');
+      return;
+    }
+    if (lobby.status !== 'waiting') {
+      socket.emit('lobbyError', 'That match has already started.');
+      return;
+    }
+    if (getHumanPlayers(lobby).length >= lobby.maxPlayers) {
+      socket.emit('lobbyError', 'That private lobby is full.');
+      return;
+    }
+    addHumanToLobby(socket, lobby, payload.username);
   });
 
   socket.on('toggleReady', () => {
@@ -996,8 +1327,6 @@ io.on('connection', (socket) => {
 
     p.ready = !p.ready;
     broadcastLobbyUpdate(lobby);
-
-    // Start immediately only if 2+ players are present AND ALL present players are ready
     syncWaitingLobbyState(lobby);
   });
 
@@ -1005,7 +1334,7 @@ io.on('connection', (socket) => {
     removePlayerFromLobby(socket);
   });
 
-  // Compact 8-byte binary move: [int16 qx, int16 qy, int16 qz, int16 qyaw]
+  // Compact 8-byte binary move
   socket.on('m', (raw) => {
     const lobby = getPlayingLobby(socket);
     if (!lobby) return;
@@ -1013,13 +1342,14 @@ io.on('connection', (socket) => {
     if (!p || p.dead) return;
     const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
     if (buf.byteLength < 8) return;
-    p.x = Math.max(-59, Math.min(59, buf.readInt16LE(0) / 20));
+    const lim = lobby.map.halfSize - 1.2;
+    p.x = Math.max(-lim, Math.min(lim, buf.readInt16LE(0) / 20));
     p.y = Math.max(0, Math.min(30, buf.readInt16LE(2) / 20));
-    p.z = Math.max(-59, Math.min(59, buf.readInt16LE(4) / 20));
+    p.z = Math.max(-lim, Math.min(lim, buf.readInt16LE(4) / 20));
     p.yaw = buf.readInt16LE(6) / 100;
   });
 
-  // Compact batched binary laser shot: [int16 fx, fy, fz, tx1, ty1, tz1, ...]
+  // Compact batched binary laser shot
   socket.on('b', (raw) => {
     const lobby = getPlayingLobby(socket);
     if (!lobby) return;
@@ -1028,15 +1358,13 @@ io.on('connection', (socket) => {
     const inBuf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
     if (inBuf.byteLength < 12 || inBuf.byteLength > 60) return;
 
-    // Prepend 1-byte shooter slot and relay raw binary directly (zero JSON parse/stringify!)
     const outBuf = Buffer.allocUnsafe(1 + inBuf.byteLength);
     outBuf.writeUInt8(p.slot, 0);
     inBuf.copy(outBuf, 1);
     socket.to(lobby.id).emit('b', outBuf);
   });
 
-  // Compact hit tuple: [targetSlot, damage, headshotFlag, kbx*100, kby*100, kbz*100]
-  const WEAPON_RANGES = [48, 44, 26, 34, 92, 58, 78, 40, 22, 46]; // Per-weapon max range (+4u latency tolerance)
+  // Compact player hit tuple: [targetSlot, damage, headshotFlag, kbx*100, kby*100, kbz*100]
   socket.on('h', (arr) => {
     if (!Array.isArray(arr) || arr.length < 3) return;
     const lobby = getPlayingLobby(socket);
@@ -1044,8 +1372,8 @@ io.on('connection', (socket) => {
     const attacker = lobby.players[socket.id];
     const victim = lobby.slotMap.get(arr[0]);
     if (!attacker || !victim || victim.dead) return;
+    if (lobby.gameMode === 'base_defense' && attacker.team === victim.team) return; // No friendly fire
 
-    // Enforce max weapon range so out-of-range shots cannot damage far-away players
     const maxRange = (WEAPON_RANGES[attacker.weaponIdx || 0] || 48) + 4;
     const dist = Math.hypot(victim.x - attacker.x, victim.y - attacker.y, victim.z - attacker.z);
     if (dist > maxRange) return;
@@ -1066,8 +1394,10 @@ io.on('connection', (socket) => {
         kb ? Math.round(kb.z * 100) : 0
       ]);
     } else if (kb) {
-      victim.x = Math.max(-57, Math.min(57, victim.x + kb.x * 2.6));
-      victim.z = Math.max(-57, Math.min(57, victim.z + kb.z * 2.6));
+      // Anti-stuck collision resolution on bot knockback so bots never get pushed into walls
+      const pushed = resolveServerHorizontalCollision(lobby.map, victim.x + kb.x * 2.6, victim.y, victim.z + kb.z * 2.6, 0.55);
+      victim.x = pushed.x;
+      victim.z = pushed.z;
     }
 
     if (victim.hp <= 0) {
@@ -1075,6 +1405,24 @@ io.on('connection', (socket) => {
     } else {
       emitVitals(lobby, [victim, attacker]);
     }
+  });
+
+  // Base Core hit in 5v5 Base Defense: [targetTeam, damage]
+  socket.on('bh', (arr) => {
+    if (!Array.isArray(arr) || arr.length < 2) return;
+    const lobby = getPlayingLobby(socket);
+    if (!lobby || lobby.gameMode !== 'base_defense') return;
+    const attacker = lobby.players[socket.id];
+    if (!attacker || attacker.dead) return;
+    const targetTeam = Number(arr[0]);
+    const base = lobby.map.bases[targetTeam];
+    if (!base || attacker.team === targetTeam) return;
+
+    const maxRange = (WEAPON_RANGES[attacker.weaponIdx || 0] || 48) + 6;
+    const dist = Math.hypot(base.x - attacker.x, (base.y + 2.5) - (attacker.y + 1.5), base.z - attacker.z);
+    if (dist > maxRange) return;
+
+    applyBaseDamage(lobby, attacker, targetTeam, arr[1]);
   });
 
   socket.on('fd', (dmg) => {
@@ -1108,7 +1456,6 @@ io.on('connection', (socket) => {
     spawnDroppedWeapon(lobby, weaponIdx, chest.dropX, chest.y, chest.dropZ, true);
   });
 
-  // Collect dropped weapon into multi-weapon inventory (no forced drop of current weapon)
   socket.on('pw', (dropId) => {
     const lobby = getPlayingLobby(socket);
     if (!lobby) return;
@@ -1121,7 +1468,7 @@ io.on('connection', (socket) => {
     if (dist > 4.5) return;
 
     if (!Array.isArray(p.inventory)) p.inventory = [0];
-    if (p.inventory.includes(drop.weaponIdx)) return; // Already carrying this weapon
+    if (p.inventory.includes(drop.weaponIdx)) return;
 
     removeDroppedWeapon(lobby, dropId);
     p.inventory.push(drop.weaponIdx);
@@ -1130,26 +1477,22 @@ io.on('connection', (socket) => {
     socket.emit('we', [p.weaponIdx, p.inventory]);
   });
 
-  // Switch active weapon among collected inventory
   socket.on('sw', (weaponIdx) => {
     const lobby = getPlayingLobby(socket);
     if (!lobby) return;
     const p = lobby.players[socket.id];
     if (!p || p.dead || !Array.isArray(p.inventory)) return;
     const idx = Number(weaponIdx);
-    if (p.inventory.includes(idx)) {
-      p.weaponIdx = idx;
-    }
+    if (p.inventory.includes(idx)) p.weaponIdx = idx;
   });
 
-  // Optional manual drop of currently held non-basic weapon (G key)
   socket.on('dw', () => {
     const lobby = getPlayingLobby(socket);
     if (!lobby) return;
     const p = lobby.players[socket.id];
     if (!p || p.dead || !Array.isArray(p.inventory)) return;
     const cur = p.weaponIdx || 0;
-    if (cur === 0) return; // Never drop the basic weapon
+    if (cur === 0) return;
     p.inventory = p.inventory.filter(w => w !== cur);
     if (!p.inventory.includes(0)) p.inventory.unshift(0);
     p.weaponIdx = p.inventory[p.inventory.length - 1];
@@ -1163,46 +1506,43 @@ io.on('connection', (socket) => {
 });
 
 // =========================================================
-// SERVER TICK (~12 Hz): LOBBY TIMERS + PER-LOBBY BOT AI + DELTA SYNC
+// SERVER TICK (~12 Hz): LOBBY TIMERS + BOT AI + DELTA SYNC
 // =========================================================
 setInterval(() => {
   const now = Date.now();
-  const botStep = 0.24 * (TICK_MS / 50); // Preserve identical bot walk speed at 12 Hz
+  const botStep = 0.24 * (TICK_MS / 50);
 
   for (const lobby of lobbies.values()) {
     if (lobby.status === 'ended') {
-      if (getHumanPlayers(lobby).length === 0) lobbies.delete(lobby.id);
+      if (getHumanPlayers(lobby).length === 0) deleteLobby(lobby.id);
       continue;
     }
 
     if (lobby.status === 'waiting') {
       const humans = getHumanPlayers(lobby);
       if (humans.length === 0) {
-        lobbies.delete(lobby.id);
+        deleteLobby(lobby.id);
         continue;
       }
-      if (humans.length >= MIN_READY_TO_START && lobby.countdownEndsAt !== null && now >= lobby.countdownEndsAt) {
+      if (humans.length >= lobby.minPlayers && lobby.countdownEndsAt !== null && now >= lobby.countdownEndsAt) {
         startLobbyMatch(lobby);
       }
       continue;
     }
 
-    // End match when 5-minute round timer expires
     if (lobby.roundEndsAt && now >= lobby.roundEndsAt) {
       endLobbyRound(lobby);
       continue;
     }
 
-    // Active playing lobby
     const list = Object.values(lobby.players);
+    const roamLim = lobby.map.halfSize - 6;
 
     // Expire old dropped weapons
     for (const dropId of Object.keys(lobby.droppedWeapons)) {
       const d = lobby.droppedWeapons[dropId];
       const ttl = d.weaponIdx === 0 ? 25000 : 60000;
-      if (now - d.createdAt > ttl) {
-        removeDroppedWeapon(lobby, dropId);
-      }
+      if (now - d.createdAt > ttl) removeDroppedWeapon(lobby, dropId);
     }
 
     for (const bot of list) {
@@ -1211,22 +1551,36 @@ setInterval(() => {
       const dxT = bot.targetX - bot.x;
       const dzT = bot.targetZ - bot.z;
       if (Math.hypot(dxT, dzT) < 2.5 || Math.random() < 0.025) {
-        if (bot.y >= 5) {
-          bot.targetX = Math.max(-52, Math.min(52, bot.x + (Math.random() - 0.5) * 20));
-          bot.targetZ = Math.max(-50, Math.min(50, bot.z + (Math.random() - 0.5) * 20));
+        if (lobby.gameMode === 'base_defense' && Math.random() < 0.55) {
+          // Push toward enemy base!
+          const enemyBase = lobby.map.bases[1 - bot.team];
+          bot.targetX = enemyBase.x + (Math.random() - 0.5) * 24;
+          bot.targetZ = enemyBase.z + (bot.team === 0 ? -8 : 8) + (Math.random() - 0.5) * 14;
+        } else if (bot.y >= 5) {
+          bot.targetX = Math.max(-roamLim, Math.min(roamLim, bot.x + (Math.random() - 0.5) * 20));
+          bot.targetZ = Math.max(-roamLim, Math.min(roamLim, bot.z + (Math.random() - 0.5) * 20));
         } else {
-          bot.targetX = (Math.random() - 0.5) * 106;
-          bot.targetZ = (Math.random() - 0.5) * 106;
+          bot.targetX = (Math.random() - 0.5) * (roamLim * 1.8);
+          bot.targetZ = (Math.random() - 0.5) * (roamLim * 1.8);
         }
       }
 
       const angle = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
-      bot.x = Math.max(-57, Math.min(57, bot.x + Math.sin(angle) * botStep));
-      bot.z = Math.max(-57, Math.min(57, bot.z + Math.cos(angle) * botStep));
+      const rawNx = bot.x + Math.sin(angle) * botStep;
+      const rawNz = bot.z + Math.cos(angle) * botStep;
+      // Anti-stuck collision resolution so bots slide cleanly around walls and never get stuck
+      const resolved = resolveServerHorizontalCollision(lobby.map, rawNx, bot.y, rawNz, 0.55);
+      if (Math.hypot(resolved.x - bot.x, resolved.z - bot.z) < botStep * 0.25) {
+        // Blocked by wall -> pick a fresh patrol target immediately
+        bot.targetX = (Math.random() - 0.5) * (roamLim * 1.7);
+        bot.targetZ = (Math.random() - 0.5) * (roamLim * 1.7);
+      }
+      bot.x = resolved.x;
+      bot.z = resolved.z;
       bot.y = getServerGroundHeight(lobby.map, bot.x, bot.y + 0.5, bot.z);
       bot.yaw = angle;
 
-      // Bots can collect additional non-basic dropped weapons they walk over
+      // Bots collect non-basic dropped weapons
       for (const dropId of Object.keys(lobby.droppedWeapons)) {
         const d = lobby.droppedWeapons[dropId];
         if (!Array.isArray(bot.inventory)) bot.inventory = [0];
@@ -1238,12 +1592,13 @@ setInterval(() => {
         }
       }
 
-      // Find closest living enemy in this lobby with unobstructed line-of-sight (never shoot through walls)
+      // Find closest living enemy with clear LOS (respecting teams in Base Defense!)
       const botEye = { x: bot.x, y: bot.y + 1.4, z: bot.z };
       let nearest = null;
       let bestDist = 30;
       for (const other of list) {
         if (other.id === bot.id || other.dead) continue;
+        if (lobby.gameMode === 'base_defense' && other.team === bot.team) continue;
         const d = Math.hypot(other.x - bot.x, other.y - bot.y, other.z - bot.z);
         if (d >= bestDist) continue;
         const targetChest = { x: other.x, y: other.y + 1.3, z: other.z };
@@ -1291,6 +1646,10 @@ setInterval(() => {
               Math.round(kb.y * 100),
               Math.round(kb.z * 100)
             ]);
+          } else {
+            const pushed = resolveServerHorizontalCollision(lobby.map, nearest.x + kb.x * 2.2, nearest.y, nearest.z + kb.z * 2.2, 0.55);
+            nearest.x = pushed.x;
+            nearest.z = pushed.z;
           }
 
           if (nearest.hp <= 0) {
@@ -1299,10 +1658,23 @@ setInterval(() => {
             emitVitals(lobby, [nearest, bot]);
           }
         }
+      } else if (lobby.gameMode === 'base_defense' && now - bot.lastShot > 1100 + Math.random() * 500) {
+        // If no enemy player nearby, shoot the enemy Base Core if in range & LOS!
+        const enemyTeam = 1 - bot.team;
+        const enemyBase = lobby.map.bases[enemyTeam];
+        if (enemyBase) {
+          const baseTarget = { x: enemyBase.x, y: enemyBase.y + 2.6, z: enemyBase.z };
+          const dBase = Math.hypot(baseTarget.x - bot.x, baseTarget.y - botEye.y, baseTarget.z - bot.z);
+          if (dBase < 34 && raycastServerWorld(lobby.map, botEye, baseTarget) === null) {
+            bot.lastShot = now;
+            bot.yaw = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
+            io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, botEye, [baseTarget]));
+            applyBaseDamage(lobby, bot, enemyTeam, 16);
+          }
+        }
       }
     }
 
-    // Broadcast ONLY changed quantized transforms in compact 9-byte/entity binary
     const deltaBuf = buildDeltaStateBuffer(lobby);
     if (deltaBuf) {
       io.to(lobby.id).emit('s', deltaBuf);
