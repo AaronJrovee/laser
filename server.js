@@ -709,14 +709,15 @@ function buildDeltaStateBuffer(lobby) {
     const qy = quantizePos(p.y);
     const qz = quantizePos(p.z);
     const qyaw = quantizeYaw(p.yaw);
-    if (p._lx !== qx || p._ly !== qy || p._lz !== qz || p._lyaw !== qyaw) {
-      p._lx = qx; p._ly = qy; p._lz = qz; p._lyaw = qyaw;
+    const qf = p.crouching ? 1 : 0;
+    if (p._lx !== qx || p._ly !== qy || p._lz !== qz || p._lyaw !== qyaw || p._lf !== qf) {
+      p._lx = qx; p._ly = qy; p._lz = qz; p._lyaw = qyaw; p._lf = qf;
       changed.push(p);
     }
   }
   if (changed.length === 0) return null;
 
-  const buf = Buffer.allocUnsafe(changed.length * 9);
+  const buf = Buffer.allocUnsafe(changed.length * 10);
   let off = 0;
   for (const p of changed) {
     buf.writeUInt8(p.slot, off);
@@ -724,7 +725,8 @@ function buildDeltaStateBuffer(lobby) {
     buf.writeInt16LE(p._ly, off + 3);
     buf.writeInt16LE(p._lz, off + 5);
     buf.writeInt16LE(p._lyaw, off + 7);
-    off += 9;
+    buf.writeUInt8(p._lf || 0, off + 9);
+    off += 10;
   }
   return buf;
 }
@@ -764,6 +766,7 @@ function serializePlayerPublic(p) {
     score: p.score,
     kos: p.kos,
     dead: !!p.dead,
+    crouching: !!p.crouching,
     weaponIdx: p.weaponIdx || 0
   };
 }
@@ -985,13 +988,17 @@ function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false) {
       maxHp: 100,
       score: 0,
       kos: 0,
+      deaths: 0,
       dead: false,
+      crouching: false,
+      lastDamagedAt: 0,
+      _lastHealAt: 0,
       weaponIdx: 0,
       inventory: [0],
       targetX: spawn.x,
       targetZ: spawn.z,
       lastShot: 0,
-      _lx: null, _ly: null, _lz: null, _lyaw: null
+      _lx: null, _ly: null, _lz: null, _lyaw: null, _lf: null
     };
     lobby.players[id] = bot;
     lobby.slotMap.set(slot, bot);
@@ -1032,14 +1039,18 @@ function startLobbyMatch(lobby) {
     }
     p.x = sp.x; p.y = sp.y; p.z = sp.z;
     p.hp = 100; p.maxHp = 100;
-    p.score = 0; p.kos = 0;
+    p.score = 0; p.kos = 0; p.deaths = 0;
     p.dead = false;
+    p.crouching = false;
+    p.lastDamagedAt = 0;
+    p._lastHealAt = 0;
     p.weaponIdx = 0;
     p.inventory = [0];
     p._lx = quantizePos(p.x);
     p._ly = quantizePos(p.y);
     p._lz = quantizePos(p.z);
     p._lyaw = quantizeYaw(p.yaw);
+    p._lf = 0;
   });
 
   fillLobbyWithBots(lobby, usedSpawnIndices, false);
@@ -1142,10 +1153,14 @@ function addHumanToLobby(socket, lobby, rawUsername) {
     maxHp: 100,
     score: 0,
     kos: 0,
+    deaths: 0,
     dead: false,
+    crouching: false,
+    lastDamagedAt: 0,
+    _lastHealAt: 0,
     weaponIdx: 0,
     inventory: [0],
-    _lx: null, _ly: null, _lz: null, _lyaw: null
+    _lx: null, _ly: null, _lz: null, _lyaw: null, _lf: null
   };
   lobby.players[socket.id] = p;
   lobby.slotMap.set(slot, p);
@@ -1204,6 +1219,8 @@ function getPlayingLobby(socket) {
 function handleKO(lobby, attacker, victim, headshot) {
   if (!lobby || victim.dead) return;
   victim.dead = true;
+  victim.crouching = false;
+  victim.deaths = (victim.deaths || 0) + 1;
   if (attacker) {
     attacker.score += 100;
     attacker.kos += 1;
@@ -1226,7 +1243,8 @@ function handleKO(lobby, attacker, victim, headshot) {
   victim.inventory = [0];
   victim.weaponIdx = 0;
 
-  const RESPAWN_MS = 2500;
+  // Escalating respawn time after each death (+1.5s per death, capped at 15s)
+  const RESPAWN_MS = Math.min(15000, 2500 + (victim.deaths - 1) * 1500);
   io.to(lobby.id).emit('ko', [
     attacker ? attacker.slot : -1,
     victim.slot,
@@ -1244,12 +1262,15 @@ function handleKO(lobby, attacker, victim, headshot) {
     victim.z = spawn.z;
     victim.hp = victim.maxHp;
     victim.dead = false;
+    victim.crouching = false;
+    victim.lastDamagedAt = 0;
     victim.weaponIdx = 0;
     victim.inventory = [0];
     victim._lx = quantizePos(victim.x);
     victim._ly = quantizePos(victim.y);
     victim._lz = quantizePos(victim.z);
     victim._lyaw = quantizeYaw(victim.yaw);
+    victim._lf = 0;
     io.to(lobby.id).emit('rp', [victim.slot, victim.x, victim.y, victim.z, victim.hp]);
   }, RESPAWN_MS);
 }
@@ -1334,7 +1355,7 @@ io.on('connection', (socket) => {
     removePlayerFromLobby(socket);
   });
 
-  // Compact 8-byte binary move
+  // Compact 10-byte binary move (includes crouch flag)
   socket.on('m', (raw) => {
     const lobby = getPlayingLobby(socket);
     if (!lobby) return;
@@ -1347,6 +1368,7 @@ io.on('connection', (socket) => {
     p.y = Math.max(0, Math.min(30, buf.readInt16LE(2) / 20));
     p.z = Math.max(-lim, Math.min(lim, buf.readInt16LE(4) / 20));
     p.yaw = buf.readInt16LE(6) / 100;
+    p.crouching = buf.byteLength >= 10 ? !!(buf.readInt16LE(8) & 1) : false;
   });
 
   // Compact batched binary laser shot
@@ -1383,6 +1405,7 @@ io.on('connection', (socket) => {
     const kb = arr.length >= 6 ? { x: arr[3] / 100, y: arr[4] / 100, z: arr[5] / 100 } : null;
 
     victim.hp = Math.max(0, victim.hp - dmg);
+    victim.lastDamagedAt = Date.now();
     attacker.score += isHead ? 25 : 10;
 
     if (!victim.isBot) {
@@ -1431,6 +1454,7 @@ io.on('connection', (socket) => {
     const p = lobby.players[socket.id];
     if (!p || p.dead) return;
     p.hp = Math.max(0, p.hp - Math.min(80, Number(dmg) || 0));
+    p.lastDamagedAt = Date.now();
     socket.emit('dm', [p.hp, 0, 0, 0, 0]);
     if (p.hp <= 0) {
       handleKO(lobby, null, p, false);
@@ -1538,6 +1562,18 @@ setInterval(() => {
     const list = Object.values(lobby.players);
     const roamLim = lobby.map.halfSize - 6;
 
+    // Small passive heals over time for any player/bot out of combat for 3.5s
+    const healedList = [];
+    for (const p of list) {
+      if (p.dead || p.hp >= p.maxHp) continue;
+      if (now - (p.lastDamagedAt || 0) >= 3500 && now - (p._lastHealAt || 0) >= 750) {
+        p.hp = Math.min(p.maxHp, p.hp + 2);
+        p._lastHealAt = now;
+        healedList.push(p);
+      }
+    }
+    if (healedList.length > 0) emitVitals(lobby, healedList);
+
     // Expire old dropped weapons
     for (const dropId of Object.keys(lobby.droppedWeapons)) {
       const d = lobby.droppedWeapons[dropId];
@@ -1592,16 +1628,26 @@ setInterval(() => {
         }
       }
 
-      // Find closest living enemy with clear LOS (respecting teams in Base Defense!)
+      // Find closest living enemy STRICTLY within bot's forward Field of View (110° cone) & clear LOS
+      const BOT_FOV_COS = Math.cos(55 * Math.PI / 180);
+      const botFwdX = Math.sin(bot.yaw);
+      const botFwdZ = Math.cos(bot.yaw);
       const botEye = { x: bot.x, y: bot.y + 1.4, z: bot.z };
       let nearest = null;
       let bestDist = 30;
       for (const other of list) {
         if (other.id === bot.id || other.dead) continue;
         if (lobby.gameMode === 'base_defense' && other.team === bot.team) continue;
-        const d = Math.hypot(other.x - bot.x, other.y - bot.y, other.z - bot.z);
+        const dx = other.x - bot.x;
+        const dz = other.z - bot.z;
+        const d = Math.hypot(dx, other.y - bot.y, dz);
         if (d >= bestDist) continue;
-        const targetChest = { x: other.x, y: other.y + 1.3, z: other.z };
+        const hDist = Math.hypot(dx, dz);
+        if (hDist > 0.5) {
+          const fovDot = (dx * botFwdX + dz * botFwdZ) / hDist;
+          if (fovDot < BOT_FOV_COS) continue;
+        }
+        const targetChest = { x: other.x, y: other.y + (other.crouching ? 0.78 : 1.3), z: other.z };
         if (raycastServerWorld(lobby.map, botEye, targetChest) === null) {
           bestDist = d;
           nearest = other;
@@ -1611,14 +1657,15 @@ setInterval(() => {
       if (nearest && now - bot.lastShot > 950 + Math.random() * 600) {
         bot.lastShot = now;
         bot.yaw = Math.atan2(nearest.x - bot.x, nearest.z - bot.z);
-        const hitChance = bestDist < 14 ? 0.55 : 0.3;
+        const crouchPenalty = nearest.crouching ? 0.65 : 1.0;
+        const hitChance = (bestDist < 14 ? 0.55 : 0.3) * crouchPenalty;
         const didHit = Math.random() < hitChance;
         const spread = didHit ? 0.25 : 2.2;
 
         const from = botEye;
         let to = {
           x: nearest.x + (Math.random() - 0.5) * spread,
-          y: nearest.y + 1.25 + (Math.random() - 0.5) * (didHit ? 0.3 : 0.6),
+          y: nearest.y + (nearest.crouching ? 0.78 : 1.25) + (Math.random() - 0.5) * (didHit ? 0.3 : 0.6),
           z: nearest.z + (Math.random() - 0.5) * spread
         };
         const wallHit = raycastServerWorld(lobby.map, from, to);
@@ -1630,9 +1677,10 @@ setInterval(() => {
         io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, from, [to]));
 
         if (actualHit) {
-          const headshot = Math.random() < 0.15;
+          const headshot = Math.random() < (nearest.crouching ? 0.08 : 0.15);
           const dmg = headshot ? 24 : 12;
           nearest.hp = Math.max(0, nearest.hp - dmg);
+          nearest.lastDamagedAt = now;
           bot.score += headshot ? 25 : 10;
 
           const len = Math.max(0.1, Math.hypot(nearest.x - bot.x, nearest.z - bot.z));
@@ -1659,17 +1707,23 @@ setInterval(() => {
           }
         }
       } else if (lobby.gameMode === 'base_defense' && now - bot.lastShot > 1100 + Math.random() * 500) {
-        // If no enemy player nearby, shoot the enemy Base Core if in range & LOS!
+        // If no enemy player nearby, shoot the enemy Base Core if in FOV, range & LOS!
         const enemyTeam = 1 - bot.team;
         const enemyBase = lobby.map.bases[enemyTeam];
         if (enemyBase) {
-          const baseTarget = { x: enemyBase.x, y: enemyBase.y + 2.6, z: enemyBase.z };
-          const dBase = Math.hypot(baseTarget.x - bot.x, baseTarget.y - botEye.y, baseTarget.z - bot.z);
-          if (dBase < 34 && raycastServerWorld(lobby.map, botEye, baseTarget) === null) {
-            bot.lastShot = now;
-            bot.yaw = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
-            io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, botEye, [baseTarget]));
-            applyBaseDamage(lobby, bot, enemyTeam, 16);
+          const bdx = enemyBase.x - bot.x;
+          const bdz = enemyBase.z - bot.z;
+          const bhDist = Math.hypot(bdx, bdz);
+          const inBaseFov = bhDist <= 0.5 || ((bdx * botFwdX + bdz * botFwdZ) / bhDist >= BOT_FOV_COS);
+          if (inBaseFov) {
+            const baseTarget = { x: enemyBase.x, y: enemyBase.y + 2.6, z: enemyBase.z };
+            const dBase = Math.hypot(baseTarget.x - bot.x, baseTarget.y - botEye.y, baseTarget.z - bot.z);
+            if (dBase < 34 && raycastServerWorld(lobby.map, botEye, baseTarget) === null) {
+              bot.lastShot = now;
+              bot.yaw = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
+              io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, botEye, [baseTarget]));
+              applyBaseDamage(lobby, bot, enemyTeam, 16);
+            }
           }
         }
       }

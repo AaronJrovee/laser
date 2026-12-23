@@ -538,6 +538,40 @@
       color: #00ffff;
       box-shadow: 0 0 10px rgba(0, 255, 255, 0.25);
     }
+    #stance-badge {
+      position: absolute; top: 82px; left: 256px;
+      display: none;
+      background: rgba(0, 0, 0, 0.78);
+      border: 1px solid #ffdd44;
+      border-radius: 4px;
+      padding: 4px 9px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      color: #ffdd44;
+      box-shadow: 0 0 10px rgba(255, 221, 68, 0.3);
+    }
+    /* Dramatic 3-2-1 End-of-Round Countdown */
+    #end-countdown {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.6);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 128px;
+      font-weight: 900;
+      letter-spacing: 6px;
+      color: #ff2a55;
+      text-shadow: 0 0 28px #ff2a55, 0 0 64px #ff0044, 0 0 10px #ffffff;
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.16s cubic-bezier(0.18, 0.89, 0.32, 1.28), opacity 0.22s ease;
+    }
+    #end-countdown.pop {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.0);
+    }
 
     /* Top-Center 5-Minute Round Timer */
     #round-timer {
@@ -1093,7 +1127,7 @@
     <button class="menu-btn" id="btn-online">PLAY ONLINE</button>
     <button class="menu-btn offline" id="btn-offline">OFFLINE MODE</button>
     <div id="controls-hint">
-      WASD: Move &amp; Strafe &nbsp;|&nbsp; SHIFT: Sprint Boost &nbsp;|&nbsp; SPACE: Jump &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
+      WASD: Move &amp; Strafe &nbsp;|&nbsp; SHIFT: Crouch / Slow Crawl &nbsp;|&nbsp; SHIFT+SPACE: Roll &nbsp;|&nbsp; SPACE: Jump &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
       LEFT CLICK: Shoot &nbsp;|&nbsp; R: Reload &nbsp;|&nbsp; 1-9 / SCROLL / Q: Switch Weapon &nbsp;|&nbsp; G: Drop &nbsp;|&nbsp; ESC: Settings
     </div>
     <div id="status-msg"></div>
@@ -1269,6 +1303,8 @@
     </div>
 
     <div id="floor-badge">FLOOR 1 — ARENA</div>
+    <div id="stance-badge">CROUCH</div>
+    <div id="end-countdown">3</div>
 
     <div id="base-hud">
       <div class="base-bar-box team0">
@@ -1307,8 +1343,8 @@
     <div id="interact-prompt"></div>
 
     <div id="hud-controls">
-      WASD: Move &bull; SHIFT: Boost &bull; SPACE: Jump &bull; MOUSE: Look<br/>
-      CLICK: Shoot &bull; E: Swap Weapon &bull; ESC: Pause &amp; Settings
+      WASD: Move &bull; SHIFT: Crouch / Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>
+      CLICK: Shoot &bull; R: Reload &bull; 1-9/SCROLL: Switch &bull; ESC: Pause &amp; Settings
     </div>
 
     <div id="weapon-hotbar"></div>
@@ -1548,16 +1584,30 @@
     const BASE_HIT_MESHES = [];
 
     // =========================================================
-    // DEEP, SATISFYING WEB AUDIO SYNTH ENGINE
+    // DEEP, EXPLOSIVE WEB AUDIO SYNTH ENGINE
     // =========================================================
     let audioCtx = null;
     let noiseBuffer = null;
+    let sfxMaster = null;
 
     function initAudio() {
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        // Pre-build short white noise buffer for tactile punch transients
-        const len = Math.floor(audioCtx.sampleRate * 0.25);
+        // Master dynamics compressor so deep sub-bass and explosive hits stay tight & loud without clipping
+        const comp = audioCtx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-14, audioCtx.currentTime);
+        comp.knee.setValueAtTime(16, audioCtx.currentTime);
+        comp.ratio.setValueAtTime(6, audioCtx.currentTime);
+        comp.attack.setValueAtTime(0.003, audioCtx.currentTime);
+        comp.release.setValueAtTime(0.14, audioCtx.currentTime);
+        const masterGain = audioCtx.createGain();
+        masterGain.gain.setValueAtTime(0.92, audioCtx.currentTime);
+        comp.connect(masterGain);
+        masterGain.connect(audioCtx.destination);
+        sfxMaster = comp;
+
+        // Pre-build 0.8s white noise buffer for explosive rumbles & crisp transients
+        const len = Math.floor(audioCtx.sampleRate * 0.8);
         noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
         const data = noiseBuffer.getChannelData(0);
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
@@ -1567,7 +1617,7 @@
     }
 
     function playFilteredTone(freqStart, freqEnd, duration, type = 'sawtooth', gainVal = 0.16, filterStart = 1200, filterEnd = 180, delay = 0) {
-      if (!audioCtx) return;
+      if (!audioCtx || !sfxMaster) return;
       const t0 = audioCtx.currentTime + delay;
       const osc = audioCtx.createOscillator();
       const filter = audioCtx.createBiquadFilter();
@@ -1575,160 +1625,204 @@
 
       osc.type = type;
       osc.frequency.setValueAtTime(freqStart, t0);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(22, freqEnd), t0 + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration);
 
       filter.type = 'lowpass';
-      filter.Q.setValueAtTime(2.2, t0);
+      filter.Q.setValueAtTime(2.6, t0);
       filter.frequency.setValueAtTime(filterStart, t0);
-      filter.frequency.exponentialRampToValueAtTime(Math.max(40, filterEnd), t0 + duration);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(35, filterEnd), t0 + duration);
 
       gain.gain.setValueAtTime(0.001, t0);
-      gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.006);
+      gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.004);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(sfxMaster);
       osc.start(t0);
       osc.stop(t0 + duration + 0.02);
     }
 
-    function playSubPunch(freqStart, freqEnd, duration, gainVal = 0.24, delay = 0) {
-      if (!audioCtx) return;
+    function playSubPunch(freqStart, freqEnd, duration, gainVal = 0.28, delay = 0) {
+      if (!audioCtx || !sfxMaster) return;
       const t0 = audioCtx.currentTime + delay;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freqStart, t0);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(24, freqEnd), t0 + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration);
 
       gain.gain.setValueAtTime(0.001, t0);
-      gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.005);
+      gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.004);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
 
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(sfxMaster);
       osc.start(t0);
       osc.stop(t0 + duration + 0.02);
     }
 
-    function playNoiseBurst(duration, cutoff, gainVal = 0.09, delay = 0) {
-      if (!audioCtx || !noiseBuffer) return;
+    function playNoiseBurst(duration, cutoff, gainVal = 0.12, delay = 0, filterType = 'lowpass', q = 1.0) {
+      if (!audioCtx || !noiseBuffer || !sfxMaster) return;
       const t0 = audioCtx.currentTime + delay;
       const src = audioCtx.createBufferSource();
       src.buffer = noiseBuffer;
       const filter = audioCtx.createBiquadFilter();
-      filter.type = 'lowpass';
+      filter.type = filterType;
+      filter.Q.setValueAtTime(q, t0);
       filter.frequency.setValueAtTime(cutoff, t0);
-      filter.frequency.exponentialRampToValueAtTime(Math.max(80, cutoff * 0.2), t0 + duration);
+      if (filterType === 'lowpass') {
+        filter.frequency.exponentialRampToValueAtTime(Math.max(55, cutoff * 0.14), t0 + duration);
+      }
       const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(gainVal, t0);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(gainVal, t0 + 0.004);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(sfxMaster);
       src.start(t0);
-      src.stop(t0 + duration + 0.01);
+      src.stop(t0 + duration + 0.02);
     }
 
     const SFX = {
       shoot: (weaponIdx = 0) => {
         if (weaponIdx === 4) {
-          // Hyper Railgun: deep seismic energy cannon
-          playSubPunch(140, 28, 0.36, 0.32);
-          playFilteredTone(300, 44, 0.34, 'sawtooth', 0.2, 1600, 140);
-          playFilteredTone(150, 32, 0.32, 'triangle', 0.2, 700, 90);
-          playNoiseBurst(0.14, 1400, 0.14);
+          // Hyper Railgun: seismic deep cannon detonation + plasma tail
+          playSubPunch(125, 22, 0.48, 0.46);
+          playFilteredTone(240, 34, 0.44, 'sawtooth', 0.28, 1500, 95);
+          playFilteredTone(110, 26, 0.46, 'triangle', 0.26, 520, 65);
+          playNoiseBurst(0.28, 1300, 0.24);
+          playNoiseBurst(0.05, 3200, 0.12, 0, 'bandpass', 1.4);
         } else if (weaponIdx === 8) {
-          // Arc Shredder: massive 8-beam shock shotgun boom
-          playSubPunch(135, 30, 0.29, 0.34);
-          playFilteredTone(230, 46, 0.26, 'sawtooth', 0.21, 1300, 140);
-          playNoiseBurst(0.15, 1350, 0.16);
+          // Arc Shredder: massive bass shock-shotgun blast
+          playSubPunch(130, 24, 0.38, 0.48);
+          playFilteredTone(195, 36, 0.34, 'sawtooth', 0.26, 1250, 100);
+          playNoiseBurst(0.26, 1150, 0.26);
+          playNoiseBurst(0.07, 2400, 0.14, 0, 'bandpass', 1.2);
         } else if (weaponIdx === 2) {
-          // Nova Scatter: heavy bass shotgun blast
-          playSubPunch(155, 36, 0.24, 0.30);
-          playFilteredTone(260, 58, 0.22, 'sawtooth', 0.18, 1200, 160);
-          playNoiseBurst(0.11, 1200, 0.14);
+          // Nova Scatter: heavy concussive shotgun boom
+          playSubPunch(140, 28, 0.32, 0.42);
+          playFilteredTone(220, 44, 0.28, 'sawtooth', 0.23, 1100, 115);
+          playNoiseBurst(0.20, 1050, 0.22);
         } else if (weaponIdx === 6) {
-          // Solar DMR: punchy long-range rifle crack
-          playSubPunch(150, 40, 0.21, 0.28);
-          playFilteredTone(340, 74, 0.20, 'sawtooth', 0.17, 1700, 190);
-          playNoiseBurst(0.06, 1700, 0.10);
+          // Solar DMR: heavy tactical rifle crack + deep thump
+          playSubPunch(138, 32, 0.26, 0.36);
+          playFilteredTone(290, 56, 0.24, 'sawtooth', 0.20, 1650, 140);
+          playNoiseBurst(0.11, 1800, 0.16);
         } else if (weaponIdx === 7) {
-          // Plasma Minigun: deep mechanical rotary thump
-          playSubPunch(145, 52, 0.075, 0.20);
-          playFilteredTone(310, 95, 0.07, 'sawtooth', 0.11, 1100, 220);
-          playNoiseBurst(0.025, 1300, 0.06);
+          // Plasma Minigun: deep rotary cannon thud
+          playSubPunch(128, 40, 0.10, 0.28);
+          playFilteredTone(250, 72, 0.095, 'sawtooth', 0.14, 1000, 170);
+          playNoiseBurst(0.045, 1200, 0.10);
         } else if (weaponIdx === 3) {
-          // Vortex SMG: tight punchy low-mid pulse
-          playSubPunch(175, 55, 0.085, 0.19);
-          playFilteredTone(420, 120, 0.08, 'sawtooth', 0.11, 1300, 260);
-          playNoiseBurst(0.028, 1600, 0.05);
+          // Vortex SMG: tight punchy sub-pulse
+          playSubPunch(155, 44, 0.10, 0.26);
+          playFilteredTone(340, 92, 0.095, 'sawtooth', 0.14, 1250, 210);
+          playNoiseBurst(0.04, 1600, 0.08);
         } else if (weaponIdx === 9) {
-          // Ion Pistol: crisp snappy sidearm
-          playSubPunch(185, 60, 0.11, 0.22);
-          playFilteredTone(460, 135, 0.10, 'triangle', 0.14, 1600, 280);
-          playNoiseBurst(0.03, 1700, 0.06);
+          // Ion Pistol: crisp deep-bodied sidearm snap
+          playSubPunch(165, 46, 0.14, 0.30);
+          playFilteredTone(390, 105, 0.13, 'triangle', 0.18, 1550, 220);
+          playNoiseBurst(0.05, 1900, 0.10);
         } else {
-          // Pulse Carbine, Twin Striker, Triple Pulse: warm deep laser thump
-          playSubPunch(165, 44, 0.14, 0.24);
-          playFilteredTone(380, 92, 0.13, 'sawtooth', 0.14, 1400, 210);
-          playNoiseBurst(0.04, 1500, 0.07);
+          // Pulse Carbine, Twin Striker, Triple Pulse: deep kinetic plasma punch
+          playSubPunch(150, 34, 0.18, 0.34);
+          playFilteredTone(310, 68, 0.16, 'sawtooth', 0.18, 1350, 160);
+          playNoiseBurst(0.07, 1500, 0.12);
         }
       },
       reloadStart: () => {
-        playSubPunch(140, 70, 0.09, 0.15);
-        playFilteredTone(260, 170, 0.10, 'triangle', 0.10, 900, 320);
+        playSubPunch(125, 58, 0.11, 0.20);
+        playFilteredTone(230, 145, 0.11, 'triangle', 0.12, 850, 260);
+        playNoiseBurst(0.04, 1400, 0.06, 0.02, 'bandpass', 2.0);
       },
       reloadDone: () => {
-        playSubPunch(190, 90, 0.08, 0.18);
-        playFilteredTone(380, 620, 0.11, 'triangle', 0.13, 1500, 700, 0.03);
+        playSubPunch(175, 72, 0.10, 0.24);
+        playFilteredTone(320, 520, 0.11, 'triangle', 0.14, 1500, 650, 0.025);
+        playNoiseBurst(0.03, 2800, 0.08, 0.02, 'bandpass', 2.5);
       },
-      hit: () => {
-        // Satisfying warm low-mid impact thock
-        playSubPunch(220, 90, 0.075, 0.18);
-        playFilteredTone(540, 260, 0.065, 'triangle', 0.15, 1400, 400);
+      // Distinct hit sound when USER hits an enemy TARGET
+      hitTarget: (isHead = false) => {
+        if (isHead) {
+          // Visceral heavy bass confirm + sharp metallic-crystal crit snap
+          playSubPunch(170, 48, 0.18, 0.34);
+          playNoiseBurst(0.035, 3600, 0.16, 0, 'bandpass', 2.8);
+          playFilteredTone(640, 960, 0.09, 'triangle', 0.17, 2600, 1100);
+          playFilteredTone(960, 1280, 0.13, 'sine', 0.14, 3000, 1400, 0.04);
+        } else {
+          // Tight, rewarding target impact thock + crisp hitmarker click
+          playSubPunch(185, 68, 0.095, 0.26);
+          playNoiseBurst(0.028, 2800, 0.13, 0, 'bandpass', 2.4);
+          playFilteredTone(460, 220, 0.07, 'triangle', 0.15, 1600, 420);
+        }
       },
-      head: () => {
-        // Deep bass confirm + rich warm harmonic chime
-        playSubPunch(190, 62, 0.14, 0.24);
-        playFilteredTone(520, 780, 0.1, 'triangle', 0.18, 2000, 900);
-        playFilteredTone(780, 1170, 0.14, 'sine', 0.16, 2400, 1200, 0.055);
+      // Distinct hit sound when USER is hit by an enemy or fall
+      hitUser: (isHead = false) => {
+        // Heavy, visceral first-person armor thud + low rumble
+        playSubPunch(98, 24, 0.28, 0.44);
+        playNoiseBurst(0.18, 380, 0.24);
+        playFilteredTone(145, 42, 0.22, 'sawtooth', 0.16, 480, 90);
+        if (isHead) {
+          // Extra shield-crack transient when user takes a headshot
+          playNoiseBurst(0.06, 1900, 0.16, 0, 'bandpass', 1.8);
+          playFilteredTone(320, 110, 0.15, 'triangle', 0.14, 1100, 260);
+        }
       },
-      hurt: () => {
-        // Heavy low thud
-        playSubPunch(115, 34, 0.22, 0.28);
-        playNoiseBurst(0.14, 420, 0.14);
+      hit: () => SFX.hitTarget(false),
+      head: () => SFX.hitTarget(true),
+      hurt: () => SFX.hitUser(false),
+      roll: () => {
+        // Deep tactical dodge-roll burst whoosh + low kinetic thump
+        playSubPunch(115, 36, 0.20, 0.30);
+        playNoiseBurst(0.22, 680, 0.16, 0, 'lowpass', 1.2);
+        playFilteredTone(180, 75, 0.18, 'triangle', 0.10, 620, 160);
+      },
+      countdown: (sec) => {
+        if (sec === 1) {
+          // Intense final-second lock-in pulse
+          playSubPunch(145, 38, 0.34, 0.40);
+          playFilteredTone(440, 220, 0.26, 'triangle', 0.18, 1600, 420);
+          playNoiseBurst(0.06, 1800, 0.09, 0, 'bandpass', 2.0);
+        } else {
+          // Deep resonant 3 / 2 countdown boom
+          playSubPunch(115, 34, 0.28, 0.34);
+          playFilteredTone(260, 130, 0.22, 'triangle', 0.15, 1100, 280);
+        }
       },
       chest: () => {
         // Deep mechanical unlatch + warm resonant power chord
-        playSubPunch(150, 58, 0.16, 0.22);
-        playFilteredTone(260, 390, 0.18, 'triangle', 0.16, 1100, 600, 0.04);
-        playFilteredTone(390, 585, 0.24, 'triangle', 0.15, 1400, 700, 0.12);
+        playSubPunch(140, 48, 0.20, 0.30);
+        playNoiseBurst(0.08, 900, 0.10);
+        playFilteredTone(240, 360, 0.18, 'triangle', 0.16, 1100, 560, 0.04);
+        playFilteredTone(360, 540, 0.25, 'triangle', 0.15, 1400, 680, 0.12);
       },
       pickup: () => {
-        // Tactile weapon lock-in + warm confirm
-        playSubPunch(195, 78, 0.1, 0.22);
-        playFilteredTone(340, 510, 0.12, 'triangle', 0.15, 1300, 650, 0.045);
+        // Tactile weapon lock-in + deep confirm
+        playSubPunch(180, 66, 0.12, 0.26);
+        playNoiseBurst(0.035, 2200, 0.08, 0, 'bandpass', 2.2);
+        playFilteredTone(320, 480, 0.12, 'triangle', 0.15, 1300, 620, 0.04);
       },
       switch: () => {
-        playSubPunch(160, 95, 0.06, 0.14);
-        playFilteredTone(420, 620, 0.06, 'triangle', 0.09, 1200, 500);
+        playSubPunch(150, 82, 0.07, 0.16);
+        playFilteredTone(380, 540, 0.065, 'triangle', 0.10, 1200, 480);
       },
       ko: () => {
-        // Deep cinematic bass drop + power-down sweep
-        playSubPunch(160, 26, 0.55, 0.34);
-        playFilteredTone(220, 34, 0.52, 'sawtooth', 0.18, 850, 80);
-        playNoiseBurst(0.22, 520, 0.12);
+        // Massive cinematic sub-bass detonation + filtered debris rumble
+        playSubPunch(135, 20, 0.68, 0.50);
+        playFilteredTone(185, 26, 0.62, 'sawtooth', 0.24, 920, 65);
+        playNoiseBurst(0.45, 780, 0.28);
+        playNoiseBurst(0.14, 2100, 0.14, 0, 'bandpass', 1.2);
       },
       victory: () => {
-        // Warm celebratory sci-fi synth fanfare
-        playSubPunch(130, 65, 0.35, 0.24, 0);
-        playFilteredTone(261.6, 261.6, 0.22, 'triangle', 0.16, 1200, 600, 0);
-        playFilteredTone(329.6, 329.6, 0.22, 'triangle', 0.16, 1400, 700, 0.14);
-        playFilteredTone(392.0, 392.0, 0.24, 'triangle', 0.17, 1600, 800, 0.28);
-        playSubPunch(196, 98, 0.55, 0.28, 0.42);
-        playFilteredTone(523.2, 523.2, 0.65, 'triangle', 0.2, 2000, 900, 0.42);
+        // Deep cinematic cyber-brass triumph fanfare
+        playSubPunch(110, 55, 0.42, 0.34, 0);
+        playFilteredTone(220.0, 220.0, 0.26, 'sawtooth', 0.14, 900, 420, 0);
+        playFilteredTone(277.2, 277.2, 0.26, 'sawtooth', 0.14, 1050, 480, 0.15);
+        playFilteredTone(329.6, 329.6, 0.28, 'sawtooth', 0.15, 1200, 540, 0.30);
+        playSubPunch(165, 55, 0.72, 0.40, 0.45);
+        playFilteredTone(440.0, 440.0, 0.75, 'sawtooth', 0.18, 1600, 620, 0.45);
+        playFilteredTone(220.0, 220.0, 0.75, 'triangle', 0.18, 800, 320, 0.45);
       }
     };
 
@@ -2942,11 +3036,13 @@
       const neonMat  = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.color), transparent: true, opacity: 1 });
       const rifleMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0f, transparent: true, opacity: 1 });
 
-      // Legs
+      // Legs & Upper Body group (upperGroup drops & compresses when crouching to shrink hitbox!)
       const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.34), armorMat);
       legL.position.set(-0.22, 0.425, 0);
       const legR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.34), armorMat);
       legR.position.set(0.22, 0.425, 0);
+
+      const upperGroup = new THREE.Group();
 
       // Torso (hit target)
       const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.95, 0.48), armorMat);
@@ -2973,6 +3069,8 @@
       const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.85), rifleMat);
       rifle.position.set(0.46, 1.35, 0.45);
 
+      upperGroup.add(bodyMesh, chestNeon, shL, shR, headMesh, visor, rifle);
+
       // High-res Floating Nametag + HP Bar: only visible when player is on-screen & in line-of-sight
       const hpCanvas = document.createElement('canvas');
       hpCanvas.width = 320; hpCanvas.height = 84;
@@ -2988,13 +3086,16 @@
       hpSprite.position.set(0, 2.95, 0);
       hpSprite.visible = false;
 
-      group.add(legL, legR, bodyMesh, chestNeon, shL, shR, headMesh, visor, rifle, hpSprite);
+      group.add(legL, legR, upperGroup, hpSprite);
       group.position.set(p.x, p.y, p.z);
       scene.add(group);
 
       const ent = {
         data: p,
         group,
+        legL,
+        legR,
+        upperGroup,
         headMesh,
         bodyMesh,
         hpSprite,
@@ -3002,6 +3103,7 @@
         hpCtx,
         hpTex,
         materials: [armorMat, neonMat, rifleMat],
+        crouchAmt: 0,
         fadingOut: false,
         fadeTimer: 0,
         fadeStartY: p.y
@@ -3212,8 +3314,8 @@
       optMusic.value = mPct;
       optMusicVal.textContent = mPct + '%';
       hudControlsEl.innerHTML = settings.adMode === 'turn'
-        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT+A/D: Strafe &bull; 1-9/SCROLL: Switch<br/>SPACE: Jump &bull; CLICK: Shoot &bull; R: Reload &bull; G: Drop &bull; ESC: Settings'
-        : 'WASD: Move &amp; Strafe &bull; SHIFT: Boost &bull; 1-9/SCROLL/Q: Switch<br/>SPACE: Jump &bull; CLICK: Shoot &bull; R: Reload &bull; G: Drop &bull; ESC: Settings';
+        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll<br/>SPACE: Jump &bull; CLICK: Shoot &bull; R: Reload &bull; G: Drop &bull; ESC: Settings'
+        : 'WASD: Move &amp; Strafe &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll<br/>SPACE: Jump &bull; CLICK: Shoot &bull; R: Reload &bull; 1-9/SCROLL: Switch &bull; ESC: Settings';
     }
     syncSettingsUI();
 
@@ -3247,6 +3349,12 @@
 
     function startLocalKO(durationMs = 2500) {
       localPlayer.dead = true;
+      localPlayer.crouching = false;
+      localPlayer.crouchAmt = 0;
+      localPlayer.rollTimer = 0;
+      localPlayer.rollDelayTimer = 0;
+      localPlayer.rollCooldown = 0;
+      stanceBadgeEl.style.display = 'none';
       localKOStreak = 0;
       cancelReload();
       clearBurstTimers();
@@ -3261,6 +3369,10 @@
       document.getElementById('crosshair').style.opacity = '0';
       koRingProgressEl.style.strokeDashoffset = '0';
       koTimerNumEl.textContent = (durationMs / 1000).toFixed(1);
+      const koSubEl = document.getElementById('ko-sub');
+      koSubEl.textContent = durationMs > 2500
+        ? `RESPAWN DELAY INCREASED (${(durationMs / 1000).toFixed(1)}s) — WEAPON DROPPED`
+        : 'WEAPON DROPPED — RESPAWNING WITH PULSE CARBINE';
       koOverlayEl.classList.add('active');
     }
 
@@ -3280,10 +3392,20 @@
       vx: 0, vy: 0, vz: 0,
       yaw: 0, pitch: 0,
       hp: 100, maxHp: 100,
-      score: 0, kos: 0,
+      score: 0, kos: 0, deaths: 0,
       dead: false,
       onGround: false,
       peakY: 0,
+      crouching: false,
+      crouchAmt: 0,
+      rollTimer: 0,
+      rollDelayTimer: 0,
+      rollCooldown: 0,
+      rollDirX: 0,
+      rollDirZ: 0,
+      rollSide: 0,
+      lastDamagedAt: 0,
+      healAccum: 0,
       weaponIdx: 0,
       inventory: [0],
       ammoByWeapon: { 0: WEAPONS[0].magSize },
@@ -3930,7 +4052,7 @@
             const targetTeam = ud.team;
             const dmg = w.damage;
             flashHitmarker(false);
-            SFX.hit();
+            SFX.hitTarget(false);
             showHitText(dmg);
             spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, TEAM_COLORS[targetTeam], 10, 4.2, 7.0, 0.075, 0.3, 1.2);
             spawnShockwaveRing(hit.point.x, hit.point.y, hit.point.z, TEAM_COLORS[targetTeam], 0.14, 0.9, 0.22, false);
@@ -3947,12 +4069,12 @@
 
             flashHitmarker(isHead);
             if (isHead) {
-              SFX.head();
+              SFX.hitTarget(true);
               showHeadshotText(dmg);
               spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, '#ffdd00', 14, 4.6, 6.5, 0.08, 0.36, 1.5);
               spawnShockwaveRing(hit.point.x, hit.point.y, hit.point.z, '#ffdd00', 0.12, 1.15, 0.24, false);
             } else {
-              SFX.hit();
+              SFX.hitTarget(false);
               showHitText(dmg);
               spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, localPlayer.color, 9, 3.6, 7.5, 0.065, 0.28, 1.0);
             }
@@ -4034,11 +4156,11 @@
     // =========================================================
     // ANTI-STUCK CIRCLE-VS-AABB COLLISION & PHYSICS
     // =========================================================
-    function resolveHorizontalCollision(x, y, z, r = 0.55) {
+    function resolveHorizontalCollision(x, y, z, r = 0.55, height = 1.8) {
       let rx = x;
       let rz = z;
       const feet = y + 0.72;
-      const head = y + 1.8;
+      const head = y + height;
 
       for (let iter = 0; iter < 3; iter++) {
         let pushed = false;
@@ -4109,6 +4231,7 @@
     }
 
     const TURN_SPEED = 2.4;
+    const stanceBadgeEl = document.getElementById('stance-badge');
 
     function updateLocalPhysics(dt) {
       if (localPlayer.dead) return;
@@ -4122,59 +4245,125 @@
       let turnInput = 0;
 
       if (settings.adMode === 'strafe') {
-        // Optimal standard FPS: A/D strafe, Shift boosts speed; Left/Right arrows still turn (or Shift+Arrows strafe)
-        strafe = adInput + (shiftHeld ? arrowLR : 0);
-        if (!shiftHeld) turnInput = arrowLR;
+        strafe = adInput;
+        turnInput = arrowLR;
       } else {
-        // Optional classic mode: A/D & Left/Right turn, Shift+keys strafe
         const combinedLR = Math.max(-1, Math.min(1, adInput + arrowLR));
-        if (shiftHeld) strafe = combinedLR;
-        else turnInput = combinedLR;
+        turnInput = combinedLR;
       }
 
       if (turnInput !== 0) {
         localPlayer.yaw -= turnInput * TURN_SPEED * dt;
       }
 
-      const sprintMult = (settings.adMode === 'strafe' && shiftHeld) ? 1.28 : 1.0;
-      const baseSpeed = 9.5 * localPlayer.weapon.speedMult * sprintMult;
+      // Tick roll & recovery timers
+      if (localPlayer.rollTimer > 0) {
+        localPlayer.rollTimer = Math.max(0, localPlayer.rollTimer - dt);
+        if (localPlayer.rollTimer === 0) {
+          // Burst ends -> brief recovery delay
+          localPlayer.rollDelayTimer = 0.34;
+        }
+      } else if (localPlayer.rollDelayTimer > 0) {
+        localPlayer.rollDelayTimer = Math.max(0, localPlayer.rollDelayTimer - dt);
+      }
+      if (localPlayer.rollCooldown > 0) {
+        localPlayer.rollCooldown = Math.max(0, localPlayer.rollCooldown - dt);
+      }
+
+      // Shift = Crouch (and stays low during a roll)
+      localPlayer.crouching = shiftHeld || localPlayer.rollTimer > 0;
+      const targetCrouch = localPlayer.crouching ? 1 : 0;
+      localPlayer.crouchAmt += (targetCrouch - localPlayer.crouchAmt) * Math.min(1, dt * 13);
+
       const sinY = Math.sin(localPlayer.yaw);
       const cosY = Math.cos(localPlayer.yaw);
-
       const moveX = (-sinY * fwd) + (cosY * strafe);
       const moveZ = (-cosY * fwd) + (-sinY * strafe);
       const len = Math.hypot(moveX, moveZ);
 
-      let wishVx = 0, wishVz = 0;
-      if (len > 0.01) {
-        wishVx = (moveX / len) * baseSpeed;
-        wishVz = (moveZ / len) * baseSpeed;
-      }
-
-      // Smooth blend with knockback velocity
-      localPlayer.vx += (wishVx - localPlayer.vx) * Math.min(1, dt * 12);
-      localPlayer.vz += (wishVz - localPlayer.vz) * Math.min(1, dt * 12);
-
-      // Advance subtle walk bob when moving on the ground
-      const horizSpeed = Math.hypot(localPlayer.vx, localPlayer.vz);
-      if (localPlayer.onGround && horizSpeed > 0.8) {
-        walkBobPhase += dt * (7.5 + horizSpeed * 0.45);
-      }
-
-      // Jump
+      // Space: Roll when crouching (burst + brief delay), or Jump when standing
       if (keys['Space'] && localPlayer.onGround) {
-        localPlayer.vy = 10.5;
-        localPlayer.onGround = false;
-        localPlayer.peakY = localPlayer.y;
+        if (shiftHeld) {
+          if (localPlayer.rollTimer <= 0 && localPlayer.rollDelayTimer <= 0 && localPlayer.rollCooldown <= 0) {
+            if (len > 0.01) {
+              localPlayer.rollDirX = moveX / len;
+              localPlayer.rollDirZ = moveZ / len;
+            } else {
+              localPlayer.rollDirX = -sinY;
+              localPlayer.rollDirZ = -cosY;
+            }
+            localPlayer.rollSide = strafe !== 0 ? strafe : 1;
+            localPlayer.rollTimer = 0.28;
+            localPlayer.rollCooldown = 0.88;
+            localPlayer.vx = localPlayer.rollDirX * 19.0;
+            localPlayer.vz = localPlayer.rollDirZ * 19.0;
+            SFX.roll();
+          }
+        } else if (localPlayer.rollTimer <= 0 && localPlayer.rollDelayTimer <= 0) {
+          localPlayer.vy = 10.5;
+          localPlayer.onGround = false;
+          localPlayer.peakY = localPlayer.y;
+        }
+      }
+
+      const baseSpeed = 9.5 * localPlayer.weapon.speedMult;
+      let wishVx = 0, wishVz = 0;
+
+      if (localPlayer.rollTimer > 0) {
+        // High-speed kinetic roll burst tapering slightly into the end of the roll
+        const burstProg = localPlayer.rollTimer / 0.28;
+        const rollSpeed = (12.5 + 7.0 * burstProg) * localPlayer.weapon.speedMult;
+        wishVx = localPlayer.rollDirX * rollSpeed;
+        wishVz = localPlayer.rollDirZ * rollSpeed;
+        localPlayer.vx += (wishVx - localPlayer.vx) * Math.min(1, dt * 18);
+        localPlayer.vz += (wishVz - localPlayer.vz) * Math.min(1, dt * 18);
+      } else {
+        // Post-roll recovery delay -> brief slowdown; crouching + WASD -> slow crawl
+        const stanceMult = localPlayer.rollDelayTimer > 0 ? 0.28 : (localPlayer.crouching ? 0.40 : 1.0);
+        if (len > 0.01) {
+          wishVx = (moveX / len) * baseSpeed * stanceMult;
+          wishVz = (moveZ / len) * baseSpeed * stanceMult;
+        }
+        localPlayer.vx += (wishVx - localPlayer.vx) * Math.min(1, dt * 12);
+        localPlayer.vz += (wishVz - localPlayer.vz) * Math.min(1, dt * 12);
+      }
+
+      // Update stance badge UI
+      if (localPlayer.rollTimer > 0) {
+        stanceBadgeEl.style.display = 'block';
+        stanceBadgeEl.textContent = 'ROLL';
+        stanceBadgeEl.style.color = '#00ffff';
+        stanceBadgeEl.style.borderColor = '#00ffff';
+      } else if (localPlayer.rollDelayTimer > 0) {
+        stanceBadgeEl.style.display = 'block';
+        stanceBadgeEl.textContent = 'RECOVER';
+        stanceBadgeEl.style.color = '#ff8844';
+        stanceBadgeEl.style.borderColor = '#ff8844';
+      } else if (localPlayer.crouching) {
+        stanceBadgeEl.style.display = 'block';
+        stanceBadgeEl.textContent = len > 0.01 ? 'CRAWL' : 'CROUCH';
+        stanceBadgeEl.style.color = '#ffdd44';
+        stanceBadgeEl.style.borderColor = '#ffdd44';
+      } else {
+        stanceBadgeEl.style.display = 'none';
+      }
+
+      // Advance subtle walk/crawl bob when moving on the ground
+      const horizSpeed = Math.hypot(localPlayer.vx, localPlayer.vz);
+      if (localPlayer.onGround && horizSpeed > 0.6 && localPlayer.rollTimer <= 0) {
+        const bobRate = localPlayer.crouching ? 5.2 : (7.5 + horizSpeed * 0.45);
+        walkBobPhase += dt * bobRate;
       }
 
       // Gravity
       localPlayer.vy -= 26 * dt;
 
-      // Smooth circle-vs-AABB depenetration (slides cleanly along walls & never gets stuck in corners!)
+      // Smooth circle-vs-AABB depenetration (smaller hitbox when crouching/rolling)
+      const colRadius = localPlayer.crouching ? 0.46 : 0.55;
+      const colHeight = localPlayer.crouching ? 1.15 : 1.8;
       const rawX = localPlayer.x + localPlayer.vx * dt;
       const rawZ = localPlayer.z + localPlayer.vz * dt;
-      const res = resolveHorizontalCollision(rawX, localPlayer.y, rawZ, 0.55);
+      const res = resolveHorizontalCollision(rawX, localPlayer.y, rawZ, colRadius, colHeight);
       if (Math.abs(res.x - rawX) > 0.02) localPlayer.vx *= 0.2;
       if (Math.abs(res.z - rawZ) > 0.02) localPlayer.vz *= 0.2;
       localPlayer.x = res.x;
@@ -4227,12 +4416,14 @@
       updateFloorBadge();
     }
 
-    function takeLocalDamage(dmg, knockback, isFall = false) {
+    function takeLocalDamage(dmg, knockback, isFall = false, isHead = false) {
       if (localPlayer.dead) return;
       localPlayer.hp = Math.max(0, localPlayer.hp - dmg);
-      shakeIntensity = Math.max(shakeIntensity, isFall ? 0.22 : 0.16);
-      triggerFlash('#ff0022', 0.38);
-      SFX.hurt();
+      localPlayer.lastDamagedAt = performance.now();
+      localPlayer.healAccum = 0;
+      shakeIntensity = Math.max(shakeIntensity, isFall ? 0.22 : (isHead ? 0.22 : 0.16));
+      triggerFlash('#ff0022', isHead ? 0.46 : 0.38);
+      SFX.hitUser(isHead);
 
       if (knockback) {
         localPlayer.vx += knockback.x * 20;
@@ -4268,14 +4459,15 @@
     }
 
     const slotToId = {}; // uint8 slot -> entity/localPlayer id
-    let lastSentQx = null, lastSentQy = null, lastSentQz = null, lastSentQyaw = null;
+    let lastSentQx = null, lastSentQy = null, lastSentQz = null, lastSentQyaw = null, lastSentFlags = null;
     const offlineRespawnTimers = new Set();
 
     // =========================================================
-    // 5-MINUTE ROUND TIMER & 3D DANCING WINNER SCREEN
+    // 5-MINUTE ROUND TIMER, 3-2-1 COUNTDOWN & 3D WINNER STAGE
     // =========================================================
     const ROUND_DURATION_MS = 5 * 60 * 1000;
     const roundTimerEl = document.getElementById('round-timer');
+    const endCountdownEl = document.getElementById('end-countdown');
     const winnerOverlayEl = document.getElementById('winner-overlay');
     const winnerNameEl = document.getElementById('winner-name');
     const winnerStatsEl = document.getElementById('winner-stats');
@@ -4284,6 +4476,8 @@
 
     let roundRemainingMs = ROUND_DURATION_MS;
     let roundEndsAt = 0;
+    let lastEndCountdownSec = 0;
+    let endCountdownHideTimer = null;
     let winnerScreenActive = false;
     let winnerCanContinue = false;
     let winnerUnlockTimer = null;
@@ -4297,9 +4491,38 @@
       return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
     }
 
+    function resetEndCountdown() {
+      lastEndCountdownSec = 0;
+      clearTimeout(endCountdownHideTimer);
+      endCountdownHideTimer = null;
+      endCountdownEl.classList.remove('pop');
+    }
+
     function updateRoundTimerDisplay(ms) {
       roundTimerEl.textContent = formatRoundClock(ms);
       roundTimerEl.classList.toggle('urgent', ms <= 30000);
+
+      if (isPlaying && !winnerScreenActive && ms > 0 && ms <= 3000) {
+        const sec = Math.ceil(ms / 1000);
+        if (sec >= 1 && sec <= 3 && sec !== lastEndCountdownSec) {
+          lastEndCountdownSec = sec;
+          endCountdownEl.textContent = String(sec);
+          endCountdownEl.style.color = sec === 1 ? '#ffdd44' : '#ff2a55';
+          endCountdownEl.style.textShadow = sec === 1
+            ? '0 0 28px #ffaa00, 0 0 64px #ff3300, 0 0 12px #ffffff'
+            : '0 0 28px #ff2a55, 0 0 64px #ff0044, 0 0 10px #ffffff';
+          endCountdownEl.classList.remove('pop');
+          void endCountdownEl.offsetWidth;
+          endCountdownEl.classList.add('pop');
+          SFX.countdown(sec);
+          clearTimeout(endCountdownHideTimer);
+          endCountdownHideTimer = setTimeout(() => {
+            endCountdownEl.classList.remove('pop');
+          }, 760);
+        }
+      } else if (ms <= 0 || ms > 3200) {
+        if (lastEndCountdownSec !== 0) resetEndCountdown();
+      }
     }
 
     function clearWinnerStage() {
@@ -4380,7 +4603,7 @@
       headPivot.add(helmet, visor);
       bodyPivot.add(headPivot);
 
-      // Left & Right Arm shoulder pivots
+      // Left & Right Arm shoulder pivots (right hand carries sleek neon laser rifle for cool hero pose)
       function makeArm(side) {
         const pivot = new THREE.Group();
         pivot.position.set(side * 0.62, 0.86, 0);
@@ -4390,6 +4613,16 @@
         const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.3), neonMat);
         cuff.position.y = -0.68;
         pivot.add(shoulder, arm, cuff);
+        if (side === 1) {
+          // Cool glowing laser rifle held by the winner
+          const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 1.18), new THREE.MeshStandardMaterial({ color: 0x0d1016, metalness: 0.75, roughness: 0.25 }));
+          gunBody.position.set(0.05, -0.72, 0.34);
+          const gunRail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 1.05), neonMat);
+          gunRail.position.set(0.05, -0.61, 0.36);
+          const gunTipGlow = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+          gunTipGlow.position.set(0.05, -0.72, 0.94);
+          pivot.add(gunBody, gunRail, gunTipGlow);
+        }
         return pivot;
       }
       const armL = makeArm(-1);
@@ -4533,6 +4766,7 @@
 
       clearWinnerStage();
       clearArenaEntities();
+      resetEndCountdown();
       cancelReload();
       clearBurstTimers();
       endLocalKO();
@@ -4583,7 +4817,7 @@
       }
       pendingOnlinePickups.clear();
       for (const ch of CHEST_DATA) ch.openUntil = 0;
-      lastSentQx = lastSentQy = lastSentQz = lastSentQyaw = null;
+      lastSentQx = lastSentQy = lastSentQz = lastSentQyaw = lastSentFlags = null;
     }
 
     // =========================================================
@@ -4603,7 +4837,16 @@
       localPlayer.hp = 100;
       localPlayer.score = 0;
       localPlayer.kos = 0;
+      localPlayer.deaths = 0;
       localPlayer.dead = false;
+      localPlayer.crouching = false;
+      localPlayer.crouchAmt = 0;
+      localPlayer.rollTimer = 0;
+      localPlayer.rollDelayTimer = 0;
+      localPlayer.rollCooldown = 0;
+      localPlayer.lastDamagedAt = 0;
+      localPlayer.healAccum = 0;
+      resetEndCountdown();
       roundRemainingMs = ROUND_DURATION_MS;
       roundEndsAt = Date.now() + ROUND_DURATION_MS;
       updateRoundTimerDisplay(roundRemainingMs);
@@ -4631,7 +4874,8 @@
           x: spawn.x, y: spawn.y, z: spawn.z,
           yaw: Math.random() * Math.PI * 2,
           hp: 100, maxHp: 100,
-          score: 0, kos: 0, dead: false,
+          score: 0, kos: 0, deaths: 0, dead: false,
+          lastDamagedAt: 0, healAccum: 0,
           weaponIdx: 0,
           inventory: [0],
           targetX: spawn.x, targetZ: spawn.z,
@@ -4693,10 +4937,12 @@
       if (victim.dead) return;
       if (currentGameMode === 'base_defense' && attacker && attacker.team === victim.team) return;
       victim.hp = Math.max(0, victim.hp - dmg);
+      victim.lastDamagedAt = performance.now();
+      victim.healAccum = 0;
       if (attacker) attacker.score += headshot ? 25 : 10;
 
       if (victim.id === localPlayer.id) {
-        takeLocalDamage(dmg, knockback, false);
+        takeLocalDamage(dmg, knockback, false, headshot);
       } else {
         if (knockback) {
           const pushed = resolveHorizontalCollision(victim.x + knockback.x * 2.8, victim.y, victim.z + knockback.z * 2.8, 0.55);
@@ -4713,6 +4959,7 @@
     function handleOfflineKO(attacker, victim, headshot) {
       if (victim.dead) return;
       victim.dead = true;
+      victim.deaths = (victim.deaths || 0) + 1;
       if (attacker) { attacker.score += 100; attacker.kos += 1; }
       SFX.ko();
 
@@ -4737,7 +4984,8 @@
         showKODeclaration(victim.name, headshot);
       }
 
-      const RESPAWN_MS = 2500;
+      // Escalating respawn time after each death (+1.5s per death, capped at 15s)
+      const RESPAWN_MS = Math.min(15000, 2500 + (victim.deaths - 1) * 1500);
       if (victim.id === localPlayer.id) {
         startLocalKO(RESPAWN_MS);
       } else {
@@ -4826,15 +5074,38 @@
           }
         }
 
-        // Shoot nearest enemy with clear line-of-sight (respecting teams in Base Defense)
+        // Passive small heals over time for bots out of combat
+        if (bot.hp < bot.maxHp && now - (bot.lastDamagedAt || 0) >= 3500) {
+          bot.healAccum = (bot.healAccum || 0) + 3.0 * dt;
+          if (bot.healAccum >= 1) {
+            const gain = Math.floor(bot.healAccum);
+            bot.healAccum -= gain;
+            bot.hp = Math.min(bot.maxHp, bot.hp + gain);
+            drawEntityHP(entities[id]);
+          }
+        }
+
+        // Shoot nearest enemy STRICTLY within bot's forward Field of View (110° cone) & clear line-of-sight
+        const BOT_FOV_COS = Math.cos(55 * Math.PI / 180);
+        const botFwdX = Math.sin(bot.yaw);
+        const botFwdZ = Math.cos(bot.yaw);
         const botOrigin = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
         let nearest = null, bestD = 30;
         for (const t of allTargets) {
           if (t.id === bot.id || t.dead) continue;
           if (currentGameMode === 'base_defense' && t.team === bot.team) continue;
-          const d = Math.hypot(t.x - bot.x, t.y - bot.y, t.z - bot.z);
+          const dx = t.x - bot.x;
+          const dz = t.z - bot.z;
+          const d = Math.hypot(dx, t.y - bot.y, dz);
           if (d >= bestD) continue;
-          const targetPt = new THREE.Vector3(t.x, t.y + 1.3, t.z);
+          // Enforce Field of View cone (bots cannot see or shoot targets behind/outside their vision)
+          const hDist = Math.hypot(dx, dz);
+          if (hDist > 0.5) {
+            const fovDot = (dx * botFwdX + dz * botFwdZ) / hDist;
+            if (fovDot < BOT_FOV_COS) continue;
+          }
+          const targetAimY = t.crouching ? 0.78 : 1.3;
+          const targetPt = new THREE.Vector3(t.x, t.y + targetAimY, t.z);
           const dirToT = targetPt.clone().sub(botOrigin);
           const distToT = dirToT.length();
           if (distToT < 0.2) { bestD = d; nearest = t; continue; }
@@ -4850,12 +5121,13 @@
         if (nearest && now - bot.lastShot > 900 + Math.random() * 650) {
           bot.lastShot = now;
           bot.yaw = Math.atan2(nearest.x - bot.x, nearest.z - bot.z);
-          const didHit = Math.random() < (bestD < 14 ? 0.45 : 0.25);
+          const crouchPenalty = nearest.crouching ? 0.65 : 1.0;
+          const didHit = Math.random() < ((bestD < 14 ? 0.45 : 0.25) * crouchPenalty);
           const spread = didHit ? 0.2 : 2.0;
 
           const aimEnd = new THREE.Vector3(
             nearest.x + (Math.random() - 0.5) * spread,
-            nearest.y + 1.25,
+            nearest.y + (nearest.crouching ? 0.78 : 1.25),
             nearest.z + (Math.random() - 0.5) * spread
           );
           const shotDir = aimEnd.clone().sub(botOrigin);
@@ -4875,7 +5147,7 @@
           spawnWorldMuzzleFlash(botOrigin, bot.color);
 
           if (didHit && !blockedByWall) {
-            const isHead = Math.random() < 0.14;
+            const isHead = Math.random() < (nearest.crouching ? 0.08 : 0.14);
             const dmg = isHead ? 22 : 11;
             const len = Math.max(0.1, Math.hypot(nearest.x - bot.x, nearest.z - bot.z));
             const kb = { x: (nearest.x - bot.x) / len * 0.85, y: 0.28, z: (nearest.z - bot.z) / len * 0.85 };
@@ -4885,19 +5157,25 @@
           const enemyTeam = 1 - bot.team;
           const enemyBase = baseCoreObjects.find(b => b.team === enemyTeam);
           if (enemyBase) {
-            const basePt = new THREE.Vector3(enemyBase.x, enemyBase.y + 2.6, enemyBase.z);
-            const dirB = basePt.clone().sub(botOrigin);
-            const dB = dirB.length();
-            if (dB < 34) {
-              losRaycaster.set(botOrigin, dirB.divideScalar(dB));
-              losRaycaster.far = dB;
-              const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
-              if (block.length === 0 || block[0].distance >= dB - 0.25) {
-                bot.lastShot = now;
-                bot.yaw = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
-                spawnLaserBeam(botOrigin, basePt, bot.color);
-                spawnWorldMuzzleFlash(botOrigin, bot.color);
-                applyOfflineBaseDamage(bot, enemyTeam, 16);
+            const bdx = enemyBase.x - bot.x;
+            const bdz = enemyBase.z - bot.z;
+            const bhDist = Math.hypot(bdx, bdz);
+            const inBaseFov = bhDist <= 0.5 || ((bdx * botFwdX + bdz * botFwdZ) / bhDist >= BOT_FOV_COS);
+            if (inBaseFov) {
+              const basePt = new THREE.Vector3(enemyBase.x, enemyBase.y + 2.6, enemyBase.z);
+              const dirB = basePt.clone().sub(botOrigin);
+              const dB = dirB.length();
+              if (dB < 34) {
+                losRaycaster.set(botOrigin, dirB.divideScalar(dB));
+                losRaycaster.far = dB;
+                const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
+                if (block.length === 0 || block[0].distance >= dB - 0.25) {
+                  bot.lastShot = now;
+                  bot.yaw = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
+                  spawnLaserBeam(botOrigin, basePt, bot.color);
+                  spawnWorldMuzzleFlash(botOrigin, bot.color);
+                  applyOfflineBaseDamage(bot, enemyTeam, 16);
+                }
               }
             }
           }
@@ -5115,6 +5393,15 @@
         localPlayer.peakY = localPlayer.y;
         localPlayer.vx = localPlayer.vy = localPlayer.vz = 0;
         localPlayer.pitch = 0;
+        localPlayer.deaths = 0;
+        localPlayer.crouching = false;
+        localPlayer.crouchAmt = 0;
+        localPlayer.rollTimer = 0;
+        localPlayer.rollDelayTimer = 0;
+        localPlayer.rollCooldown = 0;
+        localPlayer.lastDamagedAt = 0;
+        localPlayer.healAccum = 0;
+        resetEndCountdown();
         roundRemainingMs = data.roundRemainingMs || ROUND_DURATION_MS;
         roundEndsAt = Date.now() + roundRemainingMs;
         updateRoundTimerDisplay(roundRemainingMs);
@@ -5162,14 +5449,14 @@
         }
       });
 
-      // Binary delta transforms: 9 bytes per moving player [uint8 slot, int16 x, y, z, yaw]
+      // Binary delta transforms: 10 bytes per moving player [uint8 slot, int16 x, y, z, yaw, uint8 flags]
       socket.on('s', (raw) => {
         const view = raw instanceof ArrayBuffer
           ? new DataView(raw)
           : new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-        const count = Math.floor(view.byteLength / 9);
+        const count = Math.floor(view.byteLength / 10);
         for (let i = 0; i < count; i++) {
-          const off = i * 9;
+          const off = i * 10;
           const slot = view.getUint8(off);
           const id = slotToId[slot];
           if (!id || id === localPlayer.id || !entities[id]) continue;
@@ -5178,6 +5465,7 @@
           d.y = view.getInt16(off + 3, true) / 20;
           d.z = view.getInt16(off + 5, true) / 20;
           d.yaw = view.getInt16(off + 7, true) / 100;
+          d.crouching = !!(view.getUint8(off + 9) & 1);
         }
       });
 
@@ -5233,9 +5521,11 @@
       // Compact damaged packet: [hp, headshotFlag, kbx*100, kby*100, kbz*100]
       socket.on('dm', (d) => {
         localPlayer.hp = d[0];
-        shakeIntensity = Math.max(shakeIntensity, 0.18);
-        triggerFlash('#ff0022', 0.38);
-        SFX.hurt();
+        localPlayer.lastDamagedAt = performance.now();
+        localPlayer.healAccum = 0;
+        shakeIntensity = Math.max(shakeIntensity, d[1] ? 0.22 : 0.18);
+        triggerFlash('#ff0022', d[1] ? 0.46 : 0.38);
+        SFX.hitUser(!!d[1]);
         const kbx = (d[2] || 0) / 100;
         const kby = (d[3] || 0) / 100;
         const kbz = (d[4] || 0) / 100;
@@ -5477,48 +5767,54 @@
       lastTime = now;
 
       if (winnerScreenActive && winnerStage) {
-        // Animate the Winner's celebratory 3D dance & orbiting victory camera!
+        // Cool, composed hero victory pose (confident wide stance + rifle resting over shoulder + slow cinematic orbit)
         winnerPhase += dt;
-        const beat = winnerPhase * 7.2; // Upbeat dance tempo
-        const bounce = Math.abs(Math.sin(beat)) * 0.16;
+        const breath = Math.sin(winnerPhase * 1.9);
 
-        winnerStage.bodyPivot.position.y = 0.85 + bounce;
-        winnerStage.bodyPivot.position.x = Math.sin(beat * 0.5) * 0.18;
-        winnerStage.bodyPivot.rotation.y = Math.sin(beat * 0.5) * 0.42;
-        winnerStage.bodyPivot.rotation.z = Math.sin(beat * 0.5) * 0.12;
+        // Grounded heroic 3/4 stance with subtle breathing
+        winnerStage.bodyPivot.position.y = 0.85 + breath * 0.018;
+        winnerStage.bodyPivot.position.x = 0;
+        winnerStage.bodyPivot.rotation.y = 0.34;
+        winnerStage.bodyPivot.rotation.z = -0.04;
+        winnerStage.bodyPivot.rotation.x = -0.04 + breath * 0.012;
 
-        // Happy head bob
-        winnerStage.headPivot.rotation.z = Math.sin(beat) * 0.16;
-        winnerStage.headPivot.rotation.x = Math.sin(beat * 2) * 0.1 - 0.05;
+        // Confident slight head turn facing camera with composed chin angle
+        winnerStage.headPivot.rotation.y = -0.28 + Math.sin(winnerPhase * 0.7) * 0.05;
+        winnerStage.headPivot.rotation.x = 0.07 + breath * 0.015;
+        winnerStage.headPivot.rotation.z = 0.04;
 
-        // Celebratory alternating arms pumping in the air!
-        winnerStage.armL.rotation.x = -2.45 + Math.sin(beat) * 0.55;
-        winnerStage.armL.rotation.z = 0.42 + Math.cos(beat * 0.5) * 0.25;
-        winnerStage.armR.rotation.x = -2.45 - Math.sin(beat) * 0.55;
-        winnerStage.armR.rotation.z = -0.42 - Math.cos(beat * 0.5) * 0.25;
+        // Right arm raised back so the glowing rifle rests coolly across the shoulder
+        winnerStage.armR.rotation.x = -1.65 + breath * 0.02;
+        winnerStage.armR.rotation.z = -0.22;
+        winnerStage.armR.rotation.y = 0.18;
 
-        // Rhythmic stepping legs
-        winnerStage.legL.rotation.x = Math.sin(beat) * 0.45;
-        winnerStage.legR.rotation.x = -Math.sin(beat) * 0.45;
-        winnerStage.legL.rotation.z = Math.max(0, Math.sin(beat * 0.5)) * 0.18;
-        winnerStage.legR.rotation.z = -Math.max(0, -Math.sin(beat * 0.5)) * 0.18;
+        // Left arm relaxed & braced out in a confident power stance
+        winnerStage.armL.rotation.x = 0.18;
+        winnerStage.armL.rotation.z = 0.32 + breath * 0.015;
+        winnerStage.armL.rotation.y = -0.12;
 
-        // Rotate neon podium ring & rise celebration sparks
-        winnerStage.ring.rotation.z += dt * 1.4;
+        // Wide planted hero stance (left leg slightly forward, right leg braced back)
+        winnerStage.legL.rotation.x = -0.16;
+        winnerStage.legL.rotation.z = 0.12;
+        winnerStage.legR.rotation.x = 0.14;
+        winnerStage.legR.rotation.z = -0.14;
+
+        // Rotate neon podium ring & rise slow embers
+        winnerStage.ring.rotation.z += dt * 0.85;
         for (const sp of winnerStage.sparks) {
-          sp.ang += sp.speed * dt;
+          sp.ang += sp.speed * 0.55 * dt;
           sp.mesh.position.x = Math.cos(sp.ang) * sp.rad;
           sp.mesh.position.z = Math.sin(sp.ang) * sp.rad;
-          sp.mesh.position.y += sp.rise * dt;
+          sp.mesh.position.y += sp.rise * 0.65 * dt;
           if (sp.mesh.position.y > 4.2) sp.mesh.position.y = 0.1;
-          sp.mesh.rotation.x += dt * 3;
-          sp.mesh.rotation.y += dt * 4;
+          sp.mesh.rotation.x += dt * 1.8;
+          sp.mesh.rotation.y += dt * 2.2;
         }
 
-        // Smooth showcase camera gently orbiting the dancing winner
-        const camAng = Math.sin(winnerPhase * 0.45) * 0.55;
-        camera.position.set(Math.sin(camAng) * 4.4, 121.85, Math.cos(camAng) * 4.4);
-        camera.lookAt(0, 121.35, 0);
+        // Dramatic low-angle slow cinematic camera sweep around the champion
+        const camAng = Math.sin(winnerPhase * 0.32) * 0.48;
+        camera.position.set(Math.sin(camAng) * 4.1, 121.35, Math.cos(camAng) * 4.1);
+        camera.lookAt(0, 121.48, 0);
       } else if (isPlaying) {
         // Update 5-minute round timer
         if (mode === 'offline') {
@@ -5546,10 +5842,22 @@
         if (!isPaused && isPlaying) {
           if (mouseDown) tryShoot();
           updateLocalPhysics(dt);
-          if (mode === 'offline') updateOfflineBots(dt);
+          if (mode === 'offline') {
+            // Small passive heals over time for local player when out of combat
+            if (!localPlayer.dead && localPlayer.hp < localPlayer.maxHp && now - (localPlayer.lastDamagedAt || 0) >= 3500) {
+              localPlayer.healAccum = (localPlayer.healAccum || 0) + 3.0 * dt;
+              if (localPlayer.healAccum >= 1) {
+                const gain = Math.floor(localPlayer.healAccum);
+                localPlayer.healAccum -= gain;
+                localPlayer.hp = Math.min(localPlayer.maxHp, localPlayer.hp + gain);
+                updateHUD();
+              }
+            }
+            updateOfflineBots(dt);
+          }
         }
 
-        // Send compact 8-byte binary movement at 12 Hz ONLY when position/yaw changed
+        // Send compact 10-byte binary movement at 12 Hz ONLY when position/yaw/crouch changed
         if (mode === 'online' && socket && socket.connected && !localPlayer.dead) {
           netSyncTimer += dt;
           if (netSyncTimer >= 0.083) {
@@ -5559,10 +5867,11 @@
             const qz = Math.round(localPlayer.z * 20);
             const wrappedYaw = Math.atan2(Math.sin(localPlayer.yaw), Math.cos(localPlayer.yaw));
             const qyaw = Math.round(wrappedYaw * 100);
-            if (qx !== lastSentQx || qy !== lastSentQy || qz !== lastSentQz || qyaw !== lastSentQyaw) {
-              lastSentQx = qx; lastSentQy = qy; lastSentQz = qz; lastSentQyaw = qyaw;
-              const moveBuf = new Int16Array(4);
-              moveBuf[0] = qx; moveBuf[1] = qy; moveBuf[2] = qz; moveBuf[3] = qyaw;
+            const qflags = localPlayer.crouching ? 1 : 0;
+            if (qx !== lastSentQx || qy !== lastSentQy || qz !== lastSentQz || qyaw !== lastSentQyaw || qflags !== lastSentFlags) {
+              lastSentQx = qx; lastSentQy = qy; lastSentQz = qz; lastSentQyaw = qyaw; lastSentFlags = qflags;
+              const moveBuf = new Int16Array(5);
+              moveBuf[0] = qx; moveBuf[1] = qy; moveBuf[2] = qz; moveBuf[3] = qyaw; moveBuf[4] = qflags;
               socket.emit('m', moveBuf.buffer);
             }
           }
@@ -5591,6 +5900,17 @@
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
             e.group.rotation.y += diff * Math.min(1, dt * 14);
+
+            // Smoothly compress avatar & hitboxes when crouching
+            const targetC = e.data.crouching ? 1 : 0;
+            e.crouchAmt += (targetC - e.crouchAmt) * Math.min(1, dt * 13);
+            const legScaleY = 1 - e.crouchAmt * 0.48;
+            e.legL.scale.y = legScaleY;
+            e.legR.scale.y = legScaleY;
+            e.legL.position.y = 0.425 * legScaleY;
+            e.legR.position.y = 0.425 * legScaleY;
+            e.upperGroup.position.y = -e.crouchAmt * 0.56;
+            e.upperGroup.scale.y = 1 - e.crouchAmt * 0.14;
           }
         }
 
@@ -5642,16 +5962,18 @@
           dw.labelSprite.visible = distToDrop < 16;
         }
 
-        // Camera position + full 360° yaw & pitch FPS look + subtle screen shake
+        // Camera position + full 360° yaw & pitch FPS look + lower crouch eye height + roll tilt + screen shake
         shakeIntensity = Math.max(0, shakeIntensity - dt * 1.1);
         const sx = (Math.random() - 0.5) * shakeIntensity;
         const sy = (Math.random() - 0.5) * shakeIntensity;
+        const rollArc = localPlayer.rollTimer > 0 ? Math.sin((localPlayer.rollTimer / 0.28) * Math.PI) : 0;
+        const eyeHeight = 1.7 - localPlayer.crouchAmt * 0.68 - rollArc * 0.22;
 
-        camera.position.set(localPlayer.x + sx, localPlayer.y + 1.7 + sy, localPlayer.z);
+        camera.position.set(localPlayer.x + sx, localPlayer.y + eyeHeight + sy, localPlayer.z);
         camera.rotation.order = 'YXZ';
         camera.rotation.y = localPlayer.yaw;
         camera.rotation.x = localPlayer.pitch;
-        camera.rotation.z = 0;
+        camera.rotation.z = rollArc * -0.22 * (localPlayer.rollSide || 1);
         camera.updateMatrixWorld();
 
         // Update HP bar visibility strictly based on line-of-sight
