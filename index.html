@@ -1541,10 +1541,10 @@
     /* Pause / Settings overlay (ESC or Pointer Lock exit) */
     #pause-overlay {
       display: none; position: fixed; inset: 0;
-      background: rgba(0,0,0,0.74);
+      background: rgba(0,0,0,0.78);
       align-items: center; justify-content: center; flex-direction: column;
       gap: 12px;
-      z-index: 50;
+      z-index: 210;
       cursor: pointer;
     }
     #pause-overlay h2 { font-family: 'Orbitron', sans-serif; font-size: 36px; letter-spacing: 8px; color: #00ffff; margin-bottom: 4px; }
@@ -4701,12 +4701,24 @@
         mouseDown = false;
         if (isPlaying) {
           isPaused = true;
-          document.getElementById('pause-overlay').style.display = 'flex';
+          openSettingsOverlay(true);
         }
       }
     });
 
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && !e.repeat) {
+        if (!isPlaying) {
+          e.preventDefault();
+          const overlay = document.getElementById('pause-overlay');
+          if (overlay.style.display === 'flex') {
+            overlay.style.display = 'none';
+          } else {
+            openSettingsOverlay(false);
+          }
+          return;
+        }
+      }
       if (isPlaying && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
@@ -4742,8 +4754,23 @@
       for (const k in keys) keys[k] = false;
     });
 
+    function openSettingsOverlay(inMatch = isPlaying) {
+      const overlay = document.getElementById('pause-overlay');
+      const titleEl = overlay.querySelector('h2');
+      const resumeBtn = document.getElementById('btn-resume');
+      const quitBtn = document.getElementById('btn-quit');
+      if (titleEl) titleEl.textContent = inMatch ? 'CLICK TO PLAY' : 'SETTINGS';
+      if (resumeBtn) resumeBtn.textContent = inMatch ? 'RESUME' : 'CLOSE';
+      if (quitBtn) quitBtn.style.display = inMatch ? '' : 'none';
+      overlay.style.display = 'flex';
+    }
+
     function resumeFromPause() {
       initAudio();
+      if (!isPlaying) {
+        document.getElementById('pause-overlay').style.display = 'none';
+        return;
+      }
       requestOptimalPointerLock();
     }
 
