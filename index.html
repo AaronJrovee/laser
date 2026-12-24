@@ -5522,7 +5522,7 @@
             SFX.roll();
           }
         } else if (localPlayer.rollTimer <= 0 && localPlayer.rollDelayTimer <= 0) {
-          localPlayer.vy = 10.5;
+          localPlayer.vy = 10.5 * (1 - adsAmt * 0.22);
           localPlayer.onGround = false;
           localPlayer.peakY = localPlayer.y;
         }
@@ -5540,8 +5540,9 @@
         localPlayer.vx += (wishVx - localPlayer.vx) * Math.min(1, dt * 18);
         localPlayer.vz += (wishVz - localPlayer.vz) * Math.min(1, dt * 18);
       } else {
-        // Post-roll recovery delay -> brief slowdown; crouching + WASD -> slow crawl
-        const stanceMult = localPlayer.rollDelayTimer > 0 ? 0.28 : (localPlayer.crouching ? 0.40 : 1.0);
+        // Post-roll recovery delay -> brief slowdown; crouching -> slow crawl; ADS zoom -> 45% slower move
+        const adsSpeedMult = 1 - adsAmt * 0.45;
+        const stanceMult = (localPlayer.rollDelayTimer > 0 ? 0.28 : (localPlayer.crouching ? 0.40 : 1.0)) * adsSpeedMult;
         if (len > 0.01) {
           wishVx = (moveX / len) * baseSpeed * stanceMult;
           wishVz = (moveZ / len) * baseSpeed * stanceMult;
@@ -7653,8 +7654,8 @@
           }
         }
 
-        // Smooth Right-Click ADS Zoom (FOV + centered gun viewmodel)
-        const wantAds = adsDown && pointerLocked && !isPaused && !localPlayer.dead && !localPlayer.reloading;
+        // Smooth Right-Click ADS Zoom (FOV + centered gun viewmodel; cancels during roll/reload)
+        const wantAds = adsDown && pointerLocked && !isPaused && !localPlayer.dead && !localPlayer.reloading && localPlayer.rollTimer <= 0;
         adsAmt += ((wantAds ? 1 : 0) - adsAmt) * Math.min(1, dt * 13);
         const zoomFov = localPlayer.weaponIdx === 4 ? 34 : (localPlayer.weaponIdx === 6 ? 42 : 50);
         const targetFov = 75 - (75 - zoomFov) * adsAmt;
