@@ -807,18 +807,45 @@ function emitVitals(lobby, playersList) {
 }
 
 // =========================================================
-// MULTI-LOBBY MANAGER (PUBLIC & 6-DIGIT PRIVATE LOBBIES)
+// MULTI-LOBBY MANAGER (PUBLIC & 4-DIGIT PRIVATE LOBBIES)
 // =========================================================
 const lobbies = new Map();
-const privateCodes = new Map(); // 6-digit string -> lobbyId
+const privateCodes = new Map(); // 4-digit string -> lobbyId
 let nextLobbyNumber = 1;
 
 function generateUniquePrivateCode() {
   for (let tries = 0; tries < 50; tries++) {
-    const code = String(100000 + Math.floor(Math.random() * 900000));
+    const code = String(1000 + Math.floor(Math.random() * 9000));
     if (!privateCodes.has(code)) return code;
   }
-  return String(100000 + (Date.now() % 900000));
+  return String(1000 + (Date.now() % 9000));
+}
+
+function sanitizeLobbyName(raw) {
+  return String(raw || '').replace(/[^a-zA-Z0-9_\-\s#!?]/g, '').trim().slice(0, 24);
+}
+
+function serializeOpenLobbies() {
+  const open = [];
+  for (const lobby of lobbies.values()) {
+    if (lobby.status !== 'waiting') continue;
+    const humans = getHumanPlayers(lobby);
+    open.push({
+      id: lobby.id,
+      name: lobby.name,
+      gameMode: lobby.gameMode,
+      mapSize: lobby.mapSize,
+      isPrivate: lobby.isPrivate,
+      playerCount: humans.length,
+      maxPlayers: lobby.maxPlayers,
+      players: humans.map(p => p.name)
+    });
+  }
+  return open;
+}
+
+function broadcastLobbyList() {
+  io.to('lobby_browser').emit('lobbyList', serializeOpenLobbies());
 }
 
 function createLobby(opts = {}) {
@@ -830,13 +857,14 @@ function createLobby(opts = {}) {
   const maxPlayers = Math.max(minPlayers, Math.min(10, Number(opts.maxPlayers) || DEFAULT_MAX_LOBBY));
   const isPrivate = !!opts.isPrivate;
   const code = isPrivate ? generateUniquePrivateCode() : null;
+  const customName = sanitizeLobbyName(opts.name);
 
   const mapSeed = Math.floor(Math.random() * 2147483646) + 1;
   const map = generateMapLayout(mapSeed, { mode: gameMode, mapSize });
 
   const lobby = {
     id,
-    name: isPrivate ? `PRIVATE #${code}` : `${gameMode === 'base_defense' ? '5v5 BASE' : 'FFA'} ARENA #${num}`,
+    name: customName || (isPrivate ? `PRIVATE #${code}` : `${gameMode === 'base_defense' ? '5v5 BASE' : 'FFA'} ARENA #${num}`),
     isPrivate,
     code,
     gameMode,
@@ -859,6 +887,7 @@ function createLobby(opts = {}) {
   };
   lobbies.set(id, lobby);
   if (code) privateCodes.set(code, id);
+  broadcastLobbyList();
   return lobby;
 }
 
@@ -867,6 +896,7 @@ function deleteLobby(lobbyId) {
   if (!lobby) return;
   if (lobby.code) privateCodes.delete(lobby.code);
   lobbies.delete(lobbyId);
+  broadcastLobbyList();
 }
 
 function allocateSlot(lobby) {
@@ -1106,6 +1136,7 @@ function startLobbyMatch(lobby) {
     chests: lobby.chests.map(c => c.openUntil),
     droppedWeapons: Object.values(lobby.droppedWeapons).map(d => [d.id, d.weaponIdx, d.x, d.y, d.z, d.fromChest ? 1 : 0])
   });
+  broadcastLobbyList();
 }
 
 function endLobbyRound(lobby, forcedWinningTeam = null) {
@@ -1138,7 +1169,8 @@ function endLobbyRound(lobby, forcedWinningTeam = null) {
         name: mvp.name,
         color: TEAM_COLORS[winTeam],
         score: mvp.score,
-        kos: mvp.kos
+        kos: mvp.kos,
+        poseId: mvp.poseId || 'hero_stance'
       },
       standings: sorted.slice(0, 6).map(p => [p.name, p.color, p.score, p.kos])
     });
@@ -1150,7 +1182,8 @@ function endLobbyRound(lobby, forcedWinningTeam = null) {
         name: top.name,
         color: top.color,
         score: top.score,
-        kos: top.kos
+        kos: top.kos,
+        poseId: top.poseId || 'hero_stance'
       },
       standings: sorted.slice(0, 5).map(p => [p.name, p.color, p.score, p.kos])
     });
@@ -1161,7 +1194,7 @@ function endLobbyRound(lobby, forcedWinningTeam = null) {
   }, 15000);
 }
 
-function addHumanToLobby(socket, lobby, rawUsername) {
+function addHumanToLobby(socket, lobby, rawUsername, poseId = 'hero_stance') {
   const slot = allocateSlot(lobby);
   const name = sanitizeUsername(rawUsername, socket.id);
   const team = pickTeamForLobby(lobby);
@@ -1171,6 +1204,7 @@ function addHumanToLobby(socket, lobby, rawUsername) {
     id: socket.id,
     slot,
     name,
+    poseId: typeof poseId === 'string' ? poseId.slice(0, 32) : 'hero_stance',
     isBot: false,
     team,
     ready: false,
@@ -1196,6 +1230,7 @@ function addHumanToLobby(socket, lobby, rawUsername) {
   lobby.slotMap.set(slot, p);
 
   socket.data.lobbyId = lobby.id;
+  socket.leave('lobby_browser');
   socket.join(lobby.id);
 
   syncWaitingLobbyState(lobby);
@@ -1205,6 +1240,7 @@ function addHumanToLobby(socket, lobby, rawUsername) {
     lobby: serializeLobby(lobby)
   });
   broadcastLobbyUpdate(lobby);
+  broadcastLobbyList();
 }
 
 function removePlayerFromLobby(socket) {
@@ -1232,6 +1268,7 @@ function removePlayerFromLobby(socket) {
     if (!syncWaitingLobbyState(lobby)) {
       broadcastLobbyUpdate(lobby);
     }
+    broadcastLobbyList();
   } else if (lobby.status === 'playing') {
     io.to(lobby.id).emit('playerLeft', socket.id);
     fillLobbyWithBots(lobby, new Set(), true);
@@ -1327,33 +1364,75 @@ function applyBaseDamage(lobby, attacker, targetTeam, rawDmg) {
 // SOCKET.IO CONNECTION & EVENTS
 // =========================================================
 io.on('connection', (socket) => {
-  // Public matchmaking by game mode
+  // Live open lobby browser subscription
+  socket.on('browseLobbies', () => {
+    socket.join('lobby_browser');
+    socket.emit('lobbyList', serializeOpenLobbies());
+  });
+
+  socket.on('leaveBrowser', () => {
+    socket.leave('lobby_browser');
+  });
+
+  // Public matchmaking by game mode (fallback)
   socket.on('joinLobby', (payload = {}) => {
     if (socket.data.lobbyId) removePlayerFromLobby(socket);
     const lobby = findOrCreatePublicLobby(payload.gameMode);
-    addHumanToLobby(socket, lobby, payload.username);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId);
   });
 
-  // Host a custom 6-digit private lobby
-  socket.on('hostPrivateLobby', (payload = {}) => {
+  // Host a custom public or 4-digit private lobby
+  const handleHostLobby = (payload = {}, forcePrivate = null) => {
     if (socket.data.lobbyId) removePlayerFromLobby(socket);
     const lobby = createLobby({
-      isPrivate: true,
+      name: payload.name,
+      isPrivate: forcePrivate !== null ? forcePrivate : !!payload.isPrivate,
       gameMode: payload.gameMode,
       mapSize: payload.mapSize,
       maxPlayers: payload.maxPlayers
     });
-    addHumanToLobby(socket, lobby, payload.username);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId);
+  };
+  socket.on('hostLobby', (payload = {}) => handleHostLobby(payload, null));
+  socket.on('hostPrivateLobby', (payload = {}) => handleHostLobby(payload, true));
+
+  // Join a specific open lobby from the lobby browser (with 4-digit code if private)
+  socket.on('joinLobbyById', (payload = {}) => {
+    if (socket.data.lobbyId) removePlayerFromLobby(socket);
+    const lobby = lobbies.get(payload.lobbyId);
+    if (!lobby) {
+      socket.emit('lobbyError', 'That lobby is no longer open.');
+      socket.emit('lobbyList', serializeOpenLobbies());
+      return;
+    }
+    if (lobby.status !== 'waiting') {
+      socket.emit('lobbyError', 'That match has already started.');
+      socket.emit('lobbyList', serializeOpenLobbies());
+      return;
+    }
+    if (getHumanPlayers(lobby).length >= lobby.maxPlayers) {
+      socket.emit('lobbyError', 'That lobby is full.');
+      socket.emit('lobbyList', serializeOpenLobbies());
+      return;
+    }
+    if (lobby.isPrivate) {
+      const code = String(payload.code || '').replace(/\D/g, '').slice(0, 4);
+      if (code !== lobby.code) {
+        socket.emit('lobbyError', 'Incorrect 4-digit private code.');
+        return;
+      }
+    }
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId);
   });
 
-  // Join an existing 6-digit private lobby
+  // Join an existing 4-digit private lobby directly by code
   socket.on('joinPrivateLobby', (payload = {}) => {
     if (socket.data.lobbyId) removePlayerFromLobby(socket);
-    const code = String(payload.code || '').replace(/\D/g, '').slice(0, 6);
+    const code = String(payload.code || '').replace(/\D/g, '').slice(0, 4);
     const lobbyId = privateCodes.get(code);
     const lobby = lobbyId ? lobbies.get(lobbyId) : null;
     if (!lobby) {
-      socket.emit('lobbyError', 'Invalid 6-digit lobby code.');
+      socket.emit('lobbyError', 'Invalid 4-digit lobby code.');
       return;
     }
     if (lobby.status !== 'waiting') {
@@ -1364,7 +1443,7 @@ io.on('connection', (socket) => {
       socket.emit('lobbyError', 'That private lobby is full.');
       return;
     }
-    addHumanToLobby(socket, lobby, payload.username);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId);
   });
 
   socket.on('toggleReady', () => {

@@ -23,18 +23,332 @@
       position: fixed; inset: 0;
       background: radial-gradient(circle at center, #111829 0%, #03050a 75%);
       display: flex; flex-direction: column;
-      align-items: center; justify-content: center;
+      align-items: center; justify-content: space-between;
+      padding: 11vh 24px 8vh;
       z-index: 100;
+    }
+    #menu-top-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    #menu-bottom-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
     }
     #menu h1 {
       font-family: 'Orbitron', sans-serif;
-      font-size: 92px;
+      font-size: 96px;
       letter-spacing: 24px;
       padding-left: 24px;
       color: #00ffff;
       text-shadow: 0 0 22px #00ffff, 0 0 54px #0088ff;
-      margin-bottom: 34px;
+      margin-bottom: 8px;
       font-weight: 900;
+    }
+    #menu-tagline {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      letter-spacing: 6px;
+      color: #7ee8ff;
+      opacity: 0.85;
+    }
+    #btn-offline {
+      position: absolute;
+      top: 24px;
+      right: 28px;
+      width: auto;
+      margin: 0;
+      padding: 11px 20px;
+      font-size: 13px;
+      letter-spacing: 2px;
+    }
+    #btn-open-hub {
+      position: absolute;
+      top: 24px;
+      left: 28px;
+      width: auto;
+      margin: 0;
+      padding: 11px 20px;
+      font-size: 13px;
+      letter-spacing: 2px;
+      border-color: #44e5ff;
+      color: #dffbff;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .crystal-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(0, 238, 255, 0.16);
+      border: 1px solid #00eeff;
+      color: #8bf7ff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1px;
+    }
+    /* PROGRESSION & SHOP MODAL */
+    #hub-modal .hub-card {
+      background: rgba(10, 16, 28, 0.96);
+      border: 1px solid #2b4d66;
+      border-radius: 12px;
+      width: 920px;
+      max-width: 95vw;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 0 36px rgba(0, 255, 255, 0.18);
+    }
+    .hub-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 22px;
+      border-bottom: 1px solid #22354a;
+      gap: 12px;
+    }
+    .hub-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      color: #00ffff;
+    }
+    .hub-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid #22354a;
+      background: rgba(6, 10, 18, 0.65);
+    }
+    .hub-tab {
+      padding: 13px 10px;
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      color: #88a4be;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .hub-tab:hover { color: #fff; }
+    .hub-tab.active {
+      color: #00ffff;
+      border-bottom-color: #00ffff;
+      background: rgba(0, 255, 255, 0.08);
+    }
+    .hub-body {
+      padding: 18px 22px 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .hub-subnote {
+      font-size: 13px;
+      color: #7ea0be;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .task-row {
+      background: rgba(15, 23, 38, 0.9);
+      border: 1px solid #253d56;
+      border-radius: 8px;
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .task-row.done {
+      border-color: #2fd68a;
+      background: rgba(14, 34, 28, 0.72);
+    }
+    .task-info { flex: 1; min-width: 0; }
+    .task-name {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: 1px;
+    }
+    .task-desc { font-size: 13px; color: #8fb0cc; margin-top: 2px; }
+    .task-bar-wrap {
+      margin-top: 7px;
+      height: 7px;
+      background: #0d1624;
+      border-radius: 99px;
+      overflow: hidden;
+      border: 1px solid #1e3348;
+    }
+    .task-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #00ccff, #00ffaa);
+      transition: width 0.25s ease;
+    }
+    .task-reward-tag {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      padding: 7px 12px;
+      border-radius: 6px;
+      background: rgba(0, 238, 255, 0.12);
+      border: 1px solid #00ddff;
+      color: #8bf7ff;
+      white-space: nowrap;
+      text-align: center;
+    }
+    .task-row.done .task-reward-tag {
+      background: rgba(47, 214, 138, 0.18);
+      border-color: #2fd68a;
+      color: #66ffb8;
+    }
+    .shop-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 14px;
+    }
+    .shop-item {
+      background: rgba(15, 23, 38, 0.92);
+      border: 1px solid #263f59;
+      border-radius: 9px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .shop-item.equipped {
+      border-color: #00ffaa;
+      box-shadow: 0 0 18px rgba(0, 255, 170, 0.18);
+    }
+    .shop-item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .shop-item-name {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: 1px;
+    }
+    .shop-item-tier {
+      font-size: 10px;
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 800;
+      padding: 3px 7px;
+      border-radius: 4px;
+      background: rgba(255, 220, 80, 0.14);
+      color: #ffe066;
+      border: 1px solid rgba(255, 220, 80, 0.45);
+    }
+    .shop-item-desc {
+      font-size: 12px;
+      color: #8fb0cc;
+      line-height: 1.4;
+      flex: 1;
+    }
+    .shop-item-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .shop-btn {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 5px;
+      border: 1px solid #00ffff;
+      background: rgba(0, 255, 255, 0.12);
+      color: #fff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      cursor: pointer;
+    }
+    .shop-btn:hover:not(:disabled) {
+      background: #00ffff;
+      color: #000;
+    }
+    .shop-btn.equipped-btn {
+      border-color: #00ffaa;
+      background: rgba(0, 255, 170, 0.22);
+      color: #66ffb8;
+      cursor: default;
+    }
+    .shop-btn.locked-btn {
+      border-color: #55677b;
+      background: rgba(30, 40, 56, 0.6);
+      color: #8fa2b5;
+      cursor: not-allowed;
+    }
+    .shop-btn.preview-btn {
+      flex: 0 0 auto;
+      border-color: #ff66ff;
+      background: rgba(255, 68, 255, 0.14);
+      color: #ff99ff;
+    }
+    .shop-btn.preview-btn:hover {
+      background: #ff66ff;
+      color: #000;
+    }
+    #reward-toast-wrap {
+      position: fixed;
+      top: 76px;
+      right: 22px;
+      z-index: 250;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .reward-toast {
+      background: rgba(8, 16, 28, 0.95);
+      border: 1px solid #00ffff;
+      border-left: 4px solid #00ffaa;
+      border-radius: 7px;
+      padding: 10px 14px;
+      min-width: 240px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+      animation: toastIn 0.25s ease;
+    }
+    .reward-toast-kicker {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #00ffaa;
+    }
+    .reward-toast-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      margin-top: 2px;
+    }
+    .reward-toast-sub {
+      font-size: 12px;
+      color: #8bf7ff;
+      margin-top: 2px;
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateX(28px); }
+      to { opacity: 1; transform: translateX(0); }
     }
     #username-wrap {
       display: flex;
@@ -329,6 +643,237 @@
       z-index: 98;
       padding: 20px;
       overflow-y: auto;
+    }
+    #online-setup {
+      justify-content: flex-start;
+      padding: 24px 32px 32px;
+    }
+    .browser-topbar {
+      width: 100%;
+      max-width: 1160px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #22354a;
+      flex-wrap: wrap;
+    }
+    .browser-topbar-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .browser-callsign-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .browser-callsign-row label {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: #7ee8ff;
+    }
+    .browser-callsign-row input {
+      width: 190px;
+      padding: 6px 10px;
+      background: rgba(9, 14, 24, 0.92);
+      border: 1px solid #2b4d66;
+      border-radius: 5px;
+      color: #fff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-align: center;
+      outline: none;
+    }
+    .browser-callsign-row input:focus {
+      border-color: #00ffff;
+    }
+    .browser-top-btn {
+      width: auto;
+      margin: 0;
+      padding: 12px 20px;
+      font-size: 13px;
+      letter-spacing: 2px;
+    }
+    .lobby-cards-grid {
+      width: 100%;
+      max-width: 1160px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 16px;
+      padding: 8px 0 24px;
+    }
+    .lobby-card {
+      background: rgba(10, 16, 28, 0.92);
+      border: 1px solid #2b4560;
+      border-radius: 10px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 0 18px rgba(0, 255, 255, 0.08);
+      transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s;
+    }
+    .lobby-card:hover {
+      border-color: #00ffff;
+      transform: translateY(-2px);
+      box-shadow: 0 0 24px rgba(0, 255, 255, 0.2);
+    }
+    .lobby-card.is-private {
+      border-color: #6b336b;
+    }
+    .lobby-card.is-private:hover {
+      border-color: #ff44ff;
+      box-shadow: 0 0 24px rgba(255, 68, 255, 0.22);
+    }
+    .lobby-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .lobby-card-name {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: 1.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lobby-badge {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .lobby-badge.pub {
+      background: rgba(0, 255, 170, 0.14);
+      color: #44ffaa;
+      border: 1px solid #44ffaa;
+    }
+    .lobby-badge.priv {
+      background: rgba(255, 68, 255, 0.15);
+      color: #ff77ff;
+      border: 1px solid #ff44ff;
+    }
+    .lobby-card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #8fb4d0;
+    }
+    .lobby-card-format {
+      color: #00ffff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      letter-spacing: 1px;
+    }
+    .lobby-card-format.base {
+      color: #ff66ff;
+    }
+    .lobby-card-cap {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      color: #ffe066;
+    }
+    .lobby-card-players {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      min-height: 28px;
+      padding: 6px 8px;
+      background: rgba(6, 10, 18, 0.72);
+      border: 1px solid #1c2e42;
+      border-radius: 6px;
+    }
+    .lobby-player-chip {
+      font-size: 12px;
+      font-weight: 700;
+      color: #d9eeff;
+      background: rgba(0, 255, 255, 0.1);
+      border: 1px solid rgba(0, 255, 255, 0.28);
+      border-radius: 4px;
+      padding: 2px 7px;
+    }
+    .lobby-card-join {
+      width: 100%;
+      margin: 2px 0 0;
+      padding: 10px 14px;
+      font-size: 13px;
+      letter-spacing: 2px;
+    }
+    .lobby-card-join:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .browser-empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 54px 20px;
+      background: rgba(10, 16, 28, 0.65);
+      border: 1px dashed #2b4560;
+      border-radius: 10px;
+      color: #7e9bb5;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 14px;
+      letter-spacing: 2px;
+      line-height: 1.8;
+    }
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 12, 0.82);
+      backdrop-filter: blur(4px);
+      z-index: 120;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .modal-actions .menu-btn {
+      flex: 1;
+      width: auto;
+      margin: 0;
+      padding: 12px 14px;
+      font-size: 13px;
+      letter-spacing: 2px;
+    }
+    .setup-text-input {
+      width: 100%;
+      padding: 10px 12px;
+      background: rgba(9, 14, 24, 0.92);
+      border: 2px solid #2b4d66;
+      border-radius: 6px;
+      color: #fff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      outline: none;
+    }
+    .setup-text-input:focus {
+      border-color: #00ffff;
     }
     .setup-title {
       font-family: 'Orbitron', sans-serif;
@@ -1128,20 +1673,26 @@
 </head>
 <body>
 
-  <!-- MAIN MENU -->
+  <!-- MAIN MENU (TITLE SCREEN) -->
   <div id="menu">
-    <h1>LASER</h1>
-    <div id="username-wrap">
-      <label for="username-input">CALLSIGN / USERNAME</label>
-      <input id="username-input" type="text" maxlength="16" placeholder="ENTER USERNAME" autocomplete="off" />
-    </div>
-    <button class="menu-btn" id="btn-online">PLAY ONLINE</button>
+    <button class="menu-btn" id="btn-open-hub">SHOP &amp; TASKS <span class="crystal-pill">&#128142; <span class="crystal-count-val">0</span></span></button>
     <button class="menu-btn offline" id="btn-offline">OFFLINE MODE</button>
-    <div id="controls-hint">
-      WASD: Move &amp; Strafe &nbsp;|&nbsp; SHIFT: Crouch / Slow Crawl &nbsp;|&nbsp; SHIFT+SPACE: Roll &nbsp;|&nbsp; SPACE: Jump &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
-      LEFT CLICK: Shoot &nbsp;|&nbsp; R: Reload &nbsp;|&nbsp; 1-9 / SCROLL / Q: Switch Weapon &nbsp;|&nbsp; G: Drop &nbsp;|&nbsp; ESC: Settings
+    <div id="menu-top-center">
+      <h1>LASER</h1>
+      <div id="menu-tagline">NEON ARENA FPS</div>
     </div>
-    <div id="status-msg"></div>
+    <div id="menu-bottom-center">
+      <div id="username-wrap">
+        <label for="username-input">CALLSIGN / USERNAME</label>
+        <input id="username-input" type="text" maxlength="16" placeholder="ENTER USERNAME" autocomplete="off" />
+      </div>
+      <button class="menu-btn" id="btn-online">PLAY</button>
+      <div id="controls-hint">
+        WASD: Move &amp; Strafe &nbsp;|&nbsp; SHIFT: Crouch / Slow Crawl &nbsp;|&nbsp; SHIFT+SPACE: Roll &nbsp;|&nbsp; SPACE: Jump &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
+        LEFT CLICK: Shoot &nbsp;|&nbsp; R: Reload &nbsp;|&nbsp; 1-9 / SCROLL / Q: Switch Weapon &nbsp;|&nbsp; G: Drop &nbsp;|&nbsp; ESC: Settings
+      </div>
+      <div id="status-msg"></div>
+    </div>
   </div>
 
   <!-- OFFLINE MODE SETUP SCREEN -->
@@ -1166,55 +1717,100 @@
     <button class="menu-btn leave" id="btn-offline-back">BACK</button>
   </div>
 
-  <!-- ONLINE MODE & PRIVATE LOBBY HUB -->
+  <!-- ONLINE LOBBY BROWSER -->
   <div id="online-setup" class="setup-screen">
-    <div class="setup-title">ONLINE ARENA</div>
-    <div class="setup-grid">
-      <!-- Public Matchmaking -->
-      <div class="setup-card">
-        <h3>PUBLIC MATCHMAKING</h3>
-        <div class="mode-pills">
-          <button class="mode-pill active" id="pub-mode-ffa">FREE-FOR-ALL<small>Min 2 Players &bull; Up to 10</small></button>
-          <button class="mode-pill base-opt" id="pub-mode-base">5v5 BASE DEFENSE<small>Min 2 Players &bull; 5v5</small></button>
-        </div>
-        <button class="menu-btn" id="btn-find-public" style="width:100%;">FIND PUBLIC MATCH</button>
-        <h3 style="margin-top:8px;">JOIN PRIVATE LOBBY</h3>
-        <div class="code-join-row">
-          <input id="join-code-input" type="text" maxlength="6" placeholder="6-DIGIT CODE" autocomplete="off" />
-          <button class="menu-btn join-btn" id="btn-join-private">JOIN</button>
+    <div class="browser-topbar">
+      <button class="menu-btn leave browser-top-btn" id="btn-online-back">&larr; BACK</button>
+      <div class="browser-topbar-center">
+        <div class="setup-title" style="font-size:28px;">OPEN LOBBIES</div>
+        <div class="browser-callsign-row">
+          <label for="browser-username-input">CALLSIGN:</label>
+          <input id="browser-username-input" type="text" maxlength="16" placeholder="USERNAME" autocomplete="off" />
         </div>
       </div>
-
-      <!-- Host Private Lobby -->
-      <div class="setup-card">
-        <h3>HOST PRIVATE LOBBY</h3>
-        <div class="mode-pills">
-          <button class="mode-pill active" id="priv-mode-ffa">FREE-FOR-ALL<small>Min 2 Players</small></button>
-          <button class="mode-pill base-opt" id="priv-mode-base">5v5 BASE DEFENSE<small>Min 2 Players</small></button>
-        </div>
-        <div class="setup-row">
-          <label for="priv-max-players">PLAYER CAP</label>
-          <select id="priv-max-players">
-            <option value="2">2 PLAYERS</option>
-            <option value="4">4 PLAYERS</option>
-            <option value="6">6 PLAYERS</option>
-            <option value="8">8 PLAYERS</option>
-            <option value="10" selected>10 PLAYERS</option>
-          </select>
-        </div>
-        <div class="setup-row">
-          <label for="priv-map-size">MAP SIZE</label>
-          <select id="priv-map-size">
-            <option value="small">SMALL (90m)</option>
-            <option value="medium" selected>MEDIUM (120m)</option>
-            <option value="large">LARGE (150m)</option>
-          </select>
-        </div>
-        <button class="menu-btn offline" id="btn-host-private" style="width:100%;">HOST (GET 6-DIGIT CODE)</button>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <button class="menu-btn browser-top-btn" id="btn-browser-hub" style="display:flex;align-items:center;gap:8px;">SHOP <span class="crystal-pill">&#128142; <span class="crystal-count-val">0</span></span></button>
+        <button class="menu-btn offline browser-top-btn" id="btn-open-host-modal">+ HOST NEW LOBBY</button>
       </div>
     </div>
     <div id="online-err" class="setup-err"></div>
-    <button class="menu-btn leave" id="btn-online-back">BACK</button>
+    <div id="lobby-cards-grid" class="lobby-cards-grid">
+      <div class="browser-empty">CONNECTING TO LOBBY SERVER...</div>
+    </div>
+  </div>
+
+  <!-- PROGRESSION & CRYSTAL SHOP MODAL -->
+  <div id="hub-modal" class="modal-backdrop">
+    <div class="hub-card">
+      <div class="hub-header">
+        <div class="hub-title">TASKS &amp; CRYSTAL SHOP</div>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span class="crystal-pill" style="font-size:14px;padding:6px 14px;">&#128142; <span class="crystal-count-val">0</span> CRYSTAL</span>
+          <button class="menu-btn leave browser-top-btn" id="btn-hub-close" style="padding:8px 14px;">CLOSE</button>
+        </div>
+      </div>
+      <div class="hub-tabs">
+        <button class="hub-tab active" data-hub-tab="daily">DAILY TASKS</button>
+        <button class="hub-tab" data-hub-tab="achievements">ACHIEVEMENTS</button>
+        <button class="hub-tab" data-hub-tab="poses">VICTORY POSES</button>
+        <button class="hub-tab" data-hub-tab="music">MUSIC</button>
+      </div>
+      <div class="hub-body" id="hub-body"></div>
+    </div>
+  </div>
+
+  <div id="reward-toast-wrap"></div>
+
+  <!-- HOST NEW LOBBY MODAL -->
+  <div id="host-lobby-modal" class="modal-backdrop">
+    <div class="setup-card">
+      <h3>HOST NEW LOBBY</h3>
+      <input id="host-lobby-name" class="setup-text-input" type="text" maxlength="24" placeholder="LOBBY NAME (OPTIONAL)" autocomplete="off" />
+      <div class="mode-pills">
+        <button class="mode-pill active" id="priv-mode-ffa">FREE-FOR-ALL<small>Min 2 Players</small></button>
+        <button class="mode-pill base-opt" id="priv-mode-base">5v5 BASE DEFENSE<small>Min 2 Players</small></button>
+      </div>
+      <div class="setup-row">
+        <label for="priv-max-players">MAX PLAYERS</label>
+        <select id="priv-max-players">
+          <option value="2">2 PLAYERS</option>
+          <option value="4">4 PLAYERS</option>
+          <option value="6">6 PLAYERS</option>
+          <option value="8">8 PLAYERS</option>
+          <option value="10" selected>10 PLAYERS</option>
+        </select>
+      </div>
+      <div class="setup-row">
+        <label for="priv-map-size">MAP SIZE</label>
+        <select id="priv-map-size">
+          <option value="small">SMALL (90m)</option>
+          <option value="medium" selected>MEDIUM (120m)</option>
+          <option value="large">LARGE (150m)</option>
+        </select>
+      </div>
+      <div class="mode-pills">
+        <button class="mode-pill active" id="host-vis-public">PUBLIC<small>Anyone Can Join</small></button>
+        <button class="mode-pill base-opt" id="host-vis-private">PRIVATE<small>4-Digit Code</small></button>
+      </div>
+      <div class="modal-actions">
+        <button class="menu-btn leave" id="btn-host-cancel">CANCEL</button>
+        <button class="menu-btn offline" id="btn-host-private">CREATE LOBBY</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRIVATE LOBBY 4-DIGIT CODE MODAL -->
+  <div id="private-code-modal" class="modal-backdrop">
+    <div class="setup-card" style="width:360px;">
+      <h3>PRIVATE LOBBY CODE</h3>
+      <div id="private-code-target-name" style="font-family:'Orbitron',sans-serif;font-size:13px;color:#ff88ff;letter-spacing:1.5px;text-align:center;"></div>
+      <input id="join-code-input" class="setup-text-input" type="text" maxlength="4" placeholder="4-DIGIT CODE" autocomplete="off" style="text-align:center;font-size:22px;letter-spacing:8px;" />
+      <div id="private-code-err" class="setup-err" style="min-height:18px;"></div>
+      <div class="modal-actions">
+        <button class="menu-btn leave" id="btn-code-cancel">CANCEL</button>
+        <button class="menu-btn" id="btn-join-private">JOIN</button>
+      </div>
+    </div>
   </div>
 
   <!-- ONLINE WAITING LOBBY SCREEN -->
@@ -1225,7 +1821,7 @@
     </div>
     <div id="lobby-code-box">
       <span style="font-size:12px;font-weight:700;letter-spacing:2px;color:#7ee8ff;">PRIVATE CODE:</span>
-      <span id="lobby-code-val">000000</span>
+      <span id="lobby-code-val">0000</span>
       <button id="btn-copy-code">COPY</button>
     </div>
 
@@ -1848,16 +2444,77 @@
       if (Number.isNaN(volume)) volume = 0.55;
       let modeState = 'menu'; // 'menu' | 'combat' | 'ko'
 
-      // Driving D-minor cyber synthwave progression (4 bars x 16 16th-notes = 64 steps)
-      // Bar 0: Dm (D2), Bar 1: Bb (Bb1), Bar 2: C (C2), Bar 3: A (A1)
-      const bassRoots = [73.42, 58.27, 65.41, 55.00];
-      const arpOffsets = [1, 1.5, 2, 1.5, 1, 2, 1.5, 1.189];
-      const leadNotes = [
-        293.66, 0, 349.23, 0, 440.00, 0, 349.23, 392.00,
-        440.00, 0, 523.25, 0, 440.00, 0, 349.23, 0,
-        349.23, 0, 440.00, 0, 466.16, 0, 440.00, 392.00,
-        349.23, 0, 329.63, 0, 293.66, 0, 261.63, 0
-      ];
+      // Selectable procedural synth tracks (current Neon Synthwave is default & free)
+      const TRACKS = {
+        neon_synthwave: {
+          bpm: 124, bassType: 'sawtooth', leadType: 'square', arpType: 'triangle',
+          bassRoots: [73.42, 58.27, 65.41, 55.00],
+          arpOffsets: [1, 1.5, 2, 1.5, 1, 2, 1.5, 1.189],
+          leadNotes: [
+            293.66, 0, 349.23, 0, 440.00, 0, 349.23, 392.00,
+            440.00, 0, 523.25, 0, 440.00, 0, 349.23, 0,
+            349.23, 0, 440.00, 0, 466.16, 0, 440.00, 392.00,
+            349.23, 0, 329.63, 0, 293.66, 0, 261.63, 0
+          ]
+        },
+        cyberpulse_bass: {
+          bpm: 128, bassType: 'sawtooth', leadType: 'sawtooth', arpType: 'square',
+          bassRoots: [82.41, 82.41, 65.41, 73.42],
+          arpOffsets: [1, 1.189, 1.5, 1, 2, 1.5, 1.189, 1],
+          leadNotes: [
+            329.63, 329.63, 0, 392.00, 493.88, 0, 392.00, 0,
+            329.63, 0, 293.66, 329.63, 392.00, 0, 329.63, 0,
+            261.63, 0, 329.63, 0, 392.00, 440.00, 392.00, 0,
+            293.66, 0, 329.63, 0, 246.94, 0, 293.66, 0
+          ]
+        },
+        hyperdrive_arcade: {
+          bpm: 138, bassType: 'square', leadType: 'square', arpType: 'triangle',
+          bassRoots: [87.31, 69.30, 77.78, 65.41],
+          arpOffsets: [1, 1.25, 1.5, 2, 1.5, 1.25, 2, 1.5],
+          leadNotes: [
+            349.23, 440.00, 523.25, 0, 698.46, 0, 523.25, 440.00,
+            466.16, 0, 587.33, 523.25, 466.16, 0, 392.00, 0,
+            349.23, 392.00, 440.00, 523.25, 587.33, 0, 523.25, 0,
+            659.25, 587.33, 523.25, 440.00, 392.00, 0, 349.23, 0
+          ]
+        },
+        midnight_vapor: {
+          bpm: 108, bassType: 'triangle', leadType: 'sine', arpType: 'sine',
+          bassRoots: [55.00, 65.41, 73.42, 61.74],
+          arpOffsets: [1, 1.5, 2, 2.5, 2, 1.5, 1.2, 1.5],
+          leadNotes: [
+            220.00, 0, 0, 261.63, 329.63, 0, 293.66, 0,
+            261.63, 0, 0, 329.63, 392.00, 0, 329.63, 0,
+            293.66, 0, 349.23, 0, 440.00, 0, 392.00, 0,
+            329.63, 0, 293.66, 0, 246.94, 0, 220.00, 0
+          ]
+        },
+        solar_eclipse: {
+          bpm: 122, bassType: 'sawtooth', leadType: 'triangle', arpType: 'sawtooth',
+          bassRoots: [65.41, 51.91, 58.27, 49.00],
+          arpOffsets: [1, 1.5, 1.888, 2, 1.5, 1.888, 2, 1.5],
+          leadNotes: [
+            261.63, 0, 311.13, 392.00, 523.25, 0, 466.16, 392.00,
+            415.30, 0, 392.00, 311.13, 392.00, 0, 0, 0,
+            349.23, 0, 392.00, 466.16, 523.25, 0, 466.16, 392.00,
+            311.13, 0, 293.66, 0, 261.63, 0, 246.94, 0
+          ]
+        },
+        overdrive_protocol: {
+          bpm: 146, bassType: 'sawtooth', leadType: 'square', arpType: 'sawtooth',
+          bassRoots: [98.00, 87.31, 77.78, 73.42],
+          arpOffsets: [1, 2, 1.5, 2, 1.189, 2, 1.5, 1.335],
+          leadNotes: [
+            392.00, 392.00, 466.16, 0, 587.33, 523.25, 466.16, 392.00,
+            349.23, 0, 440.00, 523.25, 587.33, 0, 523.25, 440.00,
+            311.13, 392.00, 466.16, 0, 622.25, 587.33, 466.16, 0,
+            587.33, 0, 523.25, 466.16, 440.00, 392.00, 349.23, 0
+          ]
+        }
+      };
+      let currentTrackId = 'neon_synthwave';
+      function getActiveTrack() { return TRACKS[currentTrackId] || TRACKS.neon_synthwave; }
 
       function ensureBus() {
         if (!audioCtx) return null;
@@ -1919,10 +2576,11 @@
 
       function tickStep() {
         if (!audioCtx || audioCtx.state !== 'running' || volume <= 0.001) return;
+        const tr = getActiveTrack();
         const t = audioCtx.currentTime + 0.02;
         const bar = Math.floor(step / 16) % 4;
         const beatStep = step % 16;
-        const root = bassRoots[bar];
+        const root = tr.bassRoots[bar];
         const inCombat = modeState === 'combat';
         const isKO = modeState === 'ko';
 
@@ -1930,7 +2588,7 @@
         if (beatStep % 2 === 0) {
           const oct = (beatStep % 4 === 2) ? 2 : 1;
           const cutoff = inCombat ? 920 : (isKO ? 320 : 540);
-          synthNote(root * oct, 0.21, 'sawtooth', isKO ? 0.16 : 0.26, cutoff, 160, t);
+          synthNote(root * oct, 0.21, tr.bassType, isKO ? 0.16 : 0.26, cutoff, 160, t);
         }
 
         // Deep electronic kick & soft crisp hi-hat in combat (subtle pulse in menu)
@@ -1944,29 +2602,41 @@
 
         // Atmospheric cyber arpeggio + combat lead melody
         if (inCombat) {
-          const arpMult = arpOffsets[beatStep % arpOffsets.length];
-          synthNote(root * 4 * arpMult, 0.11, 'triangle', 0.09, 1800, 500, t);
+          const arpMult = tr.arpOffsets[beatStep % tr.arpOffsets.length];
+          synthNote(root * 4 * arpMult, 0.11, tr.arpType, 0.09, 1800, 500, t);
           if (beatStep % 2 === 0) {
-            const leadFreq = leadNotes[(Math.floor(step / 2)) % leadNotes.length];
+            const leadFreq = tr.leadNotes[(Math.floor(step / 2)) % tr.leadNotes.length];
             if (leadFreq > 0) {
-              synthNote(leadFreq, 0.24, 'square', 0.075, 1600, 420, t);
+              synthNote(leadFreq, 0.24, tr.leadType, 0.075, 1600, 420, t);
             }
           }
         } else if (!isKO && beatStep % 4 === 0) {
-          const arpMult = arpOffsets[(beatStep / 2) % arpOffsets.length];
+          const arpMult = tr.arpOffsets[(beatStep / 2) % tr.arpOffsets.length];
           synthNote(root * 4 * arpMult, 0.34, 'sine', 0.11, 1100, 380, t);
         }
 
         step = (step + 1) % 64;
       }
 
+      function restartInterval() {
+        if (timerId) { clearInterval(timerId); timerId = null; }
+        const ms = Math.max(80, Math.round(60000 / (getActiveTrack().bpm * 4)));
+        timerId = setInterval(tickStep, ms);
+      }
+
       return {
         start() {
           ensureBus();
           if (timerId) return;
-          // 124 BPM -> 16th note = 121ms
-          timerId = setInterval(tickStep, 121);
+          restartInterval();
         },
+        setTrack(trackId) {
+          if (!TRACKS[trackId]) return;
+          currentTrackId = trackId;
+          step = 0;
+          if (timerId) restartInterval();
+        },
+        getTrack() { return currentTrackId; },
         setVolume(pct) {
           volume = Math.max(0, Math.min(1, pct / 100));
           localStorage.setItem('laser_musicVol', Math.round(volume * 100));
@@ -1976,6 +2646,343 @@
         },
         getVolumePct() { return Math.round(volume * 100); },
         setMode(m) { modeState = m; }
+      };
+    })();
+
+    // =========================================================
+    // PROGRESSION: CRYSTAL, DAILY TASKS, ACHIEVEMENTS, SHOP
+    // =========================================================
+    let winnerActivePoseId = 'hero_stance';
+
+    const PROGRESSION = (() => {
+      const STORAGE_KEY = 'laser_progression_v1';
+
+      const POSES = [
+        { id: 'hero_stance', name: 'HERO STANCE', cost: 0, tier: 'FREE', desc: 'Classic composed 3/4 stance with rifle over the shoulder.' },
+        { id: 'cyber_shuffle', name: 'CYBER SHUFFLE', cost: 100, tier: 'COMMON', desc: 'Smooth rhythmic neon footwork and shoulder groove.' },
+        { id: 'victory_wave', name: 'VICTORY WAVE', cost: 120, tier: 'RARE', desc: 'Triumphant cheering fist-pump and energetic wave.' },
+        { id: 'backflip_spin', name: 'BACKFLIP SPIN', cost: 180, tier: 'EPIC', desc: 'Dynamic airborne jump-spin and full 360° celebratory flip.' },
+        { id: 'neon_breakdance', name: 'NEON BREAKDANCE', cost: 250, tier: 'LEGENDARY', desc: 'High-energy twisting windmills and nonstop flair spins.' },
+        { id: 'laser_salute', name: 'LASER SALUTE', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Sharpshooter', desc: 'Crisp tactical visor salute and rifle presentation.' },
+        { id: 'levitation_nova', name: 'LEVITATION NOVA', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Arena Legend', desc: 'Zero-G hovering power pose with slow orbital rotation.' }
+      ];
+
+      const MUSIC_ITEMS = [
+        { id: 'neon_synthwave', name: 'NEON SYNTHWAVE', cost: 0, tier: 'FREE', bpm: 124, desc: 'Classic driving D-minor cyber synthwave.' },
+        { id: 'cyberpulse_bass', name: 'CYBERPULSE BASS', cost: 50, tier: 'ELECTRO', bpm: 128, desc: 'Punchy dark-electro sub-bass and sharp synth stabs.' },
+        { id: 'hyperdrive_arcade', name: 'HYPERDRIVE ARCADE', cost: 75, tier: 'ARCADE', bpm: 138, desc: 'Fast uplifting retro-arcade chiptune lead.' },
+        { id: 'midnight_vapor', name: 'MIDNIGHT VAPOR', cost: 90, tier: 'CHILL', bpm: 108, desc: 'Smooth futuristic atmospheric synth groove.' },
+        { id: 'solar_eclipse', name: 'SOLAR ECLIPSE', cost: 120, tier: 'ANTHEM', bpm: 122, desc: 'Dramatic heroic arena anthem with soaring melodies.' },
+        { id: 'overdrive_protocol', name: 'OVERDRIVE PROTOCOL', cost: null, tier: 'ACHIEVEMENT', bpm: 146, unlockHint: 'Unlock via Unstoppable', desc: 'Relentless high-BPM boss-battle synthwave.' }
+      ];
+
+      const DAILY_POOL = [
+        { id: 'd_hs_3', name: 'PRECISION SHOTS', desc: 'Hit 3 headshots', stat: 'headshots', target: 3, reward: 10 },
+        { id: 'd_streak_8', name: 'DOMINATION', desc: 'Get 8 KOs in a row', stat: 'maxStreak', target: 8, reward: 10 },
+        { id: 'd_ko_10', name: 'TAGGER', desc: 'Score 10 total KOs', stat: 'kos', target: 10, reward: 10 },
+        { id: 'd_chest_3', name: 'TREASURE RUN', desc: 'Open 3 weapon chests', stat: 'chests', target: 3, reward: 10 },
+        { id: 'd_weap_4', name: 'ARSENAL', desc: 'Collect 4 dropped weapons', stat: 'weapons', target: 4, reward: 10 },
+        { id: 'd_base_300', name: 'CORE ASSAULT', desc: 'Deal 300 Base Core damage', stat: 'baseDmg', target: 300, reward: 10 },
+        { id: 'd_win_1', name: 'DAILY VICTOR', desc: 'Win 1 match', stat: 'wins', target: 1, reward: 10 },
+        { id: 'd_streak_4', name: 'HOT STREAK', desc: 'Get 4 KOs in a row', stat: 'maxStreak', target: 4, reward: 10 }
+      ];
+
+      const ACHIEVEMENTS = [
+        { id: 'ach_first_blood', name: 'FIRST BLOOD', desc: 'Score your very first KO', stat: 'kos', target: 1, rewardType: 'crystal', rewardVal: 25, rewardLabel: '+25 CRYSTAL' },
+        { id: 'ach_sharpshooter', name: 'SHARPSHOOTER', desc: 'Land 15 headshots total', stat: 'headshots', target: 15, rewardType: 'pose', rewardVal: 'laser_salute', rewardLabel: 'POSE: LASER SALUTE' },
+        { id: 'ach_unstoppable', name: 'UNSTOPPABLE', desc: 'Reach a 5 KO streak', stat: 'maxStreak', target: 5, rewardType: 'music', rewardVal: 'overdrive_protocol', rewardLabel: 'MUSIC: OVERDRIVE' },
+        { id: 'ach_champion', name: 'CHAMPION', desc: 'Win 1 match', stat: 'wins', target: 1, rewardType: 'crystal', rewardVal: 50, rewardLabel: '+50 CRYSTAL' },
+        { id: 'ach_loot_hunter', name: 'LOOT HUNTER', desc: 'Open 10 weapon chests', stat: 'chests', target: 10, rewardType: 'crystal', rewardVal: 30, rewardLabel: '+30 CRYSTAL' },
+        { id: 'ach_core_breaker', name: 'CORE BREAKER', desc: 'Deal 500 Base Core damage', stat: 'baseDmg', target: 500, rewardType: 'crystal', rewardVal: 40, rewardLabel: '+40 CRYSTAL' },
+        { id: 'ach_arena_legend', name: 'ARENA LEGEND', desc: 'Reach 50 total KOs', stat: 'kos', target: 50, rewardType: 'pose', rewardVal: 'levitation_nova', rewardLabel: 'POSE: LEVITATION NOVA' }
+      ];
+
+      function todayKey() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      function getDailyTasksForDate(dateStr) {
+        let h = 2166136261;
+        for (let i = 0; i < dateStr.length; i++) { h ^= dateStr.charCodeAt(i); h = Math.imul(h, 16777619); }
+        const copy = DAILY_POOL.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          h = Math.imul(h ^ (h >>> 15), 2246822507);
+          const j = (h >>> 0) % (i + 1);
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy.slice(0, 4);
+      }
+
+      function defaultState() {
+        return {
+          crystals: 0,
+          ownedPoses: ['hero_stance'],
+          equippedPose: 'hero_stance',
+          ownedMusic: ['neon_synthwave'],
+          equippedMusic: 'neon_synthwave',
+          lifetime: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0 },
+          achievementsDone: [],
+          dailyDate: todayKey(),
+          dailyProgress: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0 },
+          dailyClaimed: []
+        };
+      }
+
+      let state = defaultState();
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (saved && typeof saved === 'object') {
+          state = {
+            ...defaultState(),
+            ...saved,
+            lifetime: { ...defaultState().lifetime, ...(saved.lifetime || {}) },
+            dailyProgress: { ...defaultState().dailyProgress, ...(saved.dailyProgress || {}) }
+          };
+          if (!state.ownedPoses.includes('hero_stance')) state.ownedPoses.push('hero_stance');
+          if (!state.ownedMusic.includes('neon_synthwave')) state.ownedMusic.push('neon_synthwave');
+        }
+      } catch (_) {}
+
+      function ensureToday() {
+        const tk = todayKey();
+        if (state.dailyDate !== tk) {
+          state.dailyDate = tk;
+          state.dailyProgress = { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0 };
+          state.dailyClaimed = [];
+          save();
+        }
+      }
+
+      function save() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+        syncCrystalCounters();
+      }
+
+      function syncCrystalCounters() {
+        document.querySelectorAll('.crystal-count-val').forEach(el => { el.textContent = state.crystals; });
+      }
+
+      function showToast(kicker, title, sub) {
+        const wrap = document.getElementById('reward-toast-wrap');
+        if (!wrap) return;
+        const el = document.createElement('div');
+        el.className = 'reward-toast';
+        el.innerHTML = `<div class="reward-toast-kicker">${kicker}</div><div class="reward-toast-title">${title}</div><div class="reward-toast-sub">${sub}</div>`;
+        wrap.appendChild(el);
+        setTimeout(() => { el.remove(); }, 4200);
+      }
+
+      function checkUnlocks() {
+        ensureToday();
+        let changed = false;
+        const todays = getDailyTasksForDate(state.dailyDate);
+        for (const t of todays) {
+          if (state.dailyClaimed.includes(t.id)) continue;
+          const val = state.dailyProgress[t.stat] || 0;
+          if (val >= t.target) {
+            state.dailyClaimed.push(t.id);
+            state.crystals += t.reward;
+            changed = true;
+            showToast('DAILY TASK COMPLETE', t.name, `+${t.reward} CRYSTAL EARNED`);
+          }
+        }
+        for (const a of ACHIEVEMENTS) {
+          if (state.achievementsDone.includes(a.id)) continue;
+          const val = state.lifetime[a.stat] || 0;
+          if (val >= a.target) {
+            state.achievementsDone.push(a.id);
+            if (a.rewardType === 'crystal') {
+              state.crystals += a.rewardVal;
+            } else if (a.rewardType === 'pose' && !state.ownedPoses.includes(a.rewardVal)) {
+              state.ownedPoses.push(a.rewardVal);
+            } else if (a.rewardType === 'music' && !state.ownedMusic.includes(a.rewardVal)) {
+              state.ownedMusic.push(a.rewardVal);
+            }
+            changed = true;
+            showToast('ACHIEVEMENT UNLOCKED', a.name, a.rewardLabel);
+          }
+        }
+        if (changed) {
+          save();
+          if (document.getElementById('hub-modal')?.classList.contains('open')) renderHub();
+        }
+      }
+
+      let activeTab = 'daily';
+      function renderHub() {
+        ensureToday();
+        syncCrystalCounters();
+        const body = document.getElementById('hub-body');
+        if (!body) return;
+        document.querySelectorAll('.hub-tab').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.hubTab === activeTab);
+        });
+
+        if (activeTab === 'daily') {
+          const todays = getDailyTasksForDate(state.dailyDate);
+          body.innerHTML = `<div class="hub-subnote"><span>TODAY (${state.dailyDate}) &mdash; COMPLETE TASKS FOR +10 CRYSTAL EACH</span><span>${state.dailyClaimed.length} / ${todays.length} DONE</span></div>` +
+            todays.map(t => {
+              const cur = Math.min(t.target, state.dailyProgress[t.stat] || 0);
+              const done = state.dailyClaimed.includes(t.id);
+              const pct = Math.min(100, Math.round((cur / t.target) * 100));
+              return `<div class="task-row ${done ? 'done' : ''}">
+                <div class="task-info">
+                  <div class="task-name">${t.name}</div>
+                  <div class="task-desc">${t.desc} (${cur} / ${t.target})</div>
+                  <div class="task-bar-wrap"><div class="task-bar-fill" style="width:${pct}%"></div></div>
+                </div>
+                <div class="task-reward-tag">${done ? '&#10003; +10 &#128142;' : '+10 &#128142;'}</div>
+              </div>`;
+            }).join('');
+        } else if (activeTab === 'achievements') {
+          body.innerHTML = `<div class="hub-subnote"><span>ONE-TIME MILESTONES &mdash; UNLOCK CRYSTAL, POSES &amp; MUSIC</span><span>${state.achievementsDone.length} / ${ACHIEVEMENTS.length} UNLOCKED</span></div>` +
+            ACHIEVEMENTS.map(a => {
+              const cur = Math.min(a.target, state.lifetime[a.stat] || 0);
+              const done = state.achievementsDone.includes(a.id);
+              const pct = Math.min(100, Math.round((cur / a.target) * 100));
+              return `<div class="task-row ${done ? 'done' : ''}">
+                <div class="task-info">
+                  <div class="task-name">${a.name}</div>
+                  <div class="task-desc">${a.desc} (${cur} / ${a.target})</div>
+                  <div class="task-bar-wrap"><div class="task-bar-fill" style="width:${pct}%"></div></div>
+                </div>
+                <div class="task-reward-tag">${done ? '&#10003; ' : ''}${a.rewardLabel}</div>
+              </div>`;
+            }).join('');
+        } else if (activeTab === 'poses') {
+          body.innerHTML = `<div class="hub-subnote"><span>VICTORY POSES PLAY ON THE 3D WINNER SCREEN WHEN YOU WIN</span><span>EQUIPPED: ${POSES.find(p => p.id === state.equippedPose)?.name || 'HERO STANCE'}</span></div>` +
+            `<div class="shop-grid">` + POSES.map(p => {
+              const owned = state.ownedPoses.includes(p.id);
+              const equipped = state.equippedPose === p.id;
+              let btnHtml;
+              if (equipped) btnHtml = `<button class="shop-btn equipped-btn" disabled>&#10003; EQUIPPED</button>`;
+              else if (owned) btnHtml = `<button class="shop-btn" data-equip-pose="${p.id}">EQUIP</button>`;
+              else if (p.cost === null) btnHtml = `<button class="shop-btn locked-btn" disabled>${p.unlockHint}</button>`;
+              else btnHtml = `<button class="shop-btn" data-buy-pose="${p.id}" ${state.crystals < p.cost ? 'disabled' : ''}>BUY ${p.cost} &#128142;</button>`;
+              return `<div class="shop-item ${equipped ? 'equipped' : ''}">
+                <div class="shop-item-head">
+                  <div class="shop-item-name">${p.name}</div>
+                  <span class="shop-item-tier">${p.tier}</span>
+                </div>
+                <div class="shop-item-desc">${p.desc}</div>
+                <div class="shop-item-actions">${btnHtml}</div>
+              </div>`;
+            }).join('') + `</div>`;
+        } else if (activeTab === 'music') {
+          body.innerHTML = `<div class="hub-subnote"><span>BACKGROUND MUSIC TRACKS &mdash; CLICK PREVIEW TO LISTEN</span><span>EQUIPPED: ${MUSIC_ITEMS.find(m => m.id === state.equippedMusic)?.name || 'NEON SYNTHWAVE'}</span></div>` +
+            `<div class="shop-grid">` + MUSIC_ITEMS.map(m => {
+              const owned = state.ownedMusic.includes(m.id);
+              const equipped = state.equippedMusic === m.id;
+              let btnHtml;
+              if (equipped) btnHtml = `<button class="shop-btn equipped-btn" disabled>&#10003; EQUIPPED</button>`;
+              else if (owned) btnHtml = `<button class="shop-btn" data-equip-music="${m.id}">EQUIP</button>`;
+              else if (m.cost === null) btnHtml = `<button class="shop-btn locked-btn" disabled>${m.unlockHint}</button>`;
+              else btnHtml = `<button class="shop-btn" data-buy-music="${m.id}" ${state.crystals < m.cost ? 'disabled' : ''}>BUY ${m.cost} &#128142;</button>`;
+              return `<div class="shop-item ${equipped ? 'equipped' : ''}">
+                <div class="shop-item-head">
+                  <div class="shop-item-name">${m.name}</div>
+                  <span class="shop-item-tier">${m.bpm} BPM</span>
+                </div>
+                <div class="shop-item-desc">${m.desc}</div>
+                <div class="shop-item-actions">
+                  <button class="shop-btn preview-btn" data-preview-music="${m.id}">&#9654;</button>
+                  ${btnHtml}
+                </div>
+              </div>`;
+            }).join('') + `</div>`;
+        }
+      }
+
+      // Initialize equipped music track & bind modal UI once DOM is ready
+      MUSIC.setTrack(state.equippedMusic);
+      ensureToday();
+      syncCrystalCounters();
+
+      const hubModal = document.getElementById('hub-modal');
+      const openHub = (tab) => {
+        initAudio();
+        if (tab) activeTab = tab;
+        renderHub();
+        hubModal.classList.add('open');
+      };
+      const closeHub = () => {
+        hubModal.classList.remove('open');
+        // Restore equipped track if user was previewing another track
+        MUSIC.setTrack(state.equippedMusic);
+        if (!isPlaying) MUSIC.setMode('menu');
+      };
+
+      document.getElementById('btn-open-hub')?.addEventListener('click', () => openHub('daily'));
+      document.getElementById('btn-browser-hub')?.addEventListener('click', () => openHub('daily'));
+      document.getElementById('btn-hub-close')?.addEventListener('click', closeHub);
+      document.querySelectorAll('.hub-tab').forEach(btn => {
+        btn.addEventListener('click', () => { activeTab = btn.dataset.hubTab; renderHub(); });
+      });
+
+      document.getElementById('hub-body')?.addEventListener('click', (e) => {
+        const buyPose = e.target.closest('[data-buy-pose]');
+        if (buyPose) {
+          const item = POSES.find(p => p.id === buyPose.dataset.buyPose);
+          if (item && item.cost !== null && state.crystals >= item.cost && !state.ownedPoses.includes(item.id)) {
+            state.crystals -= item.cost;
+            state.ownedPoses.push(item.id);
+            state.equippedPose = item.id;
+            save(); renderHub();
+          }
+          return;
+        }
+        const eqPose = e.target.closest('[data-equip-pose]');
+        if (eqPose && state.ownedPoses.includes(eqPose.dataset.equipPose)) {
+          state.equippedPose = eqPose.dataset.equipPose;
+          save(); renderHub();
+          return;
+        }
+        const buyMusic = e.target.closest('[data-buy-music]');
+        if (buyMusic) {
+          const item = MUSIC_ITEMS.find(m => m.id === buyMusic.dataset.buyMusic);
+          if (item && item.cost !== null && state.crystals >= item.cost && !state.ownedMusic.includes(item.id)) {
+            state.crystals -= item.cost;
+            state.ownedMusic.push(item.id);
+            state.equippedMusic = item.id;
+            MUSIC.setTrack(item.id);
+            save(); renderHub();
+          }
+          return;
+        }
+        const eqMusic = e.target.closest('[data-equip-music]');
+        if (eqMusic && state.ownedMusic.includes(eqMusic.dataset.equipMusic)) {
+          state.equippedMusic = eqMusic.dataset.equipMusic;
+          MUSIC.setTrack(state.equippedMusic);
+          save(); renderHub();
+          return;
+        }
+        const prevMusic = e.target.closest('[data-preview-music]');
+        if (prevMusic) {
+          initAudio();
+          MUSIC.setTrack(prevMusic.dataset.previewMusic);
+          MUSIC.setMode('combat');
+          MUSIC.start();
+        }
+      });
+
+      return {
+        record(stat, delta = 1) {
+          ensureToday();
+          state.lifetime[stat] = (state.lifetime[stat] || 0) + delta;
+          state.dailyProgress[stat] = (state.dailyProgress[stat] || 0) + delta;
+          save();
+          checkUnlocks();
+        },
+        recordMax(stat, val) {
+          ensureToday();
+          if (val > (state.lifetime[stat] || 0)) state.lifetime[stat] = val;
+          if (val > (state.dailyProgress[stat] || 0)) state.dailyProgress[stat] = val;
+          save();
+          checkUnlocks();
+        },
+        getEquippedPose() { return state.equippedPose || 'hero_stance'; },
+        getEquippedMusic() { return state.equippedMusic || 'neon_synthwave'; }
       };
     })();
 
@@ -3687,6 +4694,8 @@
     let localKOStreak = 0;
     function showKODeclaration(victimName, isHeadshot) {
       localKOStreak++;
+      PROGRESSION.record('kos', 1);
+      PROGRESSION.recordMax('maxStreak', localKOStreak);
       const el = document.getElementById('ko-declaration');
       const mainEl = document.getElementById('ko-decl-main');
       const subEl = document.getElementById('ko-decl-sub');
@@ -3877,6 +4886,7 @@
       if (mode === 'online' && socket) {
         socket.emit('oc', ch.data.id);
         showBanner('CHEST OPENED! Walk over the dropped weapon to collect', '#ffdd44');
+        PROGRESSION.record('chests', 1);
       } else {
         const rolledIdx = rollOfflineChestWeapon(ch.data.highTier);
         const chosen = WEAPONS[rolledIdx];
@@ -3916,6 +4926,7 @@
       SFX.pickup();
       triggerFlash(WEAPONS[newIdx].rarityColor, 0.22);
       showBanner(`COLLECTED ${WEAPONS[newIdx].name} (${WEAPONS[newIdx].rarity}) — Press 1-${localPlayer.inventory.length} or SCROLL`, WEAPONS[newIdx].rarityColor);
+      PROGRESSION.record('weapons', 1);
       return true;
     }
 
@@ -4072,6 +5083,7 @@
             } else {
               applyOfflineBaseDamage(localPlayer, targetTeam, dmg);
             }
+            PROGRESSION.record('baseDmg', dmg);
           } else {
             const { entityId, part } = ud;
             const isHead = part === 'head';
@@ -4082,6 +5094,7 @@
             if (isHead) {
               SFX.hitTarget(true);
               showHeadshotText(dmg);
+              PROGRESSION.record('headshots', 1);
               spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, '#ffdd00', 14, 4.6, 6.5, 0.08, 0.36, 1.5);
               spawnShockwaveRing(hit.point.x, hit.point.y, hit.point.z, '#ffdd00', 0.12, 1.15, 0.24, false);
             } else {
@@ -4704,6 +5717,15 @@
       const wScore = winner ? (winner.score || 0) : 0;
       const wKos = winner ? (winner.kos || 0) : 0;
 
+      const localWon = (extra && typeof extra.winningTeam === 'number')
+        ? (extra.winningTeam === localPlayer.team)
+        : (wName === localPlayer.name);
+      if (localWon) PROGRESSION.record('wins', 1);
+
+      winnerActivePoseId = (winner && winner.poseId)
+        ? winner.poseId
+        : (localWon ? PROGRESSION.getEquippedPose() : 'hero_stance');
+
       buildWinnerStage(wColor);
       winnerScreenActive = true;
       winnerCanContinue = false;
@@ -4754,6 +5776,7 @@
     });
 
     function returnToMainMenu(statusText = '') {
+      const wasOnline = (mode === 'online');
       isPlaying = false;
       isPaused = false;
       inWaitingLobby = false;
@@ -4771,8 +5794,10 @@
 
       if (socket) {
         socket.emit('leaveLobby');
-        socket.disconnect();
-        socket = null;
+        if (!wasOnline) {
+          socket.disconnect();
+          socket = null;
+        }
       }
 
       clearWinnerStage();
@@ -4812,9 +5837,13 @@
       document.getElementById('pause-overlay').style.display = 'none';
       document.getElementById('lobby-screen').style.display = 'none';
       document.getElementById('offline-setup').style.display = 'none';
-      document.getElementById('online-setup').style.display = 'none';
-      document.getElementById('menu').style.display = 'flex';
-      document.getElementById('status-msg').textContent = statusText;
+      if (wasOnline) {
+        openLobbyBrowser(statusText);
+      } else {
+        document.getElementById('online-setup').style.display = 'none';
+        document.getElementById('menu').style.display = 'flex';
+        document.getElementById('status-msg').textContent = statusText;
+      }
     }
 
     function clearArenaEntities() {
@@ -5452,13 +6481,10 @@
       clearInterval(lobbyClockInterval);
       lobbyClockInterval = null;
       lobbyScreenEl.style.display = 'none';
-      document.getElementById('menu').style.display = 'flex';
-      document.getElementById('status-msg').textContent = message;
       if (socket) {
         socket.emit('leaveLobby');
-        socket.disconnect();
-        socket = null;
       }
+      openLobbyBrowser(message);
     }
 
     btnReadyEl.addEventListener('click', () => {
@@ -5470,32 +6496,77 @@
       exitWaitingLobbyToMenu('');
     });
 
-    function connectOnlineWithAction(actionEvent, payload) {
+    let pendingPrivateLobbyId = null;
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function renderLobbyBrowser(list) {
+      const grid = document.getElementById('lobby-cards-grid');
+      if (!grid) return;
+      if (!Array.isArray(list) || list.length === 0) {
+        grid.innerHTML = `<div class="browser-empty">NO OPEN LOBBIES RIGHT NOW<br/>CLICK <strong>+ HOST NEW LOBBY</strong> IN THE TOP RIGHT TO CREATE ONE!</div>`;
+        return;
+      }
+      grid.innerHTML = list.map((l) => {
+        const isBase = l.gameMode === 'base_defense';
+        const fmtLabel = isBase ? '5v5 BASE DEFENSE' : 'FREE-FOR-ALL';
+        const sizeLabel = String(l.mapSize || 'medium').toUpperCase();
+        const isFull = l.playerCount >= l.maxPlayers;
+        const playerChips = (l.players && l.players.length > 0)
+          ? l.players.map(n => `<span class="lobby-player-chip">${escapeHtml(n)}</span>`).join('')
+          : `<span style="color:#6b8299;font-size:12px;">Waiting for players...</span>`;
+        return `
+          <div class="lobby-card ${l.isPrivate ? 'is-private' : ''}">
+            <div class="lobby-card-head">
+              <div class="lobby-card-name" title="${escapeHtml(l.name)}">${escapeHtml(l.name)}</div>
+              <span class="lobby-badge ${l.isPrivate ? 'priv' : 'pub'}">${l.isPrivate ? '&#128274; PRIVATE' : 'PUBLIC'}</span>
+            </div>
+            <div class="lobby-card-meta">
+              <span class="lobby-card-format ${isBase ? 'base' : ''}">${fmtLabel} &bull; ${sizeLabel}</span>
+              <span class="lobby-card-cap">${l.playerCount} / ${l.maxPlayers}</span>
+            </div>
+            <div class="lobby-card-players">${playerChips}</div>
+            <button class="menu-btn ${l.isPrivate ? 'offline' : ''} lobby-card-join" data-lobby-id="${escapeHtml(l.id)}" data-lobby-name="${escapeHtml(l.name)}" data-private="${l.isPrivate ? '1' : '0'}" ${isFull ? 'disabled' : ''}>
+              ${isFull ? 'LOBBY FULL' : (l.isPrivate ? 'JOIN WITH 4-DIGIT CODE' : 'JOIN LOBBY')}
+            </button>
+          </div>`;
+      }).join('');
+    }
+
+    function ensureOnlineSocket() {
       const errEl = document.getElementById('online-err');
       if (typeof io === 'undefined') {
         errEl.textContent = 'Socket.IO not found. Deploy to Render or run server.js first, or play OFFLINE MODE.';
-        return;
+        const grid = document.getElementById('lobby-cards-grid');
+        if (grid) grid.innerHTML = `<div class="browser-empty">ONLINE SERVER NOT AVAILABLE LOCALLY.<br/>USE <strong>OFFLINE MODE</strong> FROM THE TITLE SCREEN.</div>`;
+        return null;
       }
-
+      if (socket && socket.connected) return socket;
       if (socket) {
         socket.disconnect();
         socket = null;
       }
 
-      errEl.textContent = 'Connecting to server...';
-      const chosenName = getChosenUsername('');
-
       socket = io({ transports: ['websocket'] });
 
       socket.on('connect', () => {
-        socket.emit(actionEvent, { ...payload, username: chosenName });
+        if (document.getElementById('online-setup').style.display === 'flex' && !inWaitingLobby && !isPlaying) {
+          socket.emit('browseLobbies');
+        }
+      });
+
+      socket.on('lobbyList', (list) => {
+        renderLobbyBrowser(list);
       });
 
       socket.on('lobbyError', (msg) => {
-        errEl.textContent = msg || 'Unable to join lobby.';
-        if (socket) {
-          socket.disconnect();
-          socket = null;
+        const privModal = document.getElementById('private-code-modal');
+        if (privModal && privModal.classList.contains('open')) {
+          document.getElementById('private-code-err').textContent = msg || 'Unable to join lobby.';
+        } else {
+          errEl.textContent = msg || 'Unable to join lobby.';
         }
       });
 
@@ -5509,6 +6580,9 @@
 
       socket.on('lobbyJoined', (res) => {
         errEl.textContent = '';
+        document.getElementById('host-lobby-modal').classList.remove('open');
+        document.getElementById('private-code-modal').classList.remove('open');
+        pendingPrivateLobbyId = null;
         myOnlineSocketId = res.selfId;
         inWaitingLobby = true;
         document.getElementById('menu').style.display = 'none';
@@ -5587,6 +6661,47 @@
         enterGame();
         showBanner(`${data.lobbyName || 'MATCH'} STARTED!`, '#00ffff');
       });
+
+      return socket;
+    }
+
+    function openLobbyBrowser(errMsg = '') {
+      document.getElementById('menu').style.display = 'none';
+      document.getElementById('offline-setup').style.display = 'none';
+      document.getElementById('lobby-screen').style.display = 'none';
+      document.getElementById('online-setup').style.display = 'flex';
+      document.getElementById('online-err').textContent = errMsg;
+      const bUser = document.getElementById('browser-username-input');
+      if (bUser) bUser.value = usernameInputEl.value;
+      const s = ensureOnlineSocket();
+      if (s && s.connected) s.emit('browseLobbies');
+    }
+
+    function connectOnlineWithAction(actionEvent, payload) {
+      const s = ensureOnlineSocket();
+      if (!s) return;
+      const chosenName = getChosenUsername('');
+      const poseId = PROGRESSION.getEquippedPose();
+      if (s.connected) {
+        s.emit(actionEvent, { ...payload, username: chosenName, poseId });
+      } else {
+        s.once('connect', () => s.emit(actionEvent, { ...payload, username: chosenName, poseId }));
+      }
+    }
+
+    // Bind gameplay socket listeners inside ensureOnlineSocket? Keep existing ones attached cleanly on socket creation:
+    const _origEnsureOnlineSocket = ensureOnlineSocket;
+    ensureOnlineSocket = function() {
+      const existed = !!(socket && socket.connected);
+      const s = _origEnsureOnlineSocket();
+      if (s && !s._gameplayBound) {
+        s._gameplayBound = true;
+        bindOnlineGameplayListeners(s);
+      }
+      return s;
+    };
+
+    function bindOnlineGameplayListeners(socket) {
 
       socket.on('playerJoined', (p) => {
         slotToId[p.slot] = p.id;
@@ -5772,6 +6887,7 @@
           SFX.pickup();
           triggerFlash(w.rarityColor, 0.22);
           showBanner(`COLLECTED ${w.name} — Press 1-${inv.length} or SCROLL to switch`, w.rarityColor);
+          PROGRESSION.record('weapons', 1);
         } else {
           SFX.switch();
           showBanner(`EQUIPPED ${w.name}`, w.rarityColor);
@@ -5840,15 +6956,22 @@
       });
     }
 
+    let selHostPrivate = false;
     bindModeToggle('off-mode-ffa', 'off-mode-base', (m) => { selOffMode = m; });
-    bindModeToggle('pub-mode-ffa', 'pub-mode-base', (m) => { selPubMode = m; });
     bindModeToggle('priv-mode-ffa', 'priv-mode-base', (m) => { selPrivMode = m; });
+    bindModeToggle('host-vis-public', 'host-vis-private', (m) => { selHostPrivate = (m === 'base_defense'); });
+
+    const browserUserInput = document.getElementById('browser-username-input');
+    if (browserUserInput) {
+      browserUserInput.addEventListener('input', () => {
+        usernameInputEl.value = browserUserInput.value;
+        try { localStorage.setItem('laser_username', usernameInputEl.value.trim()); } catch (_) {}
+      });
+    }
 
     document.getElementById('btn-online').addEventListener('click', () => {
       initAudio();
-      document.getElementById('online-err').textContent = '';
-      document.getElementById('menu').style.display = 'none';
-      document.getElementById('online-setup').style.display = 'flex';
+      openLobbyBrowser('');
     });
 
     document.getElementById('btn-offline').addEventListener('click', () => {
@@ -5863,6 +6986,7 @@
     });
 
     document.getElementById('btn-online-back').addEventListener('click', () => {
+      if (socket && socket.connected) socket.emit('leaveBrowser');
       document.getElementById('online-setup').style.display = 'none';
       document.getElementById('menu').style.display = 'flex';
     });
@@ -5873,34 +6997,73 @@
       startOfflineMode(selOffMode, mapSize);
     });
 
-    document.getElementById('btn-find-public').addEventListener('click', () => {
+    // Host New Lobby modal open/close/create
+    const hostModalEl = document.getElementById('host-lobby-modal');
+    document.getElementById('btn-open-host-modal').addEventListener('click', () => {
       initAudio();
-      connectOnlineWithAction('joinLobby', { gameMode: selPubMode });
+      document.getElementById('online-err').textContent = '';
+      hostModalEl.classList.add('open');
+      document.getElementById('host-lobby-name').focus();
     });
-
+    document.getElementById('btn-host-cancel').addEventListener('click', () => {
+      hostModalEl.classList.remove('open');
+    });
     document.getElementById('btn-host-private').addEventListener('click', () => {
       initAudio();
       const mapSize = document.getElementById('priv-map-size').value;
       const rawCap = parseInt(document.getElementById('priv-max-players').value, 10) || 10;
-      connectOnlineWithAction('hostPrivateLobby', {
+      const lobbyName = document.getElementById('host-lobby-name').value.trim();
+      connectOnlineWithAction('hostLobby', {
+        name: lobbyName,
         gameMode: selPrivMode,
         mapSize,
-        maxPlayers: Math.max(2, rawCap)
+        maxPlayers: Math.max(2, rawCap),
+        isPrivate: selHostPrivate
       });
     });
 
+    // Lobby cards click delegation (public join or private 4-digit code modal)
+    const privCodeModalEl = document.getElementById('private-code-modal');
     const joinCodeInput = document.getElementById('join-code-input');
     joinCodeInput.addEventListener('input', () => {
-      joinCodeInput.value = joinCodeInput.value.replace(/\D/g, '').slice(0, 6);
+      joinCodeInput.value = joinCodeInput.value.replace(/\D/g, '').slice(0, 4);
     });
+
+    document.getElementById('lobby-cards-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('.lobby-card-join');
+      if (!btn || btn.disabled) return;
+      initAudio();
+      const lobbyId = btn.dataset.lobbyId;
+      const isPriv = btn.dataset.private === '1';
+      if (isPriv) {
+        pendingPrivateLobbyId = lobbyId;
+        document.getElementById('private-code-target-name').textContent = btn.dataset.lobbyName || 'PRIVATE LOBBY';
+        document.getElementById('private-code-err').textContent = '';
+        joinCodeInput.value = '';
+        privCodeModalEl.classList.add('open');
+        joinCodeInput.focus();
+      } else {
+        connectOnlineWithAction('joinLobbyById', { lobbyId });
+      }
+    });
+
+    document.getElementById('btn-code-cancel').addEventListener('click', () => {
+      privCodeModalEl.classList.remove('open');
+      pendingPrivateLobbyId = null;
+    });
+
     document.getElementById('btn-join-private').addEventListener('click', () => {
       initAudio();
-      const code = joinCodeInput.value.replace(/\D/g, '').slice(0, 6);
-      if (code.length !== 6) {
-        document.getElementById('online-err').textContent = 'Enter a valid 6-digit lobby code.';
+      const code = joinCodeInput.value.replace(/\D/g, '').slice(0, 4);
+      if (code.length !== 4) {
+        document.getElementById('private-code-err').textContent = 'Enter a valid 4-digit lobby code.';
         return;
       }
-      connectOnlineWithAction('joinPrivateLobby', { code });
+      if (pendingPrivateLobbyId) {
+        connectOnlineWithAction('joinLobbyById', { lobbyId: pendingPrivateLobbyId, code });
+      } else {
+        connectOnlineWithAction('joinPrivateLobby', { code });
+      }
     });
 
     // =========================================================
@@ -5917,37 +7080,98 @@
       lastTime = now;
 
       if (winnerScreenActive && winnerStage) {
-        // Cool, composed hero victory pose (confident wide stance + rifle resting over shoulder + slow cinematic orbit)
         winnerPhase += dt;
-        const breath = Math.sin(winnerPhase * 1.9);
+        const p = winnerPhase;
+        const breath = Math.sin(p * 1.9);
+        const bp = winnerStage.bodyPivot;
+        const hp = winnerStage.headPivot;
+        const aL = winnerStage.armL, aR = winnerStage.armR;
+        const lL = winnerStage.legL, lR = winnerStage.legR;
 
-        // Grounded heroic 3/4 stance with subtle breathing
-        winnerStage.bodyPivot.position.y = 0.85 + breath * 0.018;
-        winnerStage.bodyPivot.position.x = 0;
-        winnerStage.bodyPivot.rotation.y = 0.34;
-        winnerStage.bodyPivot.rotation.z = -0.04;
-        winnerStage.bodyPivot.rotation.x = -0.04 + breath * 0.012;
+        bp.position.set(0, 0.85, 0);
+        bp.rotation.set(0, 0, 0);
+        hp.rotation.set(0, 0, 0);
+        aL.rotation.set(0, 0, 0); aR.rotation.set(0, 0, 0);
+        lL.rotation.set(0, 0, 0); lR.rotation.set(0, 0, 0);
 
-        // Confident slight head turn facing camera with composed chin angle
-        winnerStage.headPivot.rotation.y = -0.28 + Math.sin(winnerPhase * 0.7) * 0.05;
-        winnerStage.headPivot.rotation.x = 0.07 + breath * 0.015;
-        winnerStage.headPivot.rotation.z = 0.04;
-
-        // Right arm raised back so the glowing rifle rests coolly across the shoulder
-        winnerStage.armR.rotation.x = -1.65 + breath * 0.02;
-        winnerStage.armR.rotation.z = -0.22;
-        winnerStage.armR.rotation.y = 0.18;
-
-        // Left arm relaxed & braced out in a confident power stance
-        winnerStage.armL.rotation.x = 0.18;
-        winnerStage.armL.rotation.z = 0.32 + breath * 0.015;
-        winnerStage.armL.rotation.y = -0.12;
-
-        // Wide planted hero stance (left leg slightly forward, right leg braced back)
-        winnerStage.legL.rotation.x = -0.16;
-        winnerStage.legL.rotation.z = 0.12;
-        winnerStage.legR.rotation.x = 0.14;
-        winnerStage.legR.rotation.z = -0.14;
+        if (winnerActivePoseId === 'cyber_shuffle') {
+          const beat = Math.sin(p * 5.2);
+          const hop = Math.abs(Math.sin(p * 5.2));
+          bp.position.set(Math.sin(p * 2.6) * 0.28, 0.85 + hop * 0.14, 0);
+          bp.rotation.y = beat * 0.35;
+          bp.rotation.z = beat * 0.1;
+          hp.rotation.y = -beat * 0.25;
+          hp.rotation.x = Math.sin(p * 10.4) * 0.08;
+          aL.rotation.x = -0.9 + beat * 0.7; aL.rotation.z = 0.45;
+          aR.rotation.x = -0.9 - beat * 0.7; aR.rotation.z = -0.45;
+          lL.rotation.x = beat * 0.55; lR.rotation.x = -beat * 0.55;
+        } else if (winnerActivePoseId === 'victory_wave') {
+          const pump = Math.sin(p * 6.0);
+          bp.position.y = 0.85 + Math.abs(Math.sin(p * 3.0)) * 0.1;
+          bp.rotation.y = 0.18 + Math.sin(p * 1.5) * 0.12;
+          hp.rotation.x = -0.08 + Math.sin(p * 6.0) * 0.07;
+          aL.rotation.x = -2.45 + pump * 0.35; aL.rotation.z = 0.35 + pump * 0.22;
+          aR.rotation.x = -1.55 + Math.sin(p * 3.0) * 0.12; aR.rotation.z = -0.25;
+          lL.rotation.x = -0.14; lL.rotation.z = 0.14;
+          lR.rotation.x = 0.14; lR.rotation.z = -0.14;
+        } else if (winnerActivePoseId === 'backflip_spin') {
+          const cyc = (p % 2.2) / 2.2;
+          if (cyc < 0.55) {
+            const u = cyc / 0.55;
+            const arc = Math.sin(u * Math.PI);
+            bp.position.y = 0.85 + arc * 1.05;
+            bp.rotation.x = -u * Math.PI * 2;
+            bp.rotation.y = u * Math.PI * 2;
+            aL.rotation.x = -1.6; aL.rotation.z = 0.6;
+            aR.rotation.x = -1.6; aR.rotation.z = -0.6;
+            lL.rotation.x = 0.65; lR.rotation.x = 0.65;
+          } else {
+            bp.position.y = 0.85 + Math.sin(p * 4) * 0.04;
+            bp.rotation.y = 0.25;
+            aL.rotation.x = -2.1; aL.rotation.z = 0.5;
+            aR.rotation.x = -1.7; aR.rotation.z = -0.3;
+            lL.rotation.z = 0.18; lR.rotation.z = -0.18;
+          }
+        } else if (winnerActivePoseId === 'neon_breakdance') {
+          bp.position.set(Math.cos(p * 3.4) * 0.22, 0.82 + Math.abs(Math.sin(p * 6.8)) * 0.24, Math.sin(p * 3.4) * 0.15);
+          bp.rotation.y = p * 3.8;
+          bp.rotation.x = Math.sin(p * 3.4) * 0.35;
+          bp.rotation.z = Math.cos(p * 3.4) * 0.28;
+          aL.rotation.x = -2.2 + Math.sin(p * 7.6) * 0.8; aL.rotation.z = 0.9;
+          aR.rotation.x = -1.8 + Math.cos(p * 7.6) * 0.8; aR.rotation.z = -0.9;
+          lL.rotation.x = Math.sin(p * 7.6) * 0.85; lL.rotation.z = 0.35;
+          lR.rotation.x = -Math.sin(p * 7.6) * 0.85; lR.rotation.z = -0.35;
+        } else if (winnerActivePoseId === 'laser_salute') {
+          bp.position.y = 0.85 + breath * 0.015;
+          bp.rotation.y = -0.22 + Math.sin(p * 0.9) * 0.06;
+          hp.rotation.y = 0.2;
+          hp.rotation.x = -0.05;
+          aL.rotation.x = -2.05; aL.rotation.z = -0.35; aL.rotation.y = 0.4;
+          aR.rotation.x = -1.05 + Math.sin(p * 1.8) * 0.06; aR.rotation.z = -0.1; aR.rotation.y = 0.35;
+          lL.rotation.x = -0.1; lL.rotation.z = 0.1;
+          lR.rotation.x = 0.1; lR.rotation.z = -0.1;
+        } else if (winnerActivePoseId === 'levitation_nova') {
+          bp.position.y = 1.42 + Math.sin(p * 2.4) * 0.22;
+          bp.rotation.y = p * 0.95;
+          bp.rotation.x = -0.14 + Math.sin(p * 2.4) * 0.06;
+          hp.rotation.x = -0.12;
+          aL.rotation.x = -0.5; aL.rotation.z = 1.15 + Math.sin(p * 3.0) * 0.15;
+          aR.rotation.x = -0.7; aR.rotation.z = -1.15 - Math.sin(p * 3.0) * 0.15;
+          lL.rotation.x = 0.28 + Math.sin(p * 2.4) * 0.08; lL.rotation.z = 0.12;
+          lR.rotation.x = -0.15 - Math.sin(p * 2.4) * 0.08; lR.rotation.z = -0.12;
+        } else {
+          bp.position.y = 0.85 + breath * 0.018;
+          bp.rotation.y = 0.34;
+          bp.rotation.z = -0.04;
+          bp.rotation.x = -0.04 + breath * 0.012;
+          hp.rotation.y = -0.28 + Math.sin(p * 0.7) * 0.05;
+          hp.rotation.x = 0.07 + breath * 0.015;
+          hp.rotation.z = 0.04;
+          aR.rotation.x = -1.65 + breath * 0.02; aR.rotation.z = -0.22; aR.rotation.y = 0.18;
+          aL.rotation.x = 0.18; aL.rotation.z = 0.32 + breath * 0.015; aL.rotation.y = -0.12;
+          lL.rotation.x = -0.16; lL.rotation.z = 0.12;
+          lR.rotation.x = 0.14; lR.rotation.z = -0.14;
+        }
 
         // Rotate neon podium ring & rise slow embers
         winnerStage.ring.rotation.z += dt * 0.85;
