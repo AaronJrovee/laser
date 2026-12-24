@@ -21,10 +21,10 @@
     /* MAIN MENU */
     #menu {
       position: fixed; inset: 0;
-      background: radial-gradient(circle at center, #111829 0%, #03050a 75%);
+      background: radial-gradient(circle at center, rgba(14, 22, 38, 0.14) 0%, rgba(3, 5, 10, 0.72) 74%);
       display: flex; flex-direction: column;
       align-items: center; justify-content: space-between;
-      padding: 11vh 24px 8vh;
+      padding: 5.5vh 24px 4.5vh;
       z-index: 100;
     }
     #menu-top-center {
@@ -84,16 +84,22 @@
     .crystal-pill {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 3px 9px;
+      gap: 6px;
+      padding: 3px 10px;
       border-radius: 999px;
-      background: rgba(0, 238, 255, 0.16);
-      border: 1px solid #00eeff;
+      background: rgba(24, 130, 255, 0.18);
+      border: 1px solid #38c6ff;
       color: #8bf7ff;
       font-family: 'Orbitron', sans-serif;
       font-size: 12px;
       font-weight: 800;
       letter-spacing: 1px;
+    }
+    .crystal-svg {
+      display: inline-block;
+      vertical-align: middle;
+      flex-shrink: 0;
+      filter: drop-shadow(0 0 4px rgba(56, 198, 255, 0.75));
     }
     /* PROGRESSION & SHOP MODAL */
     #hub-modal .hub-card {
@@ -309,8 +315,8 @@
     }
     #reward-toast-wrap {
       position: fixed;
-      top: 76px;
-      right: 22px;
+      bottom: 136px;
+      left: 22px;
       z-index: 250;
       display: flex;
       flex-direction: column;
@@ -347,7 +353,7 @@
       margin-top: 2px;
     }
     @keyframes toastIn {
-      from { opacity: 0; transform: translateX(28px); }
+      from { opacity: 0; transform: translateX(-28px); }
       to { opacity: 1; transform: translateX(0); }
     }
     #username-wrap {
@@ -1675,7 +1681,7 @@
 
   <!-- MAIN MENU (TITLE SCREEN) -->
   <div id="menu">
-    <button class="menu-btn" id="btn-open-hub">SHOP &amp; TASKS <span class="crystal-pill">&#128142; <span class="crystal-count-val">0</span></span></button>
+    <button class="menu-btn" id="btn-open-hub">SHOP &amp; TASKS <span class="crystal-pill"><svg class="crystal-svg" viewBox="0 0 24 24" width="15" height="15"><polygon points="12,1.5 19.8,5.8 22.5,12 19.8,18.2 12,22.5 4.2,18.2 1.5,12 4.2,5.8" fill="#1e90ff" stroke="#7ceeff" stroke-width="1.3"/><polygon points="12,1.5 19.8,5.8 12,10.2 4.2,5.8" fill="#63dcff"/><polygon points="4.2,5.8 12,10.2 7.5,17 1.5,12" fill="#26a9ff"/><polygon points="19.8,5.8 22.5,12 16.5,17 12,10.2" fill="#0d6efd"/><polygon points="12,10.2 16.5,17 12,22.5 7.5,17" fill="#38c6ff"/><polygon points="7.5,17 12,22.5 4.2,18.2" fill="#0a4fb8"/><polygon points="16.5,17 19.8,18.2 12,22.5" fill="#093f94"/></svg><span class="crystal-count-val">0</span></span></button>
     <button class="menu-btn offline" id="btn-offline">OFFLINE MODE</button>
     <div id="menu-top-center">
       <h1>LASER</h1>
@@ -1723,19 +1729,16 @@
       <button class="menu-btn leave browser-top-btn" id="btn-online-back">&larr; BACK</button>
       <div class="browser-topbar-center">
         <div class="setup-title" style="font-size:28px;">OPEN LOBBIES</div>
-        <div class="browser-callsign-row">
-          <label for="browser-username-input">CALLSIGN:</label>
-          <input id="browser-username-input" type="text" maxlength="16" placeholder="USERNAME" autocomplete="off" />
-        </div>
+        <div id="browser-callsign-badge" style="font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:2px;color:#7ee8ff;"></div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;">
-        <button class="menu-btn browser-top-btn" id="btn-browser-hub" style="display:flex;align-items:center;gap:8px;">SHOP <span class="crystal-pill">&#128142; <span class="crystal-count-val">0</span></span></button>
+        <button class="menu-btn browser-top-btn" id="btn-browser-hub" style="display:flex;align-items:center;gap:8px;">SHOP <span class="crystal-pill"><svg class="crystal-svg" viewBox="0 0 24 24" width="14" height="14"><polygon points="12,1.5 19.8,5.8 22.5,12 19.8,18.2 12,22.5 4.2,18.2 1.5,12 4.2,5.8" fill="#1e90ff" stroke="#7ceeff" stroke-width="1.3"/><polygon points="12,1.5 19.8,5.8 12,10.2 4.2,5.8" fill="#63dcff"/><polygon points="4.2,5.8 12,10.2 7.5,17 1.5,12" fill="#26a9ff"/><polygon points="19.8,5.8 22.5,12 16.5,17 12,10.2" fill="#0d6efd"/><polygon points="12,10.2 16.5,17 12,22.5 7.5,17" fill="#38c6ff"/><polygon points="7.5,17 12,22.5 4.2,18.2" fill="#0a4fb8"/><polygon points="16.5,17 19.8,18.2 12,22.5" fill="#093f94"/></svg><span class="crystal-count-val">0</span></span></button>
         <button class="menu-btn offline browser-top-btn" id="btn-open-host-modal">+ HOST NEW LOBBY</button>
       </div>
     </div>
     <div id="online-err" class="setup-err"></div>
     <div id="lobby-cards-grid" class="lobby-cards-grid">
-      <div class="browser-empty">CONNECTING TO LOBBY SERVER...</div>
+      <div class="browser-empty">NO LOBBIES</div>
     </div>
   </div>
 
@@ -1745,7 +1748,7 @@
       <div class="hub-header">
         <div class="hub-title">TASKS &amp; CRYSTAL SHOP</div>
         <div style="display:flex;align-items:center;gap:12px;">
-          <span class="crystal-pill" style="font-size:14px;padding:6px 14px;">&#128142; <span class="crystal-count-val">0</span> CRYSTAL</span>
+          <span class="crystal-pill" style="font-size:14px;padding:6px 14px;"><svg class="crystal-svg" viewBox="0 0 24 24" width="16" height="16"><polygon points="12,1.5 19.8,5.8 22.5,12 19.8,18.2 12,22.5 4.2,18.2 1.5,12 4.2,5.8" fill="#1e90ff" stroke="#7ceeff" stroke-width="1.3"/><polygon points="12,1.5 19.8,5.8 12,10.2 4.2,5.8" fill="#63dcff"/><polygon points="4.2,5.8 12,10.2 7.5,17 1.5,12" fill="#26a9ff"/><polygon points="19.8,5.8 22.5,12 16.5,17 12,10.2" fill="#0d6efd"/><polygon points="12,10.2 16.5,17 12,22.5 7.5,17" fill="#38c6ff"/><polygon points="7.5,17 12,22.5 4.2,18.2" fill="#0a4fb8"/><polygon points="16.5,17 19.8,18.2 12,22.5" fill="#093f94"/></svg><span class="crystal-count-val">0</span> CRYSTAL</span>
           <button class="menu-btn leave browser-top-btn" id="btn-hub-close" style="padding:8px 14px;">CLOSE</button>
         </div>
       </div>
@@ -2809,6 +2812,8 @@
         }
       }
 
+      const CRYSTAL_ICON = `<svg class="crystal-svg" viewBox="0 0 24 24" width="13" height="13"><polygon points="12,1.5 19.8,5.8 22.5,12 19.8,18.2 12,22.5 4.2,18.2 1.5,12 4.2,5.8" fill="#1e90ff" stroke="#7ceeff" stroke-width="1.3"/><polygon points="12,1.5 19.8,5.8 12,10.2 4.2,5.8" fill="#63dcff"/><polygon points="4.2,5.8 12,10.2 7.5,17 1.5,12" fill="#26a9ff"/><polygon points="19.8,5.8 22.5,12 16.5,17 12,10.2" fill="#0d6efd"/><polygon points="12,10.2 16.5,17 12,22.5 7.5,17" fill="#38c6ff"/><polygon points="7.5,17 12,22.5 4.2,18.2" fill="#0a4fb8"/><polygon points="16.5,17 19.8,18.2 12,22.5" fill="#093f94"/></svg>`;
+
       let activeTab = 'daily';
       function renderHub() {
         ensureToday();
@@ -2832,7 +2837,7 @@
                   <div class="task-desc">${t.desc} (${cur} / ${t.target})</div>
                   <div class="task-bar-wrap"><div class="task-bar-fill" style="width:${pct}%"></div></div>
                 </div>
-                <div class="task-reward-tag">${done ? '&#10003; +10 &#128142;' : '+10 &#128142;'}</div>
+                <div class="task-reward-tag">${done ? '&#10003; +10 ' : '+10 '}${CRYSTAL_ICON}</div>
               </div>`;
             }).join('');
         } else if (activeTab === 'achievements') {
@@ -2847,11 +2852,11 @@
                   <div class="task-desc">${a.desc} (${cur} / ${a.target})</div>
                   <div class="task-bar-wrap"><div class="task-bar-fill" style="width:${pct}%"></div></div>
                 </div>
-                <div class="task-reward-tag">${done ? '&#10003; ' : ''}${a.rewardLabel}</div>
+                <div class="task-reward-tag">${done ? '&#10003; ' : ''}${a.rewardType === 'crystal' ? `+${a.rewardVal} ${CRYSTAL_ICON}` : a.rewardLabel}</div>
               </div>`;
             }).join('');
         } else if (activeTab === 'poses') {
-          body.innerHTML = `<div class="hub-subnote"><span>VICTORY POSES PLAY ON THE 3D WINNER SCREEN WHEN YOU WIN</span><span>EQUIPPED: ${POSES.find(p => p.id === state.equippedPose)?.name || 'HERO STANCE'}</span></div>` +
+          body.innerHTML = `<div class="hub-subnote"><span>VICTORY POSES PLAY ON THE TITLE SCREEN &amp; 3D WINNER SCREEN</span><span>EQUIPPED: ${POSES.find(p => p.id === state.equippedPose)?.name || 'HERO STANCE'}</span></div>` +
             `<div class="shop-grid">` + POSES.map(p => {
               const owned = state.ownedPoses.includes(p.id);
               const equipped = state.equippedPose === p.id;
@@ -2859,7 +2864,7 @@
               if (equipped) btnHtml = `<button class="shop-btn equipped-btn" disabled>&#10003; EQUIPPED</button>`;
               else if (owned) btnHtml = `<button class="shop-btn" data-equip-pose="${p.id}">EQUIP</button>`;
               else if (p.cost === null) btnHtml = `<button class="shop-btn locked-btn" disabled>${p.unlockHint}</button>`;
-              else btnHtml = `<button class="shop-btn" data-buy-pose="${p.id}" ${state.crystals < p.cost ? 'disabled' : ''}>BUY ${p.cost} &#128142;</button>`;
+              else btnHtml = `<button class="shop-btn" data-buy-pose="${p.id}" ${state.crystals < p.cost ? 'disabled' : ''}>BUY ${p.cost} ${CRYSTAL_ICON}</button>`;
               return `<div class="shop-item ${equipped ? 'equipped' : ''}">
                 <div class="shop-item-head">
                   <div class="shop-item-name">${p.name}</div>
@@ -2878,7 +2883,7 @@
               if (equipped) btnHtml = `<button class="shop-btn equipped-btn" disabled>&#10003; EQUIPPED</button>`;
               else if (owned) btnHtml = `<button class="shop-btn" data-equip-music="${m.id}">EQUIP</button>`;
               else if (m.cost === null) btnHtml = `<button class="shop-btn locked-btn" disabled>${m.unlockHint}</button>`;
-              else btnHtml = `<button class="shop-btn" data-buy-music="${m.id}" ${state.crystals < m.cost ? 'disabled' : ''}>BUY ${m.cost} &#128142;</button>`;
+              else btnHtml = `<button class="shop-btn" data-buy-music="${m.id}" ${state.crystals < m.cost ? 'disabled' : ''}>BUY ${m.cost} ${CRYSTAL_ICON}</button>`;
               return `<div class="shop-item ${equipped ? 'equipped' : ''}">
                 <div class="shop-item-head">
                   <div class="shop-item-name">${m.name}</div>
@@ -6025,7 +6030,7 @@
       }
 
       // Escalating respawn time after each death (+1.5s per death, capped at 15s)
-      const RESPAWN_MS = Math.min(15000, 2500 + (victim.deaths - 1) * 1500);
+      const RESPAWN_MS = Math.min(10000, 2500 + (victim.deaths - 1) * 1500);
       if (victim.id === localPlayer.id) {
         startLocalKO(RESPAWN_MS);
       } else {
@@ -6506,7 +6511,7 @@
       const grid = document.getElementById('lobby-cards-grid');
       if (!grid) return;
       if (!Array.isArray(list) || list.length === 0) {
-        grid.innerHTML = `<div class="browser-empty">NO OPEN LOBBIES RIGHT NOW<br/>CLICK <strong>+ HOST NEW LOBBY</strong> IN THE TOP RIGHT TO CREATE ONE!</div>`;
+        grid.innerHTML = `<div class="browser-empty">NO LOBBIES</div>`;
         return;
       }
       grid.innerHTML = list.map((l) => {
@@ -6540,7 +6545,7 @@
       if (typeof io === 'undefined') {
         errEl.textContent = 'Socket.IO not found. Deploy to Render or run server.js first, or play OFFLINE MODE.';
         const grid = document.getElementById('lobby-cards-grid');
-        if (grid) grid.innerHTML = `<div class="browser-empty">ONLINE SERVER NOT AVAILABLE LOCALLY.<br/>USE <strong>OFFLINE MODE</strong> FROM THE TITLE SCREEN.</div>`;
+        if (grid) grid.innerHTML = `<div class="browser-empty">NO LOBBIES</div>`;
         return null;
       }
       if (socket && socket.connected) return socket;
@@ -6671,8 +6676,9 @@
       document.getElementById('lobby-screen').style.display = 'none';
       document.getElementById('online-setup').style.display = 'flex';
       document.getElementById('online-err').textContent = errMsg;
-      const bUser = document.getElementById('browser-username-input');
-      if (bUser) bUser.value = usernameInputEl.value;
+      const badge = document.getElementById('browser-callsign-badge');
+      const chosen = usernameInputEl.value.trim();
+      if (badge) badge.textContent = chosen ? `CALLSIGN: ${chosen}` : '';
       const s = ensureOnlineSocket();
       if (s && s.connected) s.emit('browseLobbies');
     }
@@ -6961,14 +6967,6 @@
     bindModeToggle('priv-mode-ffa', 'priv-mode-base', (m) => { selPrivMode = m; });
     bindModeToggle('host-vis-public', 'host-vis-private', (m) => { selHostPrivate = (m === 'base_defense'); });
 
-    const browserUserInput = document.getElementById('browser-username-input');
-    if (browserUserInput) {
-      browserUserInput.addEventListener('input', () => {
-        usernameInputEl.value = browserUserInput.value;
-        try { localStorage.setItem('laser_username', usernameInputEl.value.trim()); } catch (_) {}
-      });
-    }
-
     document.getElementById('btn-online').addEventListener('click', () => {
       initAudio();
       openLobbyBrowser('');
@@ -7079,9 +7077,18 @@
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (winnerScreenActive && winnerStage) {
+      const onTitleMenu = !isPlaying && !winnerScreenActive && !inWaitingLobby &&
+        document.getElementById('menu').style.display !== 'none';
+
+      if (onTitleMenu && !winnerStage) {
+        buildWinnerStage('#00ffff');
+        gunGroup.visible = false;
+      }
+
+      if ((winnerScreenActive || onTitleMenu) && winnerStage) {
         winnerPhase += dt;
         const p = winnerPhase;
+        const activePose = winnerScreenActive ? winnerActivePoseId : PROGRESSION.getEquippedPose();
         const breath = Math.sin(p * 1.9);
         const bp = winnerStage.bodyPivot;
         const hp = winnerStage.headPivot;
@@ -7094,7 +7101,7 @@
         aL.rotation.set(0, 0, 0); aR.rotation.set(0, 0, 0);
         lL.rotation.set(0, 0, 0); lR.rotation.set(0, 0, 0);
 
-        if (winnerActivePoseId === 'cyber_shuffle') {
+        if (activePose === 'cyber_shuffle') {
           const beat = Math.sin(p * 5.2);
           const hop = Math.abs(Math.sin(p * 5.2));
           bp.position.set(Math.sin(p * 2.6) * 0.28, 0.85 + hop * 0.14, 0);
@@ -7105,7 +7112,7 @@
           aL.rotation.x = -0.9 + beat * 0.7; aL.rotation.z = 0.45;
           aR.rotation.x = -0.9 - beat * 0.7; aR.rotation.z = -0.45;
           lL.rotation.x = beat * 0.55; lR.rotation.x = -beat * 0.55;
-        } else if (winnerActivePoseId === 'victory_wave') {
+        } else if (activePose === 'victory_wave') {
           const pump = Math.sin(p * 6.0);
           bp.position.y = 0.85 + Math.abs(Math.sin(p * 3.0)) * 0.1;
           bp.rotation.y = 0.18 + Math.sin(p * 1.5) * 0.12;
@@ -7114,7 +7121,7 @@
           aR.rotation.x = -1.55 + Math.sin(p * 3.0) * 0.12; aR.rotation.z = -0.25;
           lL.rotation.x = -0.14; lL.rotation.z = 0.14;
           lR.rotation.x = 0.14; lR.rotation.z = -0.14;
-        } else if (winnerActivePoseId === 'backflip_spin') {
+        } else if (activePose === 'backflip_spin') {
           const cyc = (p % 2.2) / 2.2;
           if (cyc < 0.55) {
             const u = cyc / 0.55;
@@ -7132,7 +7139,7 @@
             aR.rotation.x = -1.7; aR.rotation.z = -0.3;
             lL.rotation.z = 0.18; lR.rotation.z = -0.18;
           }
-        } else if (winnerActivePoseId === 'neon_breakdance') {
+        } else if (activePose === 'neon_breakdance') {
           bp.position.set(Math.cos(p * 3.4) * 0.22, 0.82 + Math.abs(Math.sin(p * 6.8)) * 0.24, Math.sin(p * 3.4) * 0.15);
           bp.rotation.y = p * 3.8;
           bp.rotation.x = Math.sin(p * 3.4) * 0.35;
@@ -7141,7 +7148,7 @@
           aR.rotation.x = -1.8 + Math.cos(p * 7.6) * 0.8; aR.rotation.z = -0.9;
           lL.rotation.x = Math.sin(p * 7.6) * 0.85; lL.rotation.z = 0.35;
           lR.rotation.x = -Math.sin(p * 7.6) * 0.85; lR.rotation.z = -0.35;
-        } else if (winnerActivePoseId === 'laser_salute') {
+        } else if (activePose === 'laser_salute') {
           bp.position.y = 0.85 + breath * 0.015;
           bp.rotation.y = -0.22 + Math.sin(p * 0.9) * 0.06;
           hp.rotation.y = 0.2;
@@ -7150,7 +7157,7 @@
           aR.rotation.x = -1.05 + Math.sin(p * 1.8) * 0.06; aR.rotation.z = -0.1; aR.rotation.y = 0.35;
           lL.rotation.x = -0.1; lL.rotation.z = 0.1;
           lR.rotation.x = 0.1; lR.rotation.z = -0.1;
-        } else if (winnerActivePoseId === 'levitation_nova') {
+        } else if (activePose === 'levitation_nova') {
           bp.position.y = 1.42 + Math.sin(p * 2.4) * 0.22;
           bp.rotation.y = p * 0.95;
           bp.rotation.x = -0.14 + Math.sin(p * 2.4) * 0.06;
@@ -7185,10 +7192,10 @@
           sp.mesh.rotation.y += dt * 2.2;
         }
 
-        // Dramatic low-angle slow cinematic camera sweep around the champion
+        const camDist = onTitleMenu ? 5.1 : 4.1;
         const camAng = Math.sin(winnerPhase * 0.32) * 0.48;
-        camera.position.set(Math.sin(camAng) * 4.1, 121.35, Math.cos(camAng) * 4.1);
-        camera.lookAt(0, 121.48, 0);
+        camera.position.set(Math.sin(camAng) * camDist, 121.35, Math.cos(camAng) * camDist);
+        camera.lookAt(0, onTitleMenu ? 121.35 : 121.48, 0);
       } else if (isPlaying) {
         // Update 5-minute round timer
         if (mode === 'offline') {

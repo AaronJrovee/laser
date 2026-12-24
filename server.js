@@ -1310,8 +1310,8 @@ function handleKO(lobby, attacker, victim, headshot) {
   victim.inventory = [0];
   victim.weaponIdx = 0;
 
-  // Escalating respawn time after each death (+1.5s per death, capped at 15s)
-  const RESPAWN_MS = Math.min(15000, 2500 + (victim.deaths - 1) * 1500);
+  // Escalating respawn time after each death (+1.5s per death, capped at 10s)
+  const RESPAWN_MS = Math.min(10000, 2500 + (victim.deaths - 1) * 1500);
   io.to(lobby.id).emit('ko', [
     attacker ? attacker.slot : -1,
     victim.slot,
