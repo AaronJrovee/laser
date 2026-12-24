@@ -2634,6 +2634,9 @@
           if (timerId) return;
           restartInterval();
         },
+        stop() {
+          if (timerId) { clearInterval(timerId); timerId = null; }
+        },
         setTrack(trackId) {
           if (!TRACKS[trackId]) return;
           currentTrackId = trackId;
@@ -7213,10 +7216,41 @@
     // =========================================================
     let lastTime = performance.now();
     let netSyncTimer = 0;
+    let animFrameId = null;
+    let isUnloading = false;
     const crosshairEl = document.getElementById('crosshair');
 
+    function cleanShutdown() {
+      if (isUnloading) return;
+      isUnloading = true;
+      isPlaying = false;
+      isPaused = false;
+      inWaitingLobby = false;
+      mouseDown = false;
+      if (animFrameId !== null) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+      clearInterval(lobbyClockInterval); lobbyClockInterval = null;
+      clearInterval(lobbyRefreshTimer); lobbyRefreshTimer = null;
+      for (const t of offlineRespawnTimers) clearTimeout(t);
+      offlineRespawnTimers.clear();
+      try { MUSIC.stop(); } catch (_) {}
+      try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) {}
+      if (socket) {
+        try { socket.emit('leaveLobby'); } catch (_) {}
+        try { socket.removeAllListeners(); socket.disconnect(); } catch (_) {}
+        socket = null;
+      }
+      if (audioCtx) {
+        try { audioCtx.close().catch(() => {}); } catch (_) {}
+        audioCtx = null;
+      }
+      try { renderer.dispose(); } catch (_) {}
+    }
+    window.addEventListener('pagehide', cleanShutdown);
+    window.addEventListener('beforeunload', cleanShutdown);
+
     function animate() {
-      requestAnimationFrame(animate);
+      if (isUnloading) return;
+      animFrameId = requestAnimationFrame(animate);
       const now = performance.now();
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;

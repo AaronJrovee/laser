@@ -1257,34 +1257,39 @@ function addHumanToLobby(socket, lobby, rawUsername, poseId = 'hero_stance') {
 }
 
 function removePlayerFromLobby(socket) {
-  const lobbyId = socket.data.lobbyId;
-  if (!lobbyId) return;
-  socket.data.lobbyId = null;
-  socket.leave(lobbyId);
+  try {
+    if (!socket || !socket.data) return;
+    const lobbyId = socket.data.lobbyId;
+    if (!lobbyId) return;
+    socket.data.lobbyId = null;
+    try { socket.leave(lobbyId); } catch (_) {}
 
-  const lobby = lobbies.get(lobbyId);
-  if (!lobby) return;
+    const lobby = lobbies.get(lobbyId);
+    if (!lobby) return;
 
-  const existing = lobby.players[socket.id];
-  if (existing) {
-    lobby.slotMap.delete(existing.slot);
-    delete lobby.players[socket.id];
-  }
-
-  const remainingHumans = getHumanPlayers(lobby).length;
-  if (remainingHumans === 0) {
-    deleteLobby(lobbyId);
-    return;
-  }
-
-  if (lobby.status === 'waiting') {
-    if (!syncWaitingLobbyState(lobby)) {
-      broadcastLobbyUpdate(lobby);
+    const existing = lobby.players[socket.id];
+    if (existing) {
+      lobby.slotMap.delete(existing.slot);
+      delete lobby.players[socket.id];
     }
-    broadcastLobbyList();
-  } else if (lobby.status === 'playing') {
-    io.to(lobby.id).emit('playerLeft', socket.id);
-    fillLobbyWithBots(lobby, new Set(), true);
+
+    const remainingHumans = getHumanPlayers(lobby).length;
+    if (remainingHumans === 0) {
+      deleteLobby(lobbyId);
+      return;
+    }
+
+    if (lobby.status === 'waiting') {
+      if (!syncWaitingLobbyState(lobby)) {
+        broadcastLobbyUpdate(lobby);
+      }
+      broadcastLobbyList();
+    } else if (lobby.status === 'playing') {
+      io.to(lobby.id).emit('playerLeft', socket.id);
+      fillLobbyWithBots(lobby, new Set(), true);
+    }
+  } catch (err) {
+    console.error('[removePlayerFromLobby error]', err);
   }
 }
 
@@ -1655,6 +1660,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    try { socket.leave('lobby_browser'); } catch (_) {}
+    removePlayerFromLobby(socket);
+  });
+
+  socket.on('error', (err) => {
+    console.error('[socket error]', err);
     removePlayerFromLobby(socket);
   });
 });
@@ -1662,11 +1673,12 @@ io.on('connection', (socket) => {
 // =========================================================
 // SERVER TICK (~12 Hz): LOBBY TIMERS + BOT AI + DELTA SYNC
 // =========================================================
-setInterval(() => {
+const serverTickInterval = setInterval(() => {
   const now = Date.now();
   const botStep = 0.24 * (TICK_MS / 50);
 
-  for (const lobby of lobbies.values()) {
+  for (const lobby of Array.from(lobbies.values())) {
+    try {
     if (lobby.status === 'ended') {
       if (getHumanPlayers(lobby).length === 0) deleteLobby(lobby.id);
       continue;
@@ -1993,8 +2005,20 @@ setInterval(() => {
     if (deltaBuf) {
       io.to(lobby.id).emit('s', deltaBuf);
     }
+    } catch (err) {
+      console.error('[lobby tick error]', err);
+    }
   }
 }, TICK_MS);
+
+function gracefulServerShutdown() {
+  clearInterval(serverTickInterval);
+  try { io.close(); } catch (_) {}
+  try { server.close(() => process.exit(0)); } catch (_) { process.exit(0); }
+  setTimeout(() => process.exit(0), 1500).unref();
+}
+process.on('SIGTERM', gracefulServerShutdown);
+process.on('SIGINT', gracefulServerShutdown);
 
 server.listen(PORT, () => {
   console.log(`LASER server running on port ${PORT} (HTML: ${rawHtml.length}B raw -> ${htmlBrotli.length}B br / ${htmlGzip.length}B gzip)`);
