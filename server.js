@@ -1981,7 +1981,11 @@ const serverTickInterval = setInterval(() => {
           }
         }
 
-        if (bot.aiPauseUntil && now < bot.aiPauseUntil) {
+        if (bot.aiDetourUntil && now < bot.aiDetourUntil) {
+          // Actively steering around a wall/corner (e.g. hiding spot doorway)
+          moveAngle = bot.aiDetourAngle;
+          turnToward(moveAngle, 0.48);
+        } else if (bot.aiPauseUntil && now < bot.aiPauseUntil) {
           shouldMove = false;
           turnToward(bot.aiScanYaw || bot.yaw, 0.28);
         } else {
@@ -1995,17 +1999,27 @@ const serverTickInterval = setInterval(() => {
         const rawNx = bot.x + Math.sin(moveAngle) * step;
         const rawNz = bot.z + Math.cos(moveAngle) * step;
         const resolved = resolveServerHorizontalCollision(lobby.map, rawNx, bot.y, rawNz, 0.55);
-        if (Math.hypot(resolved.x - bot.x, resolved.z - bot.z) < step * 0.25) {
-          if (isBaseMode && isAttacker && enemyBase) {
-            // Sidestep around cover while keeping forward pressure toward enemy core
-            const side = bot.aiStrafeDir || 1;
-            const fwdZ = bot.team === 0 ? 10 : -10;
-            bot.targetX = Math.max(-roamLim, Math.min(roamLim, bot.x + side * (10 + Math.random() * 8)));
-            bot.targetZ = Math.max(-roamLim, Math.min(roamLim, bot.z + fwdZ));
-          } else {
-            bot.targetX = (Math.random() - 0.5) * (roamLim * 1.6);
-            bot.targetZ = (Math.random() - 0.5) * (roamLim * 1.6);
+        if (Math.hypot(resolved.x - bot.x, resolved.z - bot.z) < step * 0.45) {
+          // Probe open side directions to smoothly walk around walls & hiding-spot corners
+          const pref = bot.aiDetourSide || ((bot.slot % 2 === 0) ? 1 : -1);
+          const offsets = [pref * 1.45, -pref * 1.45, pref * 2.15, -pref * 2.15, Math.PI];
+          let bestAng = moveAngle + pref * 1.5;
+          let bestClear = -1;
+          for (const off of offsets) {
+            const ang = moveAngle + off;
+            const probe = resolveServerHorizontalCollision(lobby.map, bot.x + Math.sin(ang) * 2.2, bot.y, bot.z + Math.cos(ang) * 2.2, 0.55);
+            const clear = Math.hypot(probe.x - bot.x, probe.z - bot.z);
+            if (clear > bestClear) {
+              bestClear = clear;
+              bestAng = ang;
+              if (clear > 1.7) break;
+            }
           }
+          bot.aiDetourAngle = bestAng;
+          bot.aiDetourUntil = now + 950;
+          bot.aiDetourSide = Math.sin(bestAng - moveAngle) >= 0 ? 1 : -1;
+          bot.targetX = Math.max(-roamLim, Math.min(roamLim, bot.x + Math.sin(bestAng) * 8));
+          bot.targetZ = Math.max(-roamLim, Math.min(roamLim, bot.z + Math.cos(bestAng) * 8));
         }
         bot.x = resolved.x;
         bot.z = resolved.z;
