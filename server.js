@@ -704,25 +704,38 @@ function sanitizeUsername(raw, socketId) {
   return cleaned || `PLAYER-${socketId.slice(0, 4).toUpperCase()}`;
 }
 
+// Weapon power ranking for best-gun auto-equip (Plasma Minigun is LEGENDARY)
+const WEAPON_POWER = [10, 25, 55, 35, 80, 40, 60, 90, 85, 20];
+function pickBestWeapon(inv) {
+  if (!Array.isArray(inv) || inv.length === 0) return 0;
+  let best = inv[0];
+  let bestPow = WEAPON_POWER[best] || 0;
+  for (const w of inv) {
+    const pow = WEAPON_POWER[w] || 0;
+    if (pow > bestPow) { bestPow = pow; best = w; }
+  }
+  return best;
+}
+
 function rollChestWeapon(highTier) {
   if (highTier) {
     const r = Math.random();
-    if (r < 0.25) return 4;
-    if (r < 0.48) return 8;
-    if (r < 0.66) return 6;
-    if (r < 0.84) return 7;
-    return 2;
+    if (r < 0.22) return 6; // Solar DMR (Epic)
+    if (r < 0.44) return 2; // Nova Scatter (Epic)
+    if (r < 0.64) return 4; // Hyper Railgun (Legendary)
+    if (r < 0.84) return 8; // Arc Shredder (Legendary)
+    return 7;               // Plasma Minigun (Legendary - 16%)
   }
   const r = Math.random();
-  if (r < 0.14) return 9;
-  if (r < 0.28) return 1;
-  if (r < 0.42) return 3;
-  if (r < 0.56) return 5;
-  if (r < 0.68) return 2;
-  if (r < 0.79) return 6;
-  if (r < 0.89) return 7;
-  if (r < 0.95) return 4;
-  return 8;
+  if (r < 0.16) return 9; // Ion Pistol (Uncommon)
+  if (r < 0.32) return 1; // Twin Striker (Uncommon)
+  if (r < 0.48) return 3; // Vortex SMG (Rare)
+  if (r < 0.64) return 5; // Triple Pulse (Rare)
+  if (r < 0.76) return 2; // Nova Scatter (Epic)
+  if (r < 0.87) return 6; // Solar DMR (Epic)
+  if (r < 0.92) return 4; // Hyper Railgun (Legendary - 5%)
+  if (r < 0.96) return 8; // Arc Shredder (Legendary - 4%)
+  return 7;               // Plasma Minigun (Legendary - 4%)
 }
 
 // =========================================================
@@ -1613,9 +1626,9 @@ io.on('connection', (socket) => {
 
     removeDroppedWeapon(lobby, dropId);
     p.inventory.push(drop.weaponIdx);
-    p.weaponIdx = drop.weaponIdx;
+    p.weaponIdx = pickBestWeapon(p.inventory);
 
-    socket.emit('we', [p.weaponIdx, p.inventory]);
+    socket.emit('we', [p.weaponIdx, p.inventory, drop.weaponIdx]);
   });
 
   socket.on('sw', (weaponIdx) => {
@@ -1636,7 +1649,7 @@ io.on('connection', (socket) => {
     if (cur === 0) return;
     p.inventory = p.inventory.filter(w => w !== cur);
     if (!p.inventory.includes(0)) p.inventory.unshift(0);
-    p.weaponIdx = p.inventory[p.inventory.length - 1];
+    p.weaponIdx = pickBestWeapon(p.inventory);
     spawnDroppedWeapon(lobby, cur, p.x, p.y, p.z, false);
     socket.emit('we', [p.weaponIdx, p.inventory]);
   });

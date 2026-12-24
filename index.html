@@ -2120,8 +2120,8 @@
       {
         idx: 7,
         name: 'PLASMA MINIGUN',
-        rarity: 'EPIC',
-        rarityColor: '#cc44ff',
+        rarity: 'LEGENDARY',
+        rarityColor: '#ffbb00',
         ability: '2-beam rotary heavy cannon',
         damage: 8,
         headMult: 1.6,
@@ -3829,24 +3829,123 @@
     }
 
     // =========================================================
-    // FIRST-PERSON BLACK GUN VIEWMODEL
+    // FIRST-PERSON DISTINCT 3D GUN VIEWMODELS (UNIQUE LOOK PER WEAPON)
     // =========================================================
     const gunGroup = new THREE.Group();
-    const gunBodyMat = new THREE.MeshStandardMaterial({ color: 0x111317, metalness: 0.6, roughness: 0.35 });
+    const gunModelRoot = new THREE.Group();
+    gunGroup.add(gunModelRoot);
+    const gunBodyMat = new THREE.MeshStandardMaterial({ color: 0x13161d, metalness: 0.65, roughness: 0.32 });
+    const gunDarkMat = new THREE.MeshStandardMaterial({ color: 0x0a0c10, metalness: 0.75, roughness: 0.4 });
     const gunAccentMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
     const gunRarityMat = new THREE.MeshBasicMaterial({ color: 0xcccccc });
+    let gunSpinCluster = null;
 
-    const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.65), gunBodyMat);
-    const gunBarrel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.35), gunBodyMat);
-    gunBarrel.position.set(0, 0.03, -0.45);
-    const gunStripeL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.025, 0.55), gunAccentMat);
-    gunStripeL.position.set(0, 0.04, -0.05);
-    const gunRarityBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.42), gunRarityMat);
-    gunRarityBar.position.set(0, 0.09, -0.08);
-    const gunTip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.05), gunAccentMat);
-    gunTip.position.set(0, 0.03, -0.63);
+    function buildViewmodelForWeapon(wIdx) {
+      while (gunModelRoot.children.length > 0) gunModelRoot.remove(gunModelRoot.children[0]);
+      gunSpinCluster = null;
+      const addBox = (w, h, d, mat, x = 0, y = 0, z = 0, parent = gunModelRoot) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z);
+        parent.add(m);
+        return m;
+      };
+      const addCyl = (rt, rb, len, segs, mat, x = 0, y = 0, z = 0, parent = gunModelRoot) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, len, segs), mat);
+        m.rotation.x = Math.PI / 2;
+        m.position.set(x, y, z);
+        parent.add(m);
+        return m;
+      };
 
-    gunGroup.add(gunBody, gunBarrel, gunStripeL, gunRarityBar, gunTip);
+      if (wIdx === 1) {
+        // Twin Striker: wide dual-barrel twin-linked blaster
+        addBox(0.20, 0.14, 0.56, gunBodyMat, 0, 0, 0);
+        addCyl(0.032, 0.032, 0.42, 8, gunDarkMat, -0.055, 0.02, -0.44);
+        addCyl(0.032, 0.032, 0.42, 8, gunDarkMat,  0.055, 0.02, -0.44);
+        addBox(0.045, 0.045, 0.05, gunAccentMat, -0.055, 0.02, -0.66);
+        addBox(0.045, 0.045, 0.05, gunAccentMat,  0.055, 0.02, -0.66);
+        addBox(0.18, 0.022, 0.42, gunRarityMat, 0, 0.08, -0.04);
+      } else if (wIdx === 2) {
+        // Nova Scatter: chunky heavy wide-choke shotgun with under-tube
+        addBox(0.17, 0.18, 0.58, gunBodyMat, 0, 0, 0.02);
+        addCyl(0.052, 0.052, 0.46, 10, gunDarkMat, 0, 0.045, -0.42);
+        addCyl(0.038, 0.038, 0.40, 8, gunBodyMat, 0, -0.035, -0.38);
+        addBox(0.14, 0.08, 0.18, gunRarityMat, 0, -0.04, -0.34);
+        addBox(0.12, 0.07, 0.06, gunAccentMat, 0, 0.045, -0.66);
+      } else if (wIdx === 3) {
+        // Vortex SMG: compact stubby SMG with foregrip & angled mag
+        addBox(0.12, 0.14, 0.42, gunBodyMat, 0, 0.01, 0.04);
+        addCyl(0.026, 0.026, 0.24, 8, gunDarkMat, 0, 0.03, -0.28);
+        addBox(0.045, 0.16, 0.07, gunDarkMat, 0, -0.12, -0.04);
+        addBox(0.035, 0.12, 0.04, gunBodyMat, 0, -0.10, -0.18);
+        addBox(0.13, 0.022, 0.34, gunRarityMat, 0, 0.04, 0.02);
+        addBox(0.055, 0.055, 0.04, gunAccentMat, 0, 0.03, -0.41);
+      } else if (wIdx === 4) {
+        // Hyper Railgun: long dual-rail electromagnetic sniper with glowing coils & scope
+        addBox(0.13, 0.15, 0.62, gunBodyMat, 0, 0, 0.06);
+        addBox(0.035, 0.05, 0.72, gunDarkMat, -0.045, 0.02, -0.52);
+        addBox(0.035, 0.05, 0.72, gunDarkMat,  0.045, 0.02, -0.52);
+        for (let z = -0.26; z >= -0.78; z -= 0.16) {
+          addBox(0.11, 0.08, 0.03, gunRarityMat, 0, 0.02, z);
+        }
+        addCyl(0.036, 0.042, 0.28, 10, gunDarkMat, 0, 0.13, -0.02);
+        addBox(0.06, 0.06, 0.04, gunAccentMat, 0, 0.02, -0.90);
+      } else if (wIdx === 5) {
+        // Triple Pulse: 3-barrel triangular burst rifle with top carry rail
+        addBox(0.15, 0.16, 0.56, gunBodyMat, 0, 0, 0.02);
+        addCyl(0.024, 0.024, 0.42, 8, gunDarkMat, 0, 0.065, -0.44);
+        addCyl(0.024, 0.024, 0.42, 8, gunDarkMat, -0.045, -0.005, -0.44);
+        addCyl(0.024, 0.024, 0.42, 8, gunDarkMat,  0.045, -0.005, -0.44);
+        addBox(0.05, 0.06, 0.36, gunDarkMat, 0, 0.12, -0.02);
+        addBox(0.11, 0.09, 0.04, gunAccentMat, 0, 0.025, -0.66);
+        addBox(0.16, 0.022, 0.44, gunRarityMat, 0, 0.04, 0.0);
+      } else if (wIdx === 6) {
+        // Solar DMR: precision marksman rifle with elevated scope & side vents
+        addBox(0.13, 0.15, 0.62, gunBodyMat, 0, 0, 0.04);
+        addCyl(0.03, 0.034, 0.58, 10, gunDarkMat, 0, 0.035, -0.54);
+        addCyl(0.034, 0.038, 0.32, 10, gunDarkMat, 0, 0.135, -0.05);
+        addBox(0.145, 0.03, 0.42, gunRarityMat, 0, 0.03, -0.10);
+        addBox(0.07, 0.07, 0.05, gunAccentMat, 0, 0.035, -0.84);
+      } else if (wIdx === 7) {
+        // Plasma Minigun: heavy 6-barrel rotating Gatling cannon + ammo drum + gold plasma core
+        addBox(0.22, 0.20, 0.46, gunBodyMat, 0, -0.02, 0.06);
+        addCyl(0.10, 0.10, 0.22, 12, gunDarkMat, 0, -0.14, -0.02);
+        addBox(0.24, 0.035, 0.36, gunRarityMat, 0, 0.09, 0.04);
+        gunSpinCluster = new THREE.Group();
+        gunSpinCluster.position.set(0, 0.01, -0.48);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          addCyl(0.018, 0.018, 0.62, 6, gunDarkMat, Math.cos(a) * 0.058, Math.sin(a) * 0.058, 0, gunSpinCluster);
+        }
+        addCyl(0.082, 0.082, 0.05, 12, gunRarityMat, 0, 0, -0.18, gunSpinCluster);
+        addCyl(0.082, 0.082, 0.05, 12, gunAccentMat, 0, 0, -0.30, gunSpinCluster);
+        gunModelRoot.add(gunSpinCluster);
+      } else if (wIdx === 8) {
+        // Arc Shredder: bulky wide shock-cannon with twin arc prongs & side plasma cells
+        addBox(0.22, 0.18, 0.52, gunBodyMat, 0, 0, 0.02);
+        addBox(0.04, 0.06, 0.48, gunDarkMat, -0.11, 0.02, -0.40);
+        addBox(0.04, 0.06, 0.48, gunDarkMat,  0.11, 0.02, -0.40);
+        addBox(0.045, 0.045, 0.08, gunAccentMat, -0.11, 0.02, -0.66);
+        addBox(0.045, 0.045, 0.08, gunAccentMat,  0.11, 0.02, -0.66);
+        addCyl(0.04, 0.04, 0.32, 8, gunRarityMat, -0.13, 0.02, -0.04);
+        addCyl(0.04, 0.04, 0.32, 8, gunRarityMat,  0.13, 0.02, -0.04);
+        addBox(0.10, 0.08, 0.24, gunAccentMat, 0, 0.02, -0.36);
+      } else if (wIdx === 9) {
+        // Ion Pistol: sleek compact futuristic sidearm
+        addBox(0.09, 0.11, 0.36, gunBodyMat, 0, 0.02, 0.06);
+        addBox(0.06, 0.12, 0.08, gunDarkMat, 0, -0.08, 0.16);
+        addBox(0.095, 0.022, 0.30, gunRarityMat, 0, 0.08, 0.04);
+        addBox(0.06, 0.06, 0.04, gunAccentMat, 0, 0.025, -0.14);
+      } else {
+        // 0: Pulse Carbine (classic balanced laser rifle)
+        addBox(0.14, 0.16, 0.65, gunBodyMat, 0, 0, 0);
+        addBox(0.07, 0.07, 0.35, gunDarkMat, 0, 0.03, -0.45);
+        addBox(0.15, 0.025, 0.55, gunAccentMat, 0, 0.04, -0.05);
+        addBox(0.06, 0.025, 0.42, gunRarityMat, 0, 0.09, -0.08);
+        addBox(0.09, 0.09, 0.05, gunAccentMat, 0, 0.03, -0.63);
+      }
+    }
+    buildViewmodelForWeapon(0);
 
     // =========================================================
     // MUZZLE FLASH (FIRST-PERSON STARBURST + DYNAMIC LIGHT)
@@ -4086,14 +4185,16 @@
       headMesh.position.set(0, 2.08, 0);
       headMesh.userData = { entityId: p.id, part: 'head' };
 
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.55), neonMat);
-      visor.position.set(0, 2.1, 0);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.14), neonMat);
+      visor.position.set(0, 2.1, 0.22);
 
-      // Black gun held by player
-      const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.85), rifleMat);
-      rifle.position.set(0.46, 1.35, 0.45);
+      // Black gun held forward in the exact facing/aiming (+Z) direction with glowing muzzle tip
+      const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.88), rifleMat);
+      rifle.position.set(0.44, 1.38, 0.48);
+      const rifleTip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.08), neonMat);
+      rifleTip.position.set(0.44, 1.38, 0.94);
 
-      upperGroup.add(bodyMesh, chestNeon, shL, shR, headMesh, visor, rifle);
+      upperGroup.add(bodyMesh, chestNeon, shL, shR, headMesh, visor, rifle, rifleTip);
 
       // High-res Floating Nametag + HP Bar: only visible when player is on-screen & in line-of-sight
       const hpCanvas = document.createElement('canvas');
@@ -4476,6 +4577,17 @@
       updateHUD();
     }
 
+    const WEAPON_POWER = [10, 25, 55, 35, 80, 40, 60, 90, 85, 20];
+    function pickBestWeapon(inv) {
+      if (!Array.isArray(inv) || inv.length === 0) return 0;
+      let best = inv[0], bestPow = WEAPON_POWER[best] || 0;
+      for (const w of inv) {
+        const pow = WEAPON_POWER[w] || 0;
+        if (pow > bestPow) { bestPow = pow; best = w; }
+      }
+      return best;
+    }
+
     function setLocalWeapon(idx, inv = null, resetAmmo = false) {
       cancelReload();
       clearBurstTimers();
@@ -4494,6 +4606,7 @@
       localPlayer.weaponIdx = safeIdx;
       localPlayer.weapon = WEAPONS[safeIdx];
       gunRarityMat.color.set(localPlayer.weapon.rarityColor);
+      buildViewmodelForWeapon(safeIdx);
       updateHUD();
     }
 
@@ -4863,22 +4976,22 @@
     function rollOfflineChestWeapon(highTier) {
       if (highTier) {
         const r = Math.random();
-        if (r < 0.25) return 4; // Hyper Railgun
-        if (r < 0.48) return 8; // Arc Shredder
-        if (r < 0.66) return 6; // Solar DMR
-        if (r < 0.84) return 7; // Plasma Minigun
-        return 2;               // Nova Scatter
+        if (r < 0.22) return 6; // Solar DMR (Epic)
+        if (r < 0.44) return 2; // Nova Scatter (Epic)
+        if (r < 0.64) return 4; // Hyper Railgun (Legendary)
+        if (r < 0.84) return 8; // Arc Shredder (Legendary)
+        return 7;               // Plasma Minigun (Legendary - 16%)
       }
       const r = Math.random();
-      if (r < 0.14) return 9; // Ion Pistol
-      if (r < 0.28) return 1; // Twin Striker
-      if (r < 0.42) return 3; // Vortex SMG
-      if (r < 0.56) return 5; // Triple Pulse
-      if (r < 0.68) return 2; // Nova Scatter
-      if (r < 0.79) return 6; // Solar DMR
-      if (r < 0.89) return 7; // Plasma Minigun
-      if (r < 0.95) return 4; // Hyper Railgun
-      return 8;               // Arc Shredder
+      if (r < 0.16) return 9; // Ion Pistol (Uncommon)
+      if (r < 0.32) return 1; // Twin Striker (Uncommon)
+      if (r < 0.48) return 3; // Vortex SMG (Rare)
+      if (r < 0.64) return 5; // Triple Pulse (Rare)
+      if (r < 0.76) return 2; // Nova Scatter (Epic)
+      if (r < 0.87) return 6; // Solar DMR (Epic)
+      if (r < 0.92) return 4; // Hyper Railgun (Legendary - 5%)
+      if (r < 0.96) return 8; // Arc Shredder (Legendary - 4%)
+      return 7;               // Plasma Minigun (Legendary - 4%)
     }
 
     function triggerOpenChest(ch) {
@@ -4926,12 +5039,14 @@
       const dx = dropData.x, dy = dropData.y, dz = dropData.z;
       removeDroppedWeaponVisual(dropData.id);
       localPlayer.inventory.push(newIdx);
-      setLocalWeapon(newIdx);
+      const bestIdx = pickBestWeapon(localPlayer.inventory);
+      setLocalWeapon(bestIdx);
       spawnSparkBurst(dx, dy + 0.7, dz, WEAPONS[newIdx].rarityColor, 14, 3.2, 4.5, 0.08, 0.45, 1.8);
       spawnShockwaveRing(dx, dy + 0.15, dz, WEAPONS[newIdx].rarityColor, 0.25, 2.0, 0.32, true);
       SFX.pickup();
       triggerFlash(WEAPONS[newIdx].rarityColor, 0.22);
-      showBanner(`COLLECTED ${WEAPONS[newIdx].name} (${WEAPONS[newIdx].rarity}) — Press 1-${localPlayer.inventory.length} or SCROLL`, WEAPONS[newIdx].rarityColor);
+      const autoNote = bestIdx === newIdx ? ' (AUTO-EQUIPPED)' : '';
+      showBanner(`COLLECTED ${WEAPONS[newIdx].name} (${WEAPONS[newIdx].rarity})${autoNote}`, WEAPONS[newIdx].rarityColor);
       PROGRESSION.record('weapons', 1);
       return true;
     }
@@ -6701,7 +6816,7 @@
         }
         const sock = ensureOnlineSocket();
         if (sock && sock.connected) sock.emit('browseLobbies');
-      }, 3000);
+      }, 1500);
     }
 
     document.getElementById('btn-refresh-lobbies')?.addEventListener('click', () => {
@@ -6908,21 +7023,24 @@
       });
 
       socket.on('we', (info) => {
-        const newIdx = info[0];
-        const inv = Array.isArray(info[1]) ? info[1] : [0, newIdx];
-        const w = WEAPONS[newIdx] || WEAPONS[0];
+        const equipIdx = info[0];
+        const inv = Array.isArray(info[1]) ? info[1] : [0, equipIdx];
+        const pickedIdx = info[2] !== undefined ? info[2] : equipIdx;
+        const wEquip = WEAPONS[equipIdx] || WEAPONS[0];
+        const wPicked = WEAPONS[pickedIdx] || wEquip;
         const grew = inv.length > localPlayer.inventory.length;
-        setLocalWeapon(newIdx, inv);
+        setLocalWeapon(equipIdx, inv);
         if (grew) {
-          spawnSparkBurst(localPlayer.x, localPlayer.y + 0.8, localPlayer.z, w.rarityColor, 14, 3.2, 4.5, 0.08, 0.45, 1.8);
-          spawnShockwaveRing(localPlayer.x, localPlayer.y + 0.15, localPlayer.z, w.rarityColor, 0.25, 2.0, 0.32, true);
+          spawnSparkBurst(localPlayer.x, localPlayer.y + 0.8, localPlayer.z, wPicked.rarityColor, 14, 3.2, 4.5, 0.08, 0.45, 1.8);
+          spawnShockwaveRing(localPlayer.x, localPlayer.y + 0.15, localPlayer.z, wPicked.rarityColor, 0.25, 2.0, 0.32, true);
           SFX.pickup();
-          triggerFlash(w.rarityColor, 0.22);
-          showBanner(`COLLECTED ${w.name} — Press 1-${inv.length} or SCROLL to switch`, w.rarityColor);
+          triggerFlash(wPicked.rarityColor, 0.22);
+          const autoNote = equipIdx === pickedIdx ? ' (AUTO-EQUIPPED)' : '';
+          showBanner(`COLLECTED ${wPicked.name} (${wPicked.rarity})${autoNote}`, wPicked.rarityColor);
           PROGRESSION.record('weapons', 1);
         } else {
           SFX.switch();
-          showBanner(`EQUIPPED ${w.name}`, w.rarityColor);
+          showBanner(`EQUIPPED ${wEquip.name}`, wEquip.rarityColor);
         }
       });
 
@@ -7272,7 +7390,9 @@
             const qx = Math.round(localPlayer.x * 20);
             const qy = Math.round(localPlayer.y * 20);
             const qz = Math.round(localPlayer.z * 20);
-            const wrappedYaw = Math.atan2(Math.sin(localPlayer.yaw), Math.cos(localPlayer.yaw));
+            // Add PI so local camera (-Z forward) aligns with 3D avatar (+Z forward) & bots
+            const facingYaw = localPlayer.yaw + Math.PI;
+            const wrappedYaw = Math.atan2(Math.sin(facingYaw), Math.cos(facingYaw));
             const qyaw = Math.round(wrappedYaw * 100);
             const qflags = localPlayer.crouching ? 1 : 0;
             if (qx !== lastSentQx || qy !== lastSentQy || qz !== lastSentQz || qyaw !== lastSentQyaw || qflags !== lastSentFlags) {
@@ -7430,6 +7550,9 @@
         gunGroup.position.set(0.32 + swayX + bobX, -0.28 + swayY + bobY + gunRecoil * 0.12 + reloadDrop, -0.55 + gunRecoil);
         gunGroup.rotation.x = gunRecoil * 0.45 + reloadTilt;
         gunGroup.rotation.y = swayX * 1.4;
+        if (gunSpinCluster) {
+          gunSpinCluster.rotation.z += dt * (mouseDown && !localPlayer.reloading ? 18.0 : 2.2);
+        }
         gunGroup.rotation.z = reloadTilt * 0.45;
 
         // Animate first-person muzzle flash & barrel light decay
