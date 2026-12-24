@@ -1436,7 +1436,7 @@ io.on('connection', (socket) => {
 
     victim.hp = Math.max(0, victim.hp - dmg);
     victim.lastDamagedAt = Date.now();
-    attacker.score += isHead ? 25 : 10;
+    if (isHead) attacker.score += 25;
 
     if (!victim.isBot) {
       io.to(victim.id).emit('dm', [
@@ -1623,8 +1623,8 @@ setInterval(() => {
       const ownBase = isBaseMode ? lobby.map.bases[bot.team] : null;
       const enemyTeam = isBaseMode ? (1 - bot.team) : null;
       const enemyBase = isBaseMode ? lobby.map.bases[enemyTeam] : null;
-      // ~60% attackers pushing enemy core, ~40% defenders guarding own base
-      const isAttacker = isBaseMode && ((bot.slot % 5) < 3);
+      // ~80% attackers actively pushing enemy core, ~20% defenders guarding own base
+      const isAttacker = isBaseMode && ((bot.slot % 5) < 4);
 
       // 1) Smart threat-priority enemy targeting (FOV + LOS + close-range / under-fire awareness)
       let bestTarget = null;
@@ -1703,12 +1703,12 @@ setInterval(() => {
 
       const lowHp = bot.hp < 35;
 
-      if (isBaseMode && canShootEnemyBase && isAttacker && (!bestTarget || bestTargetDist > 16)) {
+      if (isBaseMode && canShootEnemyBase && (isAttacker ? (!bestTarget || bestTargetDist > 10) : (!bestTarget || bestTargetDist > 18))) {
         const coreAng = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
         desiredYaw = coreAng;
-        turnToward(desiredYaw, 0.45);
-        moveAngle = dEnemyBase > 24 ? coreAng : (coreAng + bot.aiStrafeDir * (Math.PI / 2));
-        moveScale = dEnemyBase > 24 ? 1.0 : 0.78;
+        turnToward(desiredYaw, 0.55);
+        moveAngle = dEnemyBase > 20 ? coreAng : (coreAng + bot.aiStrafeDir * (Math.PI / 2));
+        moveScale = dEnemyBase > 20 ? 1.0 : 0.78;
         bot.crouching = false;
       } else if (bestTarget) {
         const toAng = Math.atan2(bestTarget.x - bot.x, bestTarget.z - bot.z);
@@ -1748,32 +1748,38 @@ setInterval(() => {
           }
         }
 
-        if (lootDrop) {
+        if (lootDrop && (!isAttacker || dEnemyBase > 32)) {
           bot.targetX = lootDrop.x;
           bot.targetZ = lootDrop.z;
           bot.aiPauseUntil = 0;
-        } else if (!lowHp && bot.aiLastSeen && now - bot.aiLastSeen.at < 2400 && Math.hypot(bot.aiLastSeen.x - bot.x, bot.aiLastSeen.z - bot.z) > 3.2) {
+        } else if (!isAttacker && !lowHp && bot.aiLastSeen && now - bot.aiLastSeen.at < 2400 && Math.hypot(bot.aiLastSeen.x - bot.x, bot.aiLastSeen.z - bot.z) > 3.2) {
           // Briefly pursue last seen enemy position when they duck behind cover
           bot.targetX = bot.aiLastSeen.x;
           bot.targetZ = bot.aiLastSeen.z;
           bot.aiPauseUntil = 0;
-        } else if (Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 2.8 || Math.random() < 0.015) {
-          // Occasional short human pause/scan at waypoints
-          if ((!bot.aiPauseUntil || now > bot.aiPauseUntil + 2500) && Math.random() < 0.35) {
-            bot.aiPauseUntil = now + 350 + Math.random() * 550;
-            bot.aiScanYaw = wrapAngle(bot.yaw + (Math.random() - 0.5) * 1.4);
-          }
-          if (isBaseMode && isAttacker && enemyBase) {
-            const lane = ((bot.slot % 3) - 1) * 18;
-            const zProgress = bot.team === 0 ? Math.min(enemyBase.z - 10, bot.z + 26) : Math.max(enemyBase.z + 10, bot.z - 26);
-            bot.targetX = Math.abs(bot.z - enemyBase.z) < 26 ? (enemyBase.x + (Math.random() - 0.5) * 18) : (lane + (Math.random() - 0.5) * 8);
-            bot.targetZ = Math.abs(bot.z - enemyBase.z) < 26 ? (enemyBase.z + (bot.team === 0 ? -12 : 12)) : zProgress;
-          } else if (isBaseMode && ownBase) {
-            bot.targetX = ownBase.x + (Math.random() - 0.5) * 28;
-            bot.targetZ = ownBase.z + (bot.team === 0 ? 12 : -12) + (Math.random() - 0.5) * 14;
-          } else {
-            bot.targetX = (Math.random() - 0.5) * (roamLim * 1.7);
-            bot.targetZ = (Math.random() - 0.5) * (roamLim * 1.7);
+        } else {
+          const attackerWrongWay = isBaseMode && isAttacker && enemyBase && Math.abs(bot.z - enemyBase.z) > 22 &&
+            ((bot.team === 0 && bot.targetZ < bot.z - 2) || (bot.team === 1 && bot.targetZ > bot.z + 2));
+          if (attackerWrongWay || Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 3.0 || Math.random() < 0.015) {
+            // Occasional short human pause/scan at waypoints (skip while assaulting core)
+            if (!isAttacker && (!bot.aiPauseUntil || now > bot.aiPauseUntil + 2500) && Math.random() < 0.35) {
+              bot.aiPauseUntil = now + 350 + Math.random() * 550;
+              bot.aiScanYaw = wrapAngle(bot.yaw + (Math.random() - 0.5) * 1.4);
+            }
+            if (isBaseMode && isAttacker && enemyBase) {
+              const lane = ((bot.slot % 3) - 1) * 16;
+              const zStep = 24;
+              const zProgress = bot.team === 0 ? Math.min(enemyBase.z - 12, bot.z + zStep) : Math.max(enemyBase.z + 12, bot.z - zStep);
+              const nearEnemyBase = Math.abs(bot.z - enemyBase.z) < 28;
+              bot.targetX = nearEnemyBase ? (enemyBase.x + (Math.random() - 0.5) * 16) : (lane + (Math.random() - 0.5) * 6);
+              bot.targetZ = nearEnemyBase ? (enemyBase.z + (bot.team === 0 ? -12 : 12)) : zProgress;
+            } else if (isBaseMode && ownBase) {
+              bot.targetX = ownBase.x + (Math.random() - 0.5) * 28;
+              bot.targetZ = ownBase.z + (bot.team === 0 ? 12 : -12) + (Math.random() - 0.5) * 14;
+            } else {
+              bot.targetX = (Math.random() - 0.5) * (roamLim * 1.7);
+              bot.targetZ = (Math.random() - 0.5) * (roamLim * 1.7);
+            }
           }
         }
 
@@ -1782,7 +1788,7 @@ setInterval(() => {
           turnToward(bot.aiScanYaw || bot.yaw, 0.28);
         } else {
           moveAngle = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
-          turnToward(moveAngle, 0.34);
+          turnToward(moveAngle, 0.38);
         }
       }
 
@@ -1792,8 +1798,16 @@ setInterval(() => {
         const rawNz = bot.z + Math.cos(moveAngle) * step;
         const resolved = resolveServerHorizontalCollision(lobby.map, rawNx, bot.y, rawNz, 0.55);
         if (Math.hypot(resolved.x - bot.x, resolved.z - bot.z) < step * 0.25) {
-          bot.targetX = (Math.random() - 0.5) * (roamLim * 1.6);
-          bot.targetZ = (Math.random() - 0.5) * (roamLim * 1.6);
+          if (isBaseMode && isAttacker && enemyBase) {
+            // Sidestep around cover while keeping forward pressure toward enemy core
+            const side = bot.aiStrafeDir || 1;
+            const fwdZ = bot.team === 0 ? 10 : -10;
+            bot.targetX = Math.max(-roamLim, Math.min(roamLim, bot.x + side * (10 + Math.random() * 8)));
+            bot.targetZ = Math.max(-roamLim, Math.min(roamLim, bot.z + fwdZ));
+          } else {
+            bot.targetX = (Math.random() - 0.5) * (roamLim * 1.6);
+            bot.targetZ = (Math.random() - 0.5) * (roamLim * 1.6);
+          }
         }
         bot.x = resolved.x;
         bot.z = resolved.z;
@@ -1812,11 +1826,11 @@ setInterval(() => {
         }
       }
 
-      // 3) Smart Firing: wait for human reaction + aim alignment before firing
-      const prioritizeBase = isBaseMode && canShootEnemyBase && (isAttacker ? (!bestTarget || bestTargetDist > 16) : !bestTarget);
-      const aimAligned = Math.abs(wrapAngle(desiredYaw - bot.yaw)) < 0.35;
+      // 3) Smart Firing: Attackers actively focus-fire enemy Base Core when unobstructed unless enemy is close (<10m)
+      const prioritizeBase = isBaseMode && canShootEnemyBase && (isAttacker ? (!bestTarget || bestTargetDist > 10) : (!bestTarget || bestTargetDist > 18));
+      const aimAligned = Math.abs(wrapAngle(desiredYaw - bot.yaw)) < 0.38;
 
-      if (prioritizeBase && aimAligned && now - bot.lastShot > 680 + Math.random() * 280) {
+      if (prioritizeBase && aimAligned && now - bot.lastShot > 580 + Math.random() * 260) {
         bot.lastShot = now;
         io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, botEye, [baseTargetPt]));
         applyBaseDamage(lobby, bot, enemyTeam, 18);
@@ -1846,7 +1860,7 @@ setInterval(() => {
           const dmg = headshot ? 24 : 13;
           bestTarget.hp = Math.max(0, bestTarget.hp - dmg);
           bestTarget.lastDamagedAt = now;
-          bot.score += headshot ? 25 : 10;
+          if (headshot) bot.score += 25;
 
           const len = Math.max(0.1, Math.hypot(bestTarget.x - bot.x, bestTarget.z - bot.z));
           const kb = { x: (bestTarget.x - bot.x) / len * 0.9, y: 0.32, z: (bestTarget.z - bot.z) / len * 0.9 };
