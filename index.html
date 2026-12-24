@@ -3836,7 +3836,9 @@
     // =========================================================
     const gunGroup = new THREE.Group();
     const gunModelRoot = new THREE.Group();
-    gunGroup.add(gunModelRoot);
+    const gunTip = new THREE.Object3D();
+    gunTip.position.set(0, 0.03, -0.64);
+    gunGroup.add(gunModelRoot, gunTip);
     const gunBodyMat = new THREE.MeshStandardMaterial({ color: 0x13161d, metalness: 0.65, roughness: 0.32 });
     const gunDarkMat = new THREE.MeshStandardMaterial({ color: 0x0a0c10, metalness: 0.75, roughness: 0.4 });
     const gunAccentMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
@@ -3862,6 +3864,7 @@
 
       if (wIdx === 1) {
         // Twin Striker: wide dual-barrel twin-linked blaster
+        gunTip.position.set(0, 0.02, -0.68);
         addBox(0.20, 0.14, 0.56, gunBodyMat, 0, 0, 0);
         addCyl(0.032, 0.032, 0.42, 8, gunDarkMat, -0.055, 0.02, -0.44);
         addCyl(0.032, 0.032, 0.42, 8, gunDarkMat,  0.055, 0.02, -0.44);
@@ -3870,6 +3873,7 @@
         addBox(0.18, 0.022, 0.42, gunRarityMat, 0, 0.08, -0.04);
       } else if (wIdx === 2) {
         // Nova Scatter: chunky heavy wide-choke shotgun with under-tube
+        gunTip.position.set(0, 0.045, -0.68);
         addBox(0.17, 0.18, 0.58, gunBodyMat, 0, 0, 0.02);
         addCyl(0.052, 0.052, 0.46, 10, gunDarkMat, 0, 0.045, -0.42);
         addCyl(0.038, 0.038, 0.40, 8, gunBodyMat, 0, -0.035, -0.38);
@@ -3877,6 +3881,7 @@
         addBox(0.12, 0.07, 0.06, gunAccentMat, 0, 0.045, -0.66);
       } else if (wIdx === 3) {
         // Vortex SMG: compact stubby SMG with foregrip & angled mag
+        gunTip.position.set(0, 0.03, -0.43);
         addBox(0.12, 0.14, 0.42, gunBodyMat, 0, 0.01, 0.04);
         addCyl(0.026, 0.026, 0.24, 8, gunDarkMat, 0, 0.03, -0.28);
         addBox(0.045, 0.16, 0.07, gunDarkMat, 0, -0.12, -0.04);
@@ -3885,6 +3890,7 @@
         addBox(0.055, 0.055, 0.04, gunAccentMat, 0, 0.03, -0.41);
       } else if (wIdx === 4) {
         // Hyper Railgun: long dual-rail electromagnetic sniper with glowing coils & scope
+        gunTip.position.set(0, 0.02, -0.92);
         addBox(0.13, 0.15, 0.62, gunBodyMat, 0, 0, 0.06);
         addBox(0.035, 0.05, 0.72, gunDarkMat, -0.045, 0.02, -0.52);
         addBox(0.035, 0.05, 0.72, gunDarkMat,  0.045, 0.02, -0.52);
@@ -3895,6 +3901,7 @@
         addBox(0.06, 0.06, 0.04, gunAccentMat, 0, 0.02, -0.90);
       } else if (wIdx === 5) {
         // Triple Pulse: 3-barrel triangular burst rifle with top carry rail
+        gunTip.position.set(0, 0.025, -0.68);
         addBox(0.15, 0.16, 0.56, gunBodyMat, 0, 0, 0.02);
         addCyl(0.024, 0.024, 0.42, 8, gunDarkMat, 0, 0.065, -0.44);
         addCyl(0.024, 0.024, 0.42, 8, gunDarkMat, -0.045, -0.005, -0.44);
@@ -3904,6 +3911,7 @@
         addBox(0.16, 0.022, 0.44, gunRarityMat, 0, 0.04, 0.0);
       } else if (wIdx === 6) {
         // Solar DMR: precision marksman rifle with elevated scope & side vents
+        gunTip.position.set(0, 0.035, -0.86);
         addBox(0.13, 0.15, 0.62, gunBodyMat, 0, 0, 0.04);
         addCyl(0.03, 0.034, 0.58, 10, gunDarkMat, 0, 0.035, -0.54);
         addCyl(0.034, 0.038, 0.32, 10, gunDarkMat, 0, 0.135, -0.05);
@@ -3911,6 +3919,7 @@
         addBox(0.07, 0.07, 0.05, gunAccentMat, 0, 0.035, -0.84);
       } else if (wIdx === 7) {
         // Plasma Minigun: heavy 6-barrel rotating Gatling cannon + ammo drum + gold plasma core
+        gunTip.position.set(0, 0.01, -0.80);
         addBox(0.22, 0.20, 0.46, gunBodyMat, 0, -0.02, 0.06);
         addCyl(0.10, 0.10, 0.22, 12, gunDarkMat, 0, -0.14, -0.02);
         addBox(0.24, 0.035, 0.36, gunRarityMat, 0, 0.09, 0.04);
@@ -3925,6 +3934,7 @@
         gunModelRoot.add(gunSpinCluster);
       } else if (wIdx === 8) {
         // Arc Shredder: bulky wide shock-cannon with twin arc prongs & side plasma cells
+        gunTip.position.set(0, 0.02, -0.68);
         addBox(0.22, 0.18, 0.52, gunBodyMat, 0, 0, 0.02);
         addBox(0.04, 0.06, 0.48, gunDarkMat, -0.11, 0.02, -0.40);
         addBox(0.04, 0.06, 0.48, gunDarkMat,  0.11, 0.02, -0.40);
@@ -3935,12 +3945,14 @@
         addBox(0.10, 0.08, 0.24, gunAccentMat, 0, 0.02, -0.36);
       } else if (wIdx === 9) {
         // Ion Pistol: sleek compact futuristic sidearm
+        gunTip.position.set(0, 0.025, -0.18);
         addBox(0.09, 0.11, 0.36, gunBodyMat, 0, 0.02, 0.06);
         addBox(0.06, 0.12, 0.08, gunDarkMat, 0, -0.08, 0.16);
         addBox(0.095, 0.022, 0.30, gunRarityMat, 0, 0.08, 0.04);
         addBox(0.06, 0.06, 0.04, gunAccentMat, 0, 0.025, -0.14);
       } else {
         // 0: Pulse Carbine (classic balanced laser rifle)
+        gunTip.position.set(0, 0.03, -0.65);
         addBox(0.14, 0.16, 0.65, gunBodyMat, 0, 0, 0);
         addBox(0.07, 0.07, 0.35, gunDarkMat, 0, 0.03, -0.45);
         addBox(0.15, 0.025, 0.55, gunAccentMat, 0, 0.04, -0.05);
@@ -4392,20 +4404,22 @@
         if (hitWall) spawnShockwaveRing(end.x, end.y, end.z, colorHex, 0.08, 0.55, 0.18, false);
       }
 
-      const geo = new THREE.CylinderGeometry(0.045, 0.045, dist, 6);
-      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.95 });
+      const geo = new THREE.CylinderGeometry(0.05, 0.05, dist, 6);
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.98 });
       const beam = new THREE.Mesh(geo, mat);
+      beam.frustumCulled = false;
 
       beam.position.copy(start).lerp(end, 0.5);
       beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize());
       scene.add(beam);
 
-      const haloGeo = new THREE.CylinderGeometry(0.11, 0.11, dist, 6);
-      const haloMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.35 });
+      const haloGeo = new THREE.CylinderGeometry(0.13, 0.13, dist, 6);
+      const haloMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.38, depthWrite: false });
       const halo = new THREE.Mesh(haloGeo, haloMat);
+      halo.frustumCulled = false;
       beam.add(halo);
 
-      activeBeams.push({ mesh: beam, mat, haloMat, life: 0.16 });
+      activeBeams.push({ mesh: beam, mat, haloMat, life: 0.20 });
     }
 
     // =========================================================
