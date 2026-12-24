@@ -830,6 +830,7 @@ function serializeOpenLobbies() {
   for (const lobby of lobbies.values()) {
     if (lobby.status !== 'waiting') continue;
     const humans = getHumanPlayers(lobby);
+    if (humans.length === 0) continue;
     open.push({
       id: lobby.id,
       name: lobby.name,
@@ -887,7 +888,6 @@ function createLobby(opts = {}) {
   };
   lobbies.set(id, lobby);
   if (code) privateCodes.set(code, id);
-  broadcastLobbyList();
   return lobby;
 }
 
