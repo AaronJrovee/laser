@@ -4375,7 +4375,11 @@
     const activeBeams = [];
     const beamClipRaycaster = new THREE.Raycaster();
 
-    function spawnLaserBeam(from, to, colorHex) {
+    const _beamUpVec = new THREE.Vector3(0, 1, 0);
+    const _beamMuzzleTmp = new THREE.Vector3();
+    const _beamDirTmp = new THREE.Vector3();
+
+    function spawnLaserBeam(from, to, colorHex, attachToLocalMuzzle = false) {
       const start = new THREE.Vector3(from.x, from.y, from.z);
       const end   = new THREE.Vector3(to.x, to.y, to.z);
       const dirVec = end.clone().sub(start);
@@ -4419,7 +4423,17 @@
       halo.frustumCulled = false;
       beam.add(halo);
 
-      activeBeams.push({ mesh: beam, mat, haloMat, life: 0.20 });
+      const maxLife = attachToLocalMuzzle ? 0.11 : 0.15;
+      activeBeams.push({
+        mesh: beam,
+        mat,
+        haloMat,
+        life: maxLife,
+        maxLife,
+        end: end.clone(),
+        baseDist: dist,
+        attachToLocalMuzzle
+      });
     }
 
     // =========================================================
@@ -5286,7 +5300,7 @@
           }
         }
 
-        spawnLaserBeam(muzzlePos, endPoint, localPlayer.color);
+        spawnLaserBeam(muzzlePos, endPoint, localPlayer.color, true);
         if (mode === 'online' && socket) {
           onlineEndpoints.push(endPoint);
         }
@@ -7663,7 +7677,7 @@
         }
       }
 
-      // Fade out active laser beams
+      // Fade out active laser beams (and keep local beams anchored to moving gun muzzle)
       for (let i = activeBeams.length - 1; i >= 0; i--) {
         const b = activeBeams[i];
         b.life -= dt;
@@ -7671,9 +7685,19 @@
           scene.remove(b.mesh);
           activeBeams.splice(i, 1);
         } else {
-          const alpha = b.life / 0.16;
+          if (b.attachToLocalMuzzle && isPlaying && !localPlayer.dead) {
+            gunTip.getWorldPosition(_beamMuzzleTmp);
+            _beamDirTmp.subVectors(b.end, _beamMuzzleTmp);
+            const curDist = _beamDirTmp.length();
+            if (curDist > 0.05) {
+              b.mesh.position.copy(_beamMuzzleTmp).lerp(b.end, 0.5);
+              b.mesh.scale.set(1, curDist / Math.max(0.05, b.baseDist), 1);
+              b.mesh.quaternion.setFromUnitVectors(_beamUpVec, _beamDirTmp.divideScalar(curDist));
+            }
+          }
+          const alpha = b.life / (b.maxLife || 0.15);
           b.mat.opacity = alpha;
-          b.haloMat.opacity = alpha * 0.35;
+          b.haloMat.opacity = alpha * 0.36;
         }
       }
 
