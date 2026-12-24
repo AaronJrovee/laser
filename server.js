@@ -1316,7 +1316,9 @@ function handleKO(lobby, attacker, victim, headshot) {
     attacker ? attacker.slot : -1,
     victim.slot,
     headshot ? 1 : 0,
-    RESPAWN_MS
+    RESPAWN_MS,
+    attacker ? attacker.name : '',
+    victim.name || 'PLAYER'
   ]);
 
   emitVitals(lobby, attacker ? [victim, attacker] : [victim]);
@@ -1331,6 +1333,7 @@ function handleKO(lobby, attacker, victim, headshot) {
     victim.dead = false;
     victim.crouching = false;
     victim.lastDamagedAt = 0;
+    victim.lastAttackerId = null;
     victim.weaponIdx = 0;
     victim.inventory = [0];
     victim._lx = quantizePos(victim.x);
@@ -1515,6 +1518,7 @@ io.on('connection', (socket) => {
 
     victim.hp = Math.max(0, victim.hp - dmg);
     victim.lastDamagedAt = Date.now();
+    victim.lastAttackerId = attacker.id;
     if (isHead) attacker.score += 25;
 
     if (!victim.isBot) {
@@ -1562,12 +1566,16 @@ io.on('connection', (socket) => {
     if (!lobby) return;
     const p = lobby.players[socket.id];
     if (!p || p.dead) return;
+    const now = Date.now();
     p.hp = Math.max(0, p.hp - Math.min(80, Number(dmg) || 0));
-    p.lastDamagedAt = Date.now();
     socket.emit('dm', [p.hp, 0, 0, 0, 0]);
     if (p.hp <= 0) {
-      handleKO(lobby, null, p, false);
+      const recentAttacker = (p.lastAttackerId && (now - (p.lastDamagedAt || 0) < 4000))
+        ? lobby.players[p.lastAttackerId] || null
+        : null;
+      handleKO(lobby, recentAttacker, p, false);
     } else {
+      p.lastDamagedAt = now;
       emitVitals(lobby, [p]);
     }
   });
@@ -1939,6 +1947,7 @@ setInterval(() => {
           const dmg = headshot ? 24 : 13;
           bestTarget.hp = Math.max(0, bestTarget.hp - dmg);
           bestTarget.lastDamagedAt = now;
+          bestTarget.lastAttackerId = bot.id;
           if (headshot) bot.score += 25;
 
           const len = Math.max(0.1, Math.hypot(bestTarget.x - bot.x, bestTarget.z - bot.z));

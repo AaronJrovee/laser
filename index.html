@@ -5464,7 +5464,10 @@
       updateHUD();
 
       if (localPlayer.hp <= 0 && mode === 'offline') {
-        handleOfflineKO(null, localPlayer, false);
+        const recentAttacker = (localPlayer.lastAttackerId && performance.now() - (localPlayer.lastAttackerAt || 0) < 4000)
+          ? (entities[localPlayer.lastAttackerId] ? entities[localPlayer.lastAttackerId].data : null)
+          : null;
+        handleOfflineKO(recentAttacker, localPlayer, false);
       }
     }
 
@@ -5983,6 +5986,10 @@
       if (currentGameMode === 'base_defense' && attacker && attacker.team === victim.team) return;
       victim.hp = Math.max(0, victim.hp - dmg);
       victim.lastDamagedAt = performance.now();
+      if (attacker) {
+        victim.lastAttackerId = attacker.id;
+        victim.lastAttackerAt = victim.lastDamagedAt;
+      }
       victim.healAccum = 0;
       if (attacker && headshot) attacker.score += 25;
 
@@ -6814,15 +6821,15 @@
         updateHUD();
       });
 
-      // Compact KO packet: [attackerSlot|-1, victimSlot, headshotFlag, respawnMs]
+      // Compact KO packet: [attackerSlot|-1, victimSlot, headshotFlag, respawnMs, attackerName?, victimName?]
       socket.on('ko', (k) => {
         SFX.ko();
         const attackerId = k[0] >= 0 ? slotToId[k[0]] : null;
         const victimId = slotToId[k[1]];
         const attackerObj = attackerId === localPlayer.id ? localPlayer : (entities[attackerId] && entities[attackerId].data);
         const victimObj = victimId === localPlayer.id ? localPlayer : (entities[victimId] && entities[victimId].data);
-        const attackerName = attackerObj ? attackerObj.name : 'GRAVITY';
-        const victimName = victimObj ? victimObj.name : 'PLAYER';
+        const attackerName = attackerObj ? attackerObj.name : (k[4] || (k[0] < 0 ? 'GRAVITY' : 'PLAYER'));
+        const victimName = victimObj ? victimObj.name : (k[5] || 'PLAYER');
 
         addKillFeed(`${attackerName} KO'd ${victimName}${k[2] ? ' [HEADSHOT]' : ''}`);
         if (attackerId === localPlayer.id && victimId !== localPlayer.id) {
