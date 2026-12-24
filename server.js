@@ -1673,6 +1673,46 @@ io.on('connection', (socket) => {
 // =========================================================
 // SERVER TICK (~12 Hz): LOBBY TIMERS + BOT AI + DELTA SYNC
 // =========================================================
+function getBotRampWaypoint(bot, goalX, goalY, goalZ, ramps) {
+  if (goalY <= bot.y + 1.4 || !Array.isArray(ramps) || ramps.length === 0) {
+    return { x: goalX, z: goalZ };
+  }
+  let bestRamp = null;
+  let bestScore = Infinity;
+  for (const r of ramps) {
+    if (r.startY > bot.y + 1.4 || r.endY <= bot.y + 1.4) continue;
+    const midX = (r.minX + r.maxX) * 0.5;
+    const midZ = (r.minZ + r.maxZ) * 0.5;
+    const entryX = r.axis === 'x' ? r.startVal : midX;
+    const entryZ = r.axis === 'z' ? r.startVal : midZ;
+    const exitX = r.axis === 'x' ? r.endVal : midX;
+    const exitZ = r.axis === 'z' ? r.endVal : midZ;
+    const sc = Math.hypot(entryX - bot.x, entryZ - bot.z) + Math.hypot(goalX - exitX, goalZ - exitZ) * 0.5;
+    if (sc < bestScore) { bestScore = sc; bestRamp = { r, entryX, entryZ, exitX, exitZ }; }
+  }
+  if (!bestRamp) return { x: goalX, z: goalZ };
+  const { r, entryX, entryZ, exitX, exitZ } = bestRamp;
+  const onRamp = bot.x >= r.minX - 1.2 && bot.x <= r.maxX + 1.2 && bot.z >= r.minZ - 1.2 && bot.z <= r.maxZ + 1.2;
+  if (onRamp || Math.hypot(entryX - bot.x, entryZ - bot.z) < 3.0) {
+    return { x: exitX, z: exitZ };
+  }
+  return { x: entryX, z: entryZ };
+}
+
+function botOpenChestIfNear(lobby, bot, now) {
+  for (const chest of lobby.chests) {
+    if (now < chest.openUntil) continue;
+    if (Math.hypot(bot.x - chest.x, bot.y - chest.y, bot.z - chest.z) < 3.6) {
+      chest.openUntil = now + 18000;
+      io.to(lobby.id).emit('co', [chest.id, chest.openUntil]);
+      const weaponIdx = rollChestWeapon(chest.highTier);
+      spawnDroppedWeapon(lobby, weaponIdx, chest.dropX, chest.y, chest.dropZ, true);
+      return true;
+    }
+  }
+  return false;
+}
+
 const serverTickInterval = setInterval(() => {
   const now = Date.now();
   const botStep = 0.24 * (TICK_MS / 50);
@@ -1735,12 +1775,30 @@ const serverTickInterval = setInterval(() => {
       const ownBase = isBaseMode ? lobby.map.bases[bot.team] : null;
       const enemyTeam = isBaseMode ? (1 - bot.team) : null;
       const enemyBase = isBaseMode ? lobby.map.bases[enemyTeam] : null;
-      // ~80% attackers actively pushing enemy core, ~20% defenders guarding own base
-      const isAttacker = isBaseMode && ((bot.slot % 5) < 4);
+      const botWIdx = bot.weaponIdx || 0;
+      const botWPow = WEAPON_POWER[botWIdx] || 10;
+      const isSniperBot = (botWIdx === 4 || botWIdx === 6);
+      const maxSight = isSniperBot ? 58 : 44;
+
+      // Dynamic 5v5 tactical awareness: detect own-base threats & enemy-base openings
+      let enemiesNearOwnBase = 0;
+      let enemiesNearEnemyBase = 0;
+      if (isBaseMode && ownBase && enemyBase) {
+        for (const o of list) {
+          if (o.dead || o.team === bot.team) continue;
+          if (Math.hypot(o.x - ownBase.x, o.z - ownBase.z) < 30) enemiesNearOwnBase++;
+          if (Math.hypot(o.x - enemyBase.x, o.z - enemyBase.z) < 34) enemiesNearEnemyBase++;
+        }
+      }
+      const dOwnBase = ownBase ? Math.hypot(bot.x - ownBase.x, bot.z - ownBase.z) : Infinity;
+      const rallyDefend = isBaseMode && enemiesNearOwnBase > 0 && (dOwnBase < 38 || (bot.slot % 5) === 4);
+      const hasOpening = isBaseMode && enemiesNearOwnBase === 0 && enemiesNearEnemyBase <= 1;
+      // ~80% attackers (or exploit openings), rally to defend when own base is under attack
+      const isAttacker = isBaseMode && !rallyDefend && (((bot.slot % 5) < 4) || hasOpening);
 
       // 1) Smart threat-priority enemy targeting (FOV + LOS + close-range / under-fire awareness)
       let bestTarget = null;
-      let bestTargetDist = 42;
+      let bestTargetDist = maxSight;
       let bestScore = -Infinity;
       for (const other of list) {
         if (other.id === bot.id || other.dead) continue;
@@ -1748,7 +1806,7 @@ const serverTickInterval = setInterval(() => {
         const dx = other.x - bot.x;
         const dz = other.z - bot.z;
         const d = Math.hypot(dx, other.y - bot.y, dz);
-        if (d >= 42) continue;
+        if (d >= maxSight) continue;
 
         const hDist = Math.hypot(dx, dz);
         if (hDist > 9 && !recentlyHit) {
@@ -1759,10 +1817,10 @@ const serverTickInterval = setInterval(() => {
         if (raycastServerWorld(lobby.map, botEye, targetChest) !== null) continue;
 
         // Threat scoring: closer + low HP + threatening own base = higher priority
-        let score = (45 - d) + (100 - other.hp) * 0.35;
+        let score = (maxSight + 4 - d) + (100 - other.hp) * 0.35;
         if (ownBase) {
           const dToOwnBase = Math.hypot(other.x - ownBase.x, other.z - ownBase.z);
-          if (dToOwnBase < 28) score += 30;
+          if (dToOwnBase < 30) score += 38;
         }
         if (score > bestScore) {
           bestScore = score;
@@ -1778,7 +1836,7 @@ const serverTickInterval = setInterval(() => {
       if (enemyBase) {
         baseTargetPt = { x: enemyBase.x, y: enemyBase.y + 2.6, z: enemyBase.z };
         dEnemyBase = Math.hypot(baseTargetPt.x - bot.x, baseTargetPt.y - botEye.y, baseTargetPt.z - bot.z);
-        if (dEnemyBase < 40 && raycastServerWorld(lobby.map, botEye, baseTargetPt) === null) {
+        if (dEnemyBase < (isSniperBot ? 56 : 42) && raycastServerWorld(lobby.map, botEye, baseTargetPt) === null) {
           canShootEnemyBase = true;
         }
       }
@@ -1850,35 +1908,63 @@ const serverTickInterval = setInterval(() => {
         }
       } else {
         bot.crouching = false;
-        // Seek nearby dropped non-basic weapon in FFA or while roaming
+        // Seek best dropped weapon BETTER than current gun (climbing ramps if on upper floor)
         let lootDrop = null;
+        let bestLootScore = -Infinity;
         if (!Array.isArray(bot.inventory)) bot.inventory = [0];
         for (const dropId of Object.keys(lobby.droppedWeapons)) {
           const d = lobby.droppedWeapons[dropId];
-          if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.abs(d.y - bot.y) < 1.5) {
-            if (Math.hypot(d.x - bot.x, d.z - bot.z) < 14) { lootDrop = d; break; }
+          const pow = WEAPON_POWER[d.weaponIdx] || 0;
+          if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && pow > botWPow) {
+            const dist3 = Math.hypot(d.x - bot.x, d.y - bot.y, d.z - bot.z);
+            if (dist3 < (isBaseMode ? 22 : 30)) {
+              const sc = pow * 1.4 - dist3;
+              if (sc > bestLootScore) { bestLootScore = sc; lootDrop = d; }
+            }
           }
         }
 
-        if (lootDrop && (!isAttacker || dEnemyBase > 32)) {
-          bot.targetX = lootDrop.x;
-          bot.targetZ = lootDrop.z;
+        // If carrying weak/basic weapon (below Epic), also seek best ready chest (preferring high-tier upper-floor chests!)
+        let targetChest = null;
+        if (!lootDrop && botWPow < 55 && (!isBaseMode || (!rallyDefend && dEnemyBase > 28))) {
+          let bestChestSc = -Infinity;
+          for (const ch of lobby.chests) {
+            if (now < ch.openUntil) continue;
+            const dist3 = Math.hypot(ch.x - bot.x, ch.y - bot.y, ch.z - bot.z);
+            if (dist3 > (isBaseMode ? 36 : 48)) continue;
+            const sc = (ch.highTier ? 32 : 8) - dist3;
+            if (sc > bestChestSc) { bestChestSc = sc; targetChest = ch; }
+          }
+        }
+
+        if (lootDrop && (!isAttacker || dEnemyBase > 28)) {
+          const wp = getBotRampWaypoint(bot, lootDrop.x, lootDrop.y, lootDrop.z, lobby.map.ramps);
+          bot.targetX = wp.x;
+          bot.targetZ = wp.z;
+          bot.aiPauseUntil = 0;
+        } else if (targetChest && (!isAttacker || (bot.slot % 3) === 0 || botWPow <= 10)) {
+          const wp = getBotRampWaypoint(bot, targetChest.x, targetChest.y, targetChest.z, lobby.map.ramps);
+          bot.targetX = wp.x;
+          bot.targetZ = wp.z;
           bot.aiPauseUntil = 0;
         } else if (!isAttacker && !lowHp && bot.aiLastSeen && now - bot.aiLastSeen.at < 2400 && Math.hypot(bot.aiLastSeen.x - bot.x, bot.aiLastSeen.z - bot.z) > 3.2) {
-          // Briefly pursue last seen enemy position when they duck behind cover
           bot.targetX = bot.aiLastSeen.x;
           bot.targetZ = bot.aiLastSeen.z;
           bot.aiPauseUntil = 0;
         } else {
-          const attackerWrongWay = isBaseMode && isAttacker && enemyBase && Math.abs(bot.z - enemyBase.z) > 22 &&
+          const attackerWrongWay = isBaseMode && isAttacker && enemyBase && !isSniperBot && Math.abs(bot.z - enemyBase.z) > 22 &&
             ((bot.team === 0 && bot.targetZ < bot.z - 2) || (bot.team === 1 && bot.targetZ > bot.z + 2));
           if (attackerWrongWay || Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 3.0 || Math.random() < 0.015) {
-            // Occasional short human pause/scan at waypoints (skip while assaulting core)
             if (!isAttacker && (!bot.aiPauseUntil || now > bot.aiPauseUntil + 2500) && Math.random() < 0.35) {
               bot.aiPauseUntil = now + 350 + Math.random() * 550;
               bot.aiScanYaw = wrapAngle(bot.yaw + (Math.random() - 0.5) * 1.4);
             }
-            if (isBaseMode && isAttacker && enemyBase) {
+            if (isBaseMode && isSniperBot && bot.y < 4.5 && lobby.map.ramps.length > 0) {
+              // Sniper bots climb up to Floor 2/3 balconies for high-ground sightlines
+              const wp = getBotRampWaypoint(bot, 0, 6.0, 0, lobby.map.ramps);
+              bot.targetX = wp.x;
+              bot.targetZ = wp.z;
+            } else if (isBaseMode && isAttacker && enemyBase) {
               const lane = ((bot.slot % 3) - 1) * 16;
               const zStep = 24;
               const zProgress = bot.team === 0 ? Math.min(enemyBase.z - 12, bot.z + zStep) : Math.max(enemyBase.z + 12, bot.z - zStep);
@@ -1926,13 +2012,14 @@ const serverTickInterval = setInterval(() => {
         bot.y = getServerGroundHeight(lobby.map, bot.x, bot.y + 0.5, bot.z);
       }
 
-      // Collect non-basic dropped weapons on touch
+      // Open ready chests on touch & auto-equip best collected weapon
+      botOpenChestIfNear(lobby, bot, now);
       for (const dropId of Object.keys(lobby.droppedWeapons)) {
         const d = lobby.droppedWeapons[dropId];
         if (!Array.isArray(bot.inventory)) bot.inventory = [0];
-        if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.2) {
+        if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.4) {
           bot.inventory.push(d.weaponIdx);
-          if (d.weaponIdx > (bot.weaponIdx || 0)) bot.weaponIdx = d.weaponIdx;
+          bot.weaponIdx = pickBestWeapon(bot.inventory);
           removeDroppedWeapon(lobby, dropId);
           break;
         }

@@ -1707,8 +1707,18 @@
     <div class="setup-card">
       <h3>SELECT GAME MODE</h3>
       <div class="mode-pills">
-        <button class="mode-pill active" id="off-mode-ffa">FREE-FOR-ALL<small>10 Players &bull; Highest Score</small></button>
+        <button class="mode-pill active" id="off-mode-ffa">FREE-FOR-ALL<small>2&ndash;10 Players &bull; Highest Score</small></button>
         <button class="mode-pill base-opt" id="off-mode-base">5v5 BASE DEFENSE<small>Defend &amp; Destroy Core</small></button>
+      </div>
+      <div class="setup-row">
+        <label for="off-max-players">PLAYERS</label>
+        <select id="off-max-players">
+          <option value="2">2 PLAYERS</option>
+          <option value="4">4 PLAYERS</option>
+          <option value="6">6 PLAYERS</option>
+          <option value="8">8 PLAYERS</option>
+          <option value="10" selected>10 PLAYERS</option>
+        </select>
       </div>
       <div class="setup-row">
         <label for="off-map-size">MAP SIZE</label>
@@ -4727,6 +4737,7 @@
           const overlay = document.getElementById('pause-overlay');
           if (overlay.style.display === 'flex') {
             overlay.style.display = 'none';
+            MUSIC.start();
           } else {
             openSettingsOverlay(false);
           }
@@ -4778,10 +4789,12 @@
       if (resumeBtn) resumeBtn.textContent = inMatch ? 'RESUME' : 'CLOSE';
       if (quitBtn) quitBtn.style.display = inMatch ? '' : 'none';
       overlay.style.display = 'flex';
+      MUSIC.stop();
     }
 
     function resumeFromPause() {
       initAudio();
+      MUSIC.start();
       if (!isPlaying) {
         document.getElementById('pause-overlay').style.display = 'none';
         return;
@@ -6067,7 +6080,7 @@
     // =========================================================
     const BOT_NAMES = ['VEX-01', 'NOVA-7', 'KAIRO', 'ZED-9', 'LYRA', 'ORION', 'PULSE', 'CIPHER', 'ECHO-4'];
 
-    function startOfflineMode(gameMode = 'ffa', mapSize = 'medium') {
+    function startOfflineMode(gameMode = 'ffa', mapSize = 'medium', maxPlayers = 10) {
       clearWinnerStage();
       clearArenaEntities();
       rebuildMap(Math.floor(Math.random() * 2147483646) + 1, { mode: gameMode, mapSize });
@@ -6101,9 +6114,13 @@
       localPlayer.yaw = gameMode === 'base_defense' ? Math.PI : 0;
       localPlayer.peakY = sp.y;
 
-      for (let i = 0; i < 9; i++) {
-        // In 5v5 Base Defense: 4 Cyan teammates (with you = 5) vs 5 Magenta enemies
-        const botTeam = gameMode === 'base_defense' ? (i < 4 ? 0 : 1) : null;
+      const totalPlayers = Math.max(2, Math.min(10, Number(maxPlayers) || 10));
+      const botCount = totalPlayers - 1;
+      const cyanBotCount = Math.floor(botCount / 2);
+
+      for (let i = 0; i < botCount; i++) {
+        // Balanced teams in Base Defense (e.g. 2->1v1, 4->2v2, 10->5v5)
+        const botTeam = gameMode === 'base_defense' ? (i < cyanBotCount ? 0 : 1) : null;
         const spawn = gameMode === 'base_defense'
           ? TEAM_SPAWNS[botTeam][(i + 1) % TEAM_SPAWNS[botTeam].length]
           : SPAWN_POINTS[(i + 1) % SPAWN_POINTS.length];
@@ -6287,6 +6304,27 @@
       offlineRespawnTimers.add(tid);
     }
 
+    function getOfflineBotRampWaypoint(bot, goalX, goalY, goalZ) {
+      if (goalY <= bot.y + 1.4 || RAMPS.length === 0) return { x: goalX, z: goalZ };
+      let bestRamp = null, bestScore = Infinity;
+      for (const r of RAMPS) {
+        if (r.startY > bot.y + 1.4 || r.endY <= bot.y + 1.4) continue;
+        const midX = (r.minX + r.maxX) * 0.5;
+        const midZ = (r.minZ + r.maxZ) * 0.5;
+        const entryX = r.axis === 'x' ? r.startVal : midX;
+        const entryZ = r.axis === 'z' ? r.startVal : midZ;
+        const exitX = r.axis === 'x' ? r.endVal : midX;
+        const exitZ = r.axis === 'z' ? r.endVal : midZ;
+        const sc = Math.hypot(entryX - bot.x, entryZ - bot.z) + Math.hypot(goalX - exitX, goalZ - exitZ) * 0.5;
+        if (sc < bestScore) { bestScore = sc; bestRamp = { r, entryX, entryZ, exitX, exitZ }; }
+      }
+      if (!bestRamp) return { x: goalX, z: goalZ };
+      const { r, entryX, entryZ, exitX, exitZ } = bestRamp;
+      const onRamp = bot.x >= r.minX - 1.2 && bot.x <= r.maxX + 1.2 && bot.z >= r.minZ - 1.2 && bot.z <= r.maxZ + 1.2;
+      if (onRamp || Math.hypot(entryX - bot.x, entryZ - bot.z) < 3.0) return { x: exitX, z: exitZ };
+      return { x: entryX, z: entryZ };
+    }
+
     function updateOfflineBots(dt) {
       const now = performance.now();
       const nowEpoch = Date.now();
@@ -6328,17 +6366,33 @@
         const ownBase = isBaseMode ? baseCoreObjects.find(b => b.team === bot.team) : null;
         const enemyTeam = isBaseMode ? (1 - bot.team) : null;
         const enemyBase = isBaseMode ? baseCoreObjects.find(b => b.team === enemyTeam) : null;
-        const isAttacker = isBaseMode && ((slotNum % 5) < 4);
+        const botWIdx = bot.weaponIdx || 0;
+        const botWPow = WEAPON_POWER[botWIdx] || 10;
+        const isSniperBot = (botWIdx === 4 || botWIdx === 6);
+        const maxSight = isSniperBot ? 58 : 44;
+
+        let enemiesNearOwnBase = 0, enemiesNearEnemyBase = 0;
+        if (isBaseMode && ownBase && enemyBase) {
+          for (const t of allTargets) {
+            if (t.dead || t.team === bot.team) continue;
+            if (Math.hypot(t.x - ownBase.x, t.z - ownBase.z) < 30) enemiesNearOwnBase++;
+            if (Math.hypot(t.x - enemyBase.x, t.z - enemyBase.z) < 34) enemiesNearEnemyBase++;
+          }
+        }
+        const dOwnBase = ownBase ? Math.hypot(bot.x - ownBase.x, bot.z - ownBase.z) : Infinity;
+        const rallyDefend = isBaseMode && enemiesNearOwnBase > 0 && (dOwnBase < 38 || (slotNum % 5) === 4);
+        const hasOpening = isBaseMode && enemiesNearOwnBase === 0 && enemiesNearEnemyBase <= 1;
+        const isAttacker = isBaseMode && !rallyDefend && (((slotNum % 5) < 4) || hasOpening);
 
         // 1) Smart threat-priority enemy targeting (FOV + LOS + close-range / under-fire awareness)
-        let bestTarget = null, bestD = 42, bestScore = -Infinity;
+        let bestTarget = null, bestD = maxSight, bestScore = -Infinity;
         for (const t of allTargets) {
           if (t.id === bot.id || t.dead) continue;
           if (isBaseMode && t.team === bot.team) continue;
           const dx = t.x - bot.x;
           const dz = t.z - bot.z;
           const d = Math.hypot(dx, t.y - bot.y, dz);
-          if (d >= 42) continue;
+          if (d >= maxSight) continue;
           const hDist = Math.hypot(dx, dz);
           if (hDist > 9 && !recentlyHit) {
             const fovDot = (dx * botFwdX + dz * botFwdZ) / hDist;
@@ -6354,8 +6408,8 @@
             const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
             if (block.length > 0 && block[0].distance < distToT - 0.18) continue;
           }
-          let score = (45 - d) + (100 - t.hp) * 0.35;
-          if (ownBase && Math.hypot(t.x - ownBase.x, t.z - ownBase.z) < 28) score += 30;
+          let score = (maxSight + 4 - d) + (100 - t.hp) * 0.35;
+          if (ownBase && Math.hypot(t.x - ownBase.x, t.z - ownBase.z) < 30) score += 38;
           if (score > bestScore) {
             bestScore = score;
             bestTarget = t;
@@ -6371,7 +6425,7 @@
           basePt = new THREE.Vector3(enemyBase.x, enemyBase.y + 2.6, enemyBase.z);
           const dirB = basePt.clone().sub(botOrigin);
           dBase = dirB.length();
-          if (dBase < 40) {
+          if (dBase < (isSniperBot ? 56 : 42)) {
             losRaycaster.set(botOrigin, dirB.divideScalar(dBase));
             losRaycaster.far = dBase;
             const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
@@ -6443,31 +6497,59 @@
           }
         } else {
           bot.crouching = false;
-          let lootDrop = null;
+          let lootDrop = null, bestLootScore = -Infinity;
           if (!Array.isArray(bot.inventory)) bot.inventory = [0];
           for (const dropId of Object.keys(droppedWeapons)) {
             const d = droppedWeapons[dropId].data;
-            if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.abs(d.y - bot.y) < 1.5) {
-              if (Math.hypot(d.x - bot.x, d.z - bot.z) < 14) { lootDrop = d; break; }
+            const pow = WEAPON_POWER[d.weaponIdx] || 0;
+            if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && pow > botWPow) {
+              const dist3 = Math.hypot(d.x - bot.x, d.y - bot.y, d.z - bot.z);
+              if (dist3 < (isBaseMode ? 22 : 30)) {
+                const sc = pow * 1.4 - dist3;
+                if (sc > bestLootScore) { bestLootScore = sc; lootDrop = d; }
+              }
             }
           }
-          if (lootDrop && (!isAttacker || dBase > 32)) {
-            bot.targetX = lootDrop.x;
-            bot.targetZ = lootDrop.z;
+
+          let targetChest = null;
+          if (!lootDrop && botWPow < 55 && (!isBaseMode || (!rallyDefend && dBase > 28))) {
+            let bestChestSc = -Infinity;
+            for (const ch of CHEST_DATA) {
+              if (nowEpoch < ch.openUntil) continue;
+              const dist3 = Math.hypot(ch.x - bot.x, ch.y - bot.y, ch.z - bot.z);
+              if (dist3 > (isBaseMode ? 36 : 48)) continue;
+              const sc = (ch.highTier ? 32 : 8) - dist3;
+              if (sc > bestChestSc) { bestChestSc = sc; targetChest = ch; }
+            }
+          }
+
+          if (lootDrop && (!isAttacker || dBase > 28)) {
+            const wp = getOfflineBotRampWaypoint(bot, lootDrop.x, lootDrop.y, lootDrop.z);
+            bot.targetX = wp.x;
+            bot.targetZ = wp.z;
+            bot.aiPauseUntil = 0;
+          } else if (targetChest && (!isAttacker || (slotNum % 3) === 0 || botWPow <= 10)) {
+            const wp = getOfflineBotRampWaypoint(bot, targetChest.x, targetChest.y, targetChest.z);
+            bot.targetX = wp.x;
+            bot.targetZ = wp.z;
             bot.aiPauseUntil = 0;
           } else if (!isAttacker && !lowHp && bot.aiLastSeen && now - bot.aiLastSeen.at < 2400 && Math.hypot(bot.aiLastSeen.x - bot.x, bot.aiLastSeen.z - bot.z) > 3.2) {
             bot.targetX = bot.aiLastSeen.x;
             bot.targetZ = bot.aiLastSeen.z;
             bot.aiPauseUntil = 0;
           } else {
-            const attackerWrongWay = isBaseMode && isAttacker && enemyBase && Math.abs(bot.z - enemyBase.z) > 22 &&
+            const attackerWrongWay = isBaseMode && isAttacker && enemyBase && !isSniperBot && Math.abs(bot.z - enemyBase.z) > 22 &&
               ((bot.team === 0 && bot.targetZ < bot.z - 2) || (bot.team === 1 && bot.targetZ > bot.z + 2));
             if (attackerWrongWay || Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 3.0 || Math.random() < 0.01) {
               if (!isAttacker && (!bot.aiPauseUntil || now > bot.aiPauseUntil + 2500) && Math.random() < 0.35) {
                 bot.aiPauseUntil = now + 350 + Math.random() * 550;
                 bot.aiScanYaw = wrapYaw(bot.yaw + (Math.random() - 0.5) * 1.4);
               }
-              if (isBaseMode && isAttacker && enemyBase) {
+              if (isBaseMode && isSniperBot && bot.y < 4.5 && RAMPS.length > 0) {
+                const wp = getOfflineBotRampWaypoint(bot, 0, 6.0, 0);
+                bot.targetX = wp.x;
+                bot.targetZ = wp.z;
+              } else if (isBaseMode && isAttacker && enemyBase) {
                 const lane = ((slotNum % 3) - 1) * 16;
                 const zProgress = bot.team === 0 ? Math.min(enemyBase.z - 12, bot.z + 24) : Math.max(enemyBase.z + 12, bot.z - 24);
                 const nearEnemyBase = Math.abs(bot.z - enemyBase.z) < 28;
@@ -6513,13 +6595,24 @@
           bot.y = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
         }
 
-        // Bots collect non-basic dropped weapons on touch
+        // Bots open ready chests on touch & auto-equip best collected weapon
+        for (const ch of CHEST_DATA) {
+          if (nowEpoch < ch.openUntil) continue;
+          if (Math.hypot(bot.x - ch.x, bot.y - ch.y, bot.z - ch.z) < 3.6) {
+            ch.openUntil = nowEpoch + 18000;
+            spawnChestBurst(ch.x, ch.y, ch.z);
+            const wIdx = rollOfflineChestWeapon(ch.highTier);
+            const dId = `off_${offlineDropSeq++}`;
+            addDroppedWeaponVisual({ id: dId, weaponIdx: wIdx, x: ch.dropX, y: ch.y, z: ch.dropZ, fromChest: true, createdAt: nowEpoch }, { x: ch.x, y: ch.y + 0.9, z: ch.z });
+            break;
+          }
+        }
         for (const dropId of Object.keys(droppedWeapons)) {
           const d = droppedWeapons[dropId].data;
           if (!Array.isArray(bot.inventory)) bot.inventory = [0];
-          if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.2) {
+          if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.4) {
             bot.inventory.push(d.weaponIdx);
-            if (d.weaponIdx > (bot.weaponIdx || 0)) bot.weaponIdx = d.weaponIdx;
+            bot.weaponIdx = pickBestWeapon(bot.inventory);
             removeDroppedWeaponVisual(dropId);
             break;
           }
@@ -7214,7 +7307,8 @@
     document.getElementById('btn-start-offline').addEventListener('click', () => {
       initAudio();
       const mapSize = document.getElementById('off-map-size').value;
-      startOfflineMode(selOffMode, mapSize);
+      const maxPlayers = parseInt(document.getElementById('off-max-players').value, 10) || 10;
+      startOfflineMode(selOffMode, mapSize, maxPlayers);
     });
 
     // Host New Lobby modal open/close/create
