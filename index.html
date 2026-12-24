@@ -1695,7 +1695,7 @@
       <button class="menu-btn" id="btn-online">PLAY</button>
       <div id="controls-hint">
         WASD: Move &amp; Strafe &nbsp;|&nbsp; SHIFT: Crouch / Slow Crawl &nbsp;|&nbsp; SHIFT+SPACE: Roll &nbsp;|&nbsp; SPACE: Jump &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
-        LEFT CLICK: Shoot &nbsp;|&nbsp; R: Reload &nbsp;|&nbsp; 1-9 / SCROLL / Q: Switch Weapon &nbsp;|&nbsp; G: Drop &nbsp;|&nbsp; ESC: Settings
+        LEFT CLICK: Shoot &nbsp;|&nbsp; RIGHT CLICK: Zoom / Aim &nbsp;|&nbsp; R: Reload &nbsp;|&nbsp; 1-9 / SCROLL / Q: Switch Weapon &nbsp;|&nbsp; G: Drop &nbsp;|&nbsp; ESC: Settings
       </div>
       <div id="status-msg"></div>
     </div>
@@ -1955,7 +1955,7 @@
 
     <div id="hud-controls">
       WASD: Move &bull; SHIFT: Crouch / Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>
-      CLICK: Shoot &bull; R: Reload &bull; 1-9/SCROLL: Switch &bull; ESC: Pause &amp; Settings
+      L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; 1-9/SCROLL: Switch &bull; ESC: Settings
     </div>
 
     <div id="weapon-hotbar"></div>
@@ -4470,8 +4470,8 @@
       optMusic.value = mPct;
       optMusicVal.textContent = mPct + '%';
       hudControlsEl.innerHTML = settings.adMode === 'turn'
-        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll<br/>SPACE: Jump &bull; CLICK: Shoot &bull; R: Reload &bull; G: Drop &bull; ESC: Settings'
-        : 'WASD: Move &amp; Strafe &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll<br/>SPACE: Jump &bull; CLICK: Shoot &bull; R: Reload &bull; 1-9/SCROLL: Switch &bull; ESC: Settings';
+        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; G: Drop &bull; ESC: Settings'
+        : 'WASD: Move &amp; Strafe &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; 1-9/SCROLL: Switch &bull; ESC: Settings';
     }
     syncSettingsUI();
 
@@ -4765,6 +4765,7 @@
 
     window.addEventListener('blur', () => {
       mouseDown = false;
+      adsDown = false;
       for (const k in keys) keys[k] = false;
     });
 
@@ -4801,6 +4802,13 @@
     // Optimal raw FPS mouse look with spike protection & full pitch/yaw clamping
     const BASE_MOUSE_SENS = 0.0020;
     const MAX_PITCH = Math.PI / 2 - 0.04;
+    let adsDown = false;
+    let adsAmt = 0;
+
+    // Prevent standard browser right-click context menu during gameplay / on canvas
+    window.addEventListener('contextmenu', (e) => {
+      if (isPlaying || e.target === renderer.domElement) e.preventDefault();
+    });
 
     window.addEventListener('mousemove', (e) => {
       if (!pointerLocked || !isPlaying || isPaused || localPlayer.dead) return;
@@ -4808,7 +4816,8 @@
       if (performance.now() - lockAcquiredAt < 35) return;
       if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
 
-      const sens = BASE_MOUSE_SENS * settings.sens;
+      const adsSensMult = 1 - adsAmt * 0.45;
+      const sens = BASE_MOUSE_SENS * settings.sens * adsSensMult;
       const yDir = settings.invertY ? -1 : 1;
       localPlayer.yaw -= e.movementX * sens;
       localPlayer.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, localPlayer.pitch - e.movementY * sens * yDir));
@@ -4819,7 +4828,13 @@
     });
 
     renderer.domElement.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !isPlaying) return;
+      if (!isPlaying) return;
+      if (e.button === 2) {
+        e.preventDefault();
+        if (pointerLocked && !isPaused) adsDown = true;
+        return;
+      }
+      if (e.button !== 0) return;
       initAudio();
       if (!pointerLocked) {
         requestOptimalPointerLock();
@@ -4829,7 +4844,10 @@
       mouseDown = true;
       tryShoot();
     });
-    window.addEventListener('mouseup', () => { mouseDown = false; });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 2) adsDown = false;
+      else if (e.button === 0) mouseDown = false;
+    });
 
     // =========================================================
     // UI HELPERS (FLASHES, HEADSHOT TEXT, KILLFEED, HUD)
@@ -5230,9 +5248,10 @@
 
       for (let i = 0; i < w.pellets; i++) {
         const dir = baseDir.clone();
-        dir.x += (Math.random() - 0.5) * w.spread;
-        dir.y += (Math.random() - 0.5) * w.spread;
-        dir.z += (Math.random() - 0.5) * w.spread;
+        const effSpread = w.spread * (1 - adsAmt * 0.55);
+        dir.x += (Math.random() - 0.5) * effSpread;
+        dir.y += (Math.random() - 0.5) * effSpread;
+        dir.z += (Math.random() - 0.5) * effSpread;
         dir.normalize();
 
         const weaponRange = w.range || 48;
@@ -7319,6 +7338,12 @@
       }
 
       if ((winnerScreenActive || onTitleMenu) && winnerStage) {
+        if (Math.abs(camera.fov - 75) > 0.1) {
+          camera.fov = 75;
+          camera.updateProjectionMatrix();
+        }
+        adsDown = false;
+        adsAmt = 0;
         winnerPhase += dt;
         const p = winnerPhase;
         const activePose = winnerScreenActive ? winnerActivePoseId : PROGRESSION.getEquippedPose();
@@ -7628,15 +7653,29 @@
           }
         }
 
+        // Smooth Right-Click ADS Zoom (FOV + centered gun viewmodel)
+        const wantAds = adsDown && pointerLocked && !isPaused && !localPlayer.dead && !localPlayer.reloading;
+        adsAmt += ((wantAds ? 1 : 0) - adsAmt) * Math.min(1, dt * 13);
+        const zoomFov = localPlayer.weaponIdx === 4 ? 34 : (localPlayer.weaponIdx === 6 ? 42 : 50);
+        const targetFov = 75 - (75 - zoomFov) * adsAmt;
+        if (Math.abs(camera.fov - targetFov) > 0.04) {
+          camera.fov = targetFov;
+          camera.updateProjectionMatrix();
+        }
+
         gunRecoil = Math.max(0, gunRecoil - dt * 1.45);
         const swayDecay = Math.min(1, dt * 10);
         swayX += (0 - swayX) * swayDecay;
         swayY += (0 - swayY) * swayDecay;
+        const adsDamp = 1 - adsAmt * 0.65;
         const moveAmp = localPlayer.onGround ? Math.min(1, Math.hypot(localPlayer.vx, localPlayer.vz) / 9.5) : 0;
-        const bobX = Math.cos(walkBobPhase * 0.5) * 0.014 * moveAmp;
-        const bobY = Math.abs(Math.sin(walkBobPhase)) * -0.016 * moveAmp;
+        const bobX = Math.cos(walkBobPhase * 0.5) * 0.014 * moveAmp * adsDamp;
+        const bobY = Math.abs(Math.sin(walkBobPhase)) * -0.016 * moveAmp * adsDamp;
 
-        gunGroup.position.set(0.32 + swayX + bobX, -0.28 + swayY + bobY + gunRecoil * 0.12 + reloadDrop, -0.55 + gunRecoil);
+        const gx = 0.32 - adsAmt * 0.24;
+        const gy = -0.28 + adsAmt * 0.08;
+        const gz = -0.55 + adsAmt * 0.09;
+        gunGroup.position.set(gx + swayX * adsDamp + bobX, gy + swayY * adsDamp + bobY + gunRecoil * 0.12 + reloadDrop, gz + gunRecoil);
         gunGroup.rotation.x = gunRecoil * 0.45 + reloadTilt;
         gunGroup.rotation.y = swayX * 1.4;
         if (gunSpinCluster) {
