@@ -352,6 +352,35 @@
       color: #8bf7ff;
       margin-top: 2px;
     }
+    #pose-preview-bar {
+      display: none;
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 220;
+      background: rgba(8, 16, 28, 0.92);
+      border: 1.5px solid #00ffff;
+      border-radius: 10px;
+      padding: 12px 20px;
+      align-items: center;
+      gap: 18px;
+      box-shadow: 0 0 28px rgba(0, 255, 255, 0.25);
+    }
+    #pose-preview-label {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #fff;
+    }
+    #pose-preview-label small {
+      display: block;
+      font-size: 10px;
+      color: #00ffaa;
+      letter-spacing: 2.5px;
+      margin-bottom: 2px;
+    }
     @keyframes toastIn {
       from { opacity: 0; transform: translateX(-28px); }
       to { opacity: 1; transform: translateX(0); }
@@ -1775,6 +1804,12 @@
 
   <div id="reward-toast-wrap"></div>
 
+  <!-- LIVE 3D POSE PREVIEW BAR -->
+  <div id="pose-preview-bar">
+    <div id="pose-preview-label"><small>PREVIEWING VICTORY POSE</small><span id="pose-preview-name">HERO STANCE</span></div>
+    <button class="menu-btn browser-top-btn" id="btn-close-pose-preview">BACK TO SHOP</button>
+  </div>
+
   <!-- HOST NEW LOBBY MODAL -->
   <div id="host-lobby-modal" class="modal-backdrop">
     <div class="setup-card">
@@ -2525,6 +2560,17 @@
             311.13, 392.00, 466.16, 0, 622.25, 587.33, 466.16, 0,
             587.33, 0, 523.25, 466.16, 440.00, 392.00, 349.23, 0
           ]
+        },
+        quantum_rush: {
+          bpm: 134, bassType: 'sawtooth', leadType: 'triangle', arpType: 'square',
+          bassRoots: [61.74, 73.42, 82.41, 69.30],
+          arpOffsets: [1, 1.5, 2, 1.5, 2.5, 2, 1.5, 1.25],
+          leadNotes: [
+            246.94, 0, 369.99, 493.88, 0, 440.00, 369.99, 0,
+            293.66, 0, 440.00, 587.33, 0, 554.37, 493.88, 0,
+            329.63, 493.88, 659.25, 0, 587.33, 493.88, 440.00, 0,
+            369.99, 0, 440.00, 493.88, 369.99, 0, 329.63, 0
+          ]
         }
       };
       let currentTrackId = 'neon_synthwave';
@@ -2670,6 +2716,8 @@
     // PROGRESSION: CRYSTAL, DAILY TASKS, ACHIEVEMENTS, SHOP
     // =========================================================
     let winnerActivePoseId = 'hero_stance';
+    let previewPoseId = null;
+    let previewPrevScreen = null;
 
     const PROGRESSION = (() => {
       const STORAGE_KEY = 'laser_progression_v1';
@@ -2681,7 +2729,9 @@
         { id: 'backflip_spin', name: 'BACKFLIP SPIN', cost: 180, tier: 'EPIC', desc: 'Dynamic airborne jump-spin and full 360° celebratory flip.' },
         { id: 'neon_breakdance', name: 'NEON BREAKDANCE', cost: 250, tier: 'LEGENDARY', desc: 'High-energy twisting windmills and nonstop flair spins.' },
         { id: 'laser_salute', name: 'LASER SALUTE', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Sharpshooter', desc: 'Crisp tactical visor salute and rifle presentation.' },
-        { id: 'levitation_nova', name: 'LEVITATION NOVA', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Arena Legend', desc: 'Zero-G hovering power pose with slow orbital rotation.' }
+        { id: 'levitation_nova', name: 'LEVITATION NOVA', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Arena Legend', desc: 'Zero-G hovering power pose with slow orbital rotation.' },
+        { id: 'shadow_kneel', name: 'SHADOW KNEEL', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Godlike Streak', desc: 'Dramatic low tactical kneel with slow visor scan.' },
+        { id: 'starlight_spin', name: 'STARLIGHT SPIN', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Grand Champion', desc: 'Soaring cosmic spin with wide triumphant arms.' }
       ];
 
       const MUSIC_ITEMS = [
@@ -2690,7 +2740,8 @@
         { id: 'hyperdrive_arcade', name: 'HYPERDRIVE ARCADE', cost: 75, tier: 'ARCADE', bpm: 138, desc: 'Fast uplifting retro-arcade chiptune lead.' },
         { id: 'midnight_vapor', name: 'MIDNIGHT VAPOR', cost: 90, tier: 'CHILL', bpm: 108, desc: 'Smooth futuristic atmospheric synth groove.' },
         { id: 'solar_eclipse', name: 'SOLAR ECLIPSE', cost: 120, tier: 'ANTHEM', bpm: 122, desc: 'Dramatic heroic arena anthem with soaring melodies.' },
-        { id: 'overdrive_protocol', name: 'OVERDRIVE PROTOCOL', cost: null, tier: 'ACHIEVEMENT', bpm: 146, unlockHint: 'Unlock via Unstoppable', desc: 'Relentless high-BPM boss-battle synthwave.' }
+        { id: 'overdrive_protocol', name: 'OVERDRIVE PROTOCOL', cost: null, tier: 'ACHIEVEMENT', bpm: 146, unlockHint: 'Unlock via Unstoppable', desc: 'Relentless high-BPM boss-battle synthwave.' },
+        { id: 'quantum_rush', name: 'QUANTUM RUSH', cost: null, tier: 'ACHIEVEMENT', bpm: 134, unlockHint: 'Unlock via Dynasty', desc: 'Soaring cyberpunk trance anthem for arena champions.' }
       ];
 
       const DAILY_POOL = [
@@ -2706,12 +2757,21 @@
 
       const ACHIEVEMENTS = [
         { id: 'ach_first_blood', name: 'FIRST BLOOD', desc: 'Score your very first KO', stat: 'kos', target: 1, rewardType: 'crystal', rewardVal: 25, rewardLabel: '+25 CRYSTAL' },
+        { id: 'ach_weapon_collector', name: 'WEAPON COLLECTOR', desc: 'Collect 10 dropped weapons', stat: 'weapons', target: 10, rewardType: 'crystal', rewardVal: 25, rewardLabel: '+25 CRYSTAL' },
+        { id: 'ach_loot_hunter', name: 'LOOT HUNTER', desc: 'Open 10 weapon chests', stat: 'chests', target: 10, rewardType: 'crystal', rewardVal: 30, rewardLabel: '+30 CRYSTAL' },
+        { id: 'ach_veteran', name: 'LASER VETERAN', desc: 'Score 25 total KOs', stat: 'kos', target: 25, rewardType: 'crystal', rewardVal: 40, rewardLabel: '+40 CRYSTAL' },
+        { id: 'ach_core_breaker', name: 'CORE BREAKER', desc: 'Deal 500 Base Core damage', stat: 'baseDmg', target: 500, rewardType: 'crystal', rewardVal: 40, rewardLabel: '+40 CRYSTAL' },
+        { id: 'ach_champion', name: 'CHAMPION', desc: 'Win 1 match', stat: 'wins', target: 1, rewardType: 'crystal', rewardVal: 50, rewardLabel: '+50 CRYSTAL' },
         { id: 'ach_sharpshooter', name: 'SHARPSHOOTER', desc: 'Land 15 headshots total', stat: 'headshots', target: 15, rewardType: 'pose', rewardVal: 'laser_salute', rewardLabel: 'POSE: LASER SALUTE' },
         { id: 'ach_unstoppable', name: 'UNSTOPPABLE', desc: 'Reach a 5 KO streak', stat: 'maxStreak', target: 5, rewardType: 'music', rewardVal: 'overdrive_protocol', rewardLabel: 'MUSIC: OVERDRIVE' },
-        { id: 'ach_champion', name: 'CHAMPION', desc: 'Win 1 match', stat: 'wins', target: 1, rewardType: 'crystal', rewardVal: 50, rewardLabel: '+50 CRYSTAL' },
-        { id: 'ach_loot_hunter', name: 'LOOT HUNTER', desc: 'Open 10 weapon chests', stat: 'chests', target: 10, rewardType: 'crystal', rewardVal: 30, rewardLabel: '+30 CRYSTAL' },
-        { id: 'ach_core_breaker', name: 'CORE BREAKER', desc: 'Deal 500 Base Core damage', stat: 'baseDmg', target: 500, rewardType: 'crystal', rewardVal: 40, rewardLabel: '+40 CRYSTAL' },
-        { id: 'ach_arena_legend', name: 'ARENA LEGEND', desc: 'Reach 50 total KOs', stat: 'kos', target: 50, rewardType: 'pose', rewardVal: 'levitation_nova', rewardLabel: 'POSE: LEVITATION NOVA' }
+        { id: 'ach_armory_master', name: 'ARMORY MASTER', desc: 'Collect 35 dropped weapons', stat: 'weapons', target: 35, rewardType: 'crystal', rewardVal: 60, rewardLabel: '+60 CRYSTAL' },
+        { id: 'ach_deadeye', name: 'DEADEYE', desc: 'Land 50 headshots total', stat: 'headshots', target: 50, rewardType: 'crystal', rewardVal: 75, rewardLabel: '+75 CRYSTAL' },
+        { id: 'ach_dynasty', name: 'DYNASTY', desc: 'Win 5 matches', stat: 'wins', target: 5, rewardType: 'music', rewardVal: 'quantum_rush', rewardLabel: 'MUSIC: QUANTUM RUSH' },
+        { id: 'ach_arena_legend', name: 'ARENA LEGEND', desc: 'Reach 50 total KOs', stat: 'kos', target: 50, rewardType: 'pose', rewardVal: 'levitation_nova', rewardLabel: 'POSE: LEVITATION NOVA' },
+        { id: 'ach_core_obliterator', name: 'CORE OBLITERATOR', desc: 'Deal 2,500 Base Core damage', stat: 'baseDmg', target: 2500, rewardType: 'crystal', rewardVal: 90, rewardLabel: '+90 CRYSTAL' },
+        { id: 'ach_godlike', name: 'GODLIKE STREAK', desc: 'Reach a 10 KO streak', stat: 'maxStreak', target: 10, rewardType: 'pose', rewardVal: 'shadow_kneel', rewardLabel: 'POSE: SHADOW KNEEL' },
+        { id: 'ach_centurion', name: 'CENTURION', desc: 'Score 100 total KOs', stat: 'kos', target: 100, rewardType: 'crystal', rewardVal: 120, rewardLabel: '+120 CRYSTAL' },
+        { id: 'ach_grand_champion', name: 'GRAND CHAMPION', desc: 'Win 15 matches', stat: 'wins', target: 15, rewardType: 'pose', rewardVal: 'starlight_spin', rewardLabel: 'POSE: STARLIGHT SPIN' }
       ];
 
       function todayKey() {
@@ -2885,7 +2945,10 @@
                   <span class="shop-item-tier">${p.tier}</span>
                 </div>
                 <div class="shop-item-desc">${p.desc}</div>
-                <div class="shop-item-actions">${btnHtml}</div>
+                <div class="shop-item-actions">
+                  <button class="shop-btn preview-btn" data-preview-pose="${p.id}" title="Preview 3D Pose">&#9654;</button>
+                  ${btnHtml}
+                </div>
               </div>`;
             }).join('') + `</div>`;
         } else if (activeTab === 'music') {
@@ -2935,6 +2998,16 @@
       document.getElementById('btn-open-hub')?.addEventListener('click', () => openHub('daily'));
       document.getElementById('btn-browser-hub')?.addEventListener('click', () => openHub('daily'));
       document.getElementById('btn-hub-close')?.addEventListener('click', closeHub);
+      document.getElementById('btn-close-pose-preview')?.addEventListener('click', () => {
+        previewPoseId = null;
+        document.getElementById('pose-preview-bar').style.display = 'none';
+        if (previewPrevScreen === 'online') {
+          document.getElementById('online-setup').style.display = 'flex';
+        } else {
+          document.getElementById('menu').style.display = 'flex';
+        }
+        openHub('poses');
+      });
       document.querySelectorAll('.hub-tab').forEach(btn => {
         btn.addEventListener('click', () => { activeTab = btn.dataset.hubTab; renderHub(); });
       });
@@ -2955,6 +3028,23 @@
         if (eqPose && state.ownedPoses.includes(eqPose.dataset.equipPose)) {
           state.equippedPose = eqPose.dataset.equipPose;
           save(); renderHub();
+          return;
+        }
+        const prevPose = e.target.closest('[data-preview-pose]');
+        if (prevPose) {
+          const item = POSES.find(p => p.id === prevPose.dataset.previewPose);
+          if (item) {
+            previewPoseId = item.id;
+            winnerPhase = 0;
+            hubModal.classList.remove('open');
+            const menuEl = document.getElementById('menu');
+            const onlineEl = document.getElementById('online-setup');
+            previewPrevScreen = (onlineEl && onlineEl.style.display === 'flex') ? 'online' : 'menu';
+            if (menuEl) menuEl.style.display = 'none';
+            if (onlineEl) onlineEl.style.display = 'none';
+            document.getElementById('pose-preview-name').textContent = item.name;
+            document.getElementById('pose-preview-bar').style.display = 'flex';
+          }
           return;
         }
         const buyMusic = e.target.closest('[data-buy-music]');
@@ -3074,8 +3164,37 @@
     const pt3 = new THREE.PointLight(0xffbb00, 0.85, 65); pt3.position.set(0, 18, 0); scene.add(pt3);
 
     const brickTex = makeBrickTexture();
+    brickTex.repeat.set(1, 1);
     const floorTex = makeFloorTexture();
+    const slabFloorTex = floorTex.clone();
+    slabFloorTex.needsUpdate = true;
+    slabFloorTex.repeat.set(1, 1);
+    const sharedBrickMat = new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.9 });
+    const sharedFloorMat = new THREE.MeshStandardMaterial({ map: slabFloorTex, roughness: 0.82 });
     const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 });
+
+    // World-scale UV mapping per BoxGeometry face so bricks never squish/stretch on short edges
+    function scaleBoxUVs(geo, w, h, d, tileSize = 4) {
+      const uv = geo.attributes.uv;
+      const faceDims = [
+        [d, h], // +X
+        [d, h], // -X
+        [w, d], // +Y
+        [w, d], // -Y
+        [w, h], // +Z
+        [w, h]  // -Z
+      ];
+      for (let f = 0; f < 6; f++) {
+        const uScale = faceDims[f][0] / tileSize;
+        const vScale = faceDims[f][1] / tileSize;
+        for (let i = 0; i < 4; i++) {
+          const idx = f * 4 + i;
+          uv.setXY(idx, uv.getX(idx) * uScale, uv.getY(idx) * vScale);
+        }
+      }
+      uv.needsUpdate = true;
+      return geo;
+    }
 
     const COLLIDERS = []; // { minX, maxX, minY, maxY, minZ, maxZ }
     const RAMPS = [];     // { minX, maxX, minZ, maxZ, axis, startVal, endVal, startY, endY }
@@ -3084,19 +3203,8 @@
     scene.add(mapGroup);
 
     function addBox(x, y, z, w, h, d, isFloor = false, neonTrimColor = null) {
-      let mat;
-      if (isFloor) {
-        const fTex = floorTex.clone();
-        fTex.needsUpdate = true;
-        fTex.repeat.set(Math.max(1, Math.round(w / 4)), Math.max(1, Math.round(d / 4)));
-        mat = new THREE.MeshStandardMaterial({ map: fTex, roughness: 0.82 });
-      } else {
-        const tex = brickTex.clone();
-        tex.needsUpdate = true;
-        tex.repeat.set(Math.max(1, Math.round(Math.max(w, d) / 4)), Math.max(1, Math.round(h / 4)));
-        mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 });
-      }
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      const geo = scaleBoxUVs(new THREE.BoxGeometry(w, h, d), w, h, d, 4);
+      const mesh = new THREE.Mesh(geo, isFloor ? sharedFloorMat : sharedBrickMat);
       mesh.position.set(x, y, z);
       mapGroup.add(mesh);
       WORLD_MESHES.push(mesh);
@@ -5090,11 +5198,11 @@
       SFX.chest();
       spawnChestBurst(ch.data.x, ch.data.y, ch.data.z);
       triggerFlash('#ffbb00', 0.22);
+      PROGRESSION.record('chests', 1);
 
       if (mode === 'online' && socket) {
         socket.emit('oc', ch.data.id);
         showBanner('CHEST OPENED! Walk over the dropped weapon to collect', '#ffdd44');
-        PROGRESSION.record('chests', 1);
       } else {
         const rolledIdx = rollOfflineChestWeapon(ch.data.highTier);
         const chosen = WEAPONS[rolledIdx];
@@ -6873,7 +6981,10 @@
         }
       });
 
+      let lastLobbyListAt = 0;
+
       socket.on('lobbyList', (list) => {
+        lastLobbyListAt = Date.now();
         renderLobbyBrowser(list);
       });
 
@@ -6981,6 +7092,25 @@
       return socket;
     }
 
+    function requestLobbyListUpdate(forceHttp = false) {
+      const onlineEl = document.getElementById('online-setup');
+      if (!onlineEl || onlineEl.style.display !== 'flex' || inWaitingLobby || isPlaying) return;
+      const sock = ensureOnlineSocket();
+      if (sock && sock.connected) {
+        sock.emit('browseLobbies');
+      }
+      if (forceHttp || !sock || !sock.connected) {
+        fetch('/api/lobbies?t=' + Date.now(), { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(list => {
+            if (Array.isArray(list) && onlineEl.style.display === 'flex' && !inWaitingLobby && !isPlaying) {
+              renderLobbyBrowser(list);
+            }
+          })
+          .catch(() => {});
+      }
+    }
+
     function openLobbyBrowser(errMsg = '') {
       document.getElementById('menu').style.display = 'none';
       document.getElementById('offline-setup').style.display = 'none';
@@ -6990,24 +7120,27 @@
       const badge = document.getElementById('browser-callsign-badge');
       const chosen = usernameInputEl.value.trim();
       if (badge) badge.textContent = chosen ? `CALLSIGN: ${chosen}` : '';
-      const s = ensureOnlineSocket();
-      if (s && s.connected) s.emit('browseLobbies');
+      requestLobbyListUpdate(true);
 
       clearInterval(lobbyRefreshTimer);
       lobbyRefreshTimer = setInterval(() => {
-        if (document.getElementById('online-setup').style.display !== 'flex' || inWaitingLobby || isPlaying) {
+        const onlineEl = document.getElementById('online-setup');
+        if (!onlineEl || onlineEl.style.display !== 'flex' || inWaitingLobby || isPlaying) {
           clearInterval(lobbyRefreshTimer);
           lobbyRefreshTimer = null;
           return;
         }
-        const sock = ensureOnlineSocket();
-        if (sock && sock.connected) sock.emit('browseLobbies');
-      }, 1500);
+        requestLobbyListUpdate(false);
+      }, 1000);
     }
 
+    window.addEventListener('focus', () => requestLobbyListUpdate(true));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) requestLobbyListUpdate(true);
+    });
+
     document.getElementById('btn-refresh-lobbies')?.addEventListener('click', () => {
-      const s = ensureOnlineSocket();
-      if (s && s.connected) s.emit('browseLobbies');
+      requestLobbyListUpdate(true);
     });
 
     function connectOnlineWithAction(actionEvent, payload) {
@@ -7440,7 +7573,7 @@
       lastTime = now;
 
       const onTitleMenu = !isPlaying && !winnerScreenActive && !inWaitingLobby &&
-        document.getElementById('menu').style.display !== 'none';
+        (document.getElementById('menu').style.display !== 'none' || !!previewPoseId);
 
       if (onTitleMenu && !winnerStage) {
         buildWinnerStage('#00ffff');
@@ -7456,7 +7589,7 @@
         adsAmt = 0;
         winnerPhase += dt;
         const p = winnerPhase;
-        const activePose = winnerScreenActive ? winnerActivePoseId : PROGRESSION.getEquippedPose();
+        const activePose = winnerScreenActive ? winnerActivePoseId : (previewPoseId || PROGRESSION.getEquippedPose());
         const breath = Math.sin(p * 1.9);
         const bp = winnerStage.bodyPivot;
         const hp = winnerStage.headPivot;
@@ -7534,6 +7667,25 @@
           aR.rotation.x = -0.7; aR.rotation.z = -1.15 - Math.sin(p * 3.0) * 0.15;
           lL.rotation.x = 0.28 + Math.sin(p * 2.4) * 0.08; lL.rotation.z = 0.12;
           lR.rotation.x = -0.15 - Math.sin(p * 2.4) * 0.08; lR.rotation.z = -0.12;
+        } else if (activePose === 'shadow_kneel') {
+          bp.position.y = 0.52 + breath * 0.015;
+          bp.rotation.y = 0.42;
+          bp.rotation.x = 0.22;
+          hp.rotation.y = -0.35 + Math.sin(p * 1.1) * 0.22;
+          hp.rotation.x = -0.16;
+          aL.rotation.x = -0.85; aL.rotation.z = 0.35;
+          aR.rotation.x = -1.35 + breath * 0.03; aR.rotation.z = -0.25;
+          lL.rotation.x = -1.05; lL.rotation.z = 0.15;
+          lR.rotation.x = 0.95; lR.rotation.z = -0.15;
+        } else if (activePose === 'starlight_spin') {
+          bp.position.y = 1.52 + Math.sin(p * 3.2) * 0.26;
+          bp.rotation.y = p * 2.6;
+          bp.rotation.z = Math.sin(p * 2.2) * 0.16;
+          hp.rotation.x = -0.18;
+          aL.rotation.x = -2.35; aL.rotation.z = 0.85 + Math.sin(p * 4.0) * 0.2;
+          aR.rotation.x = -2.35; aR.rotation.z = -0.85 - Math.sin(p * 4.0) * 0.2;
+          lL.rotation.x = 0.22; lL.rotation.z = 0.22;
+          lR.rotation.x = -0.22; lR.rotation.z = -0.22;
         } else {
           bp.position.y = 0.85 + breath * 0.018;
           bp.rotation.y = 0.34;

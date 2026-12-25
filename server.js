@@ -1384,6 +1384,19 @@ function applyBaseDamage(lobby, attacker, targetTeam, rawDmg) {
 // =========================================================
 // SOCKET.IO CONNECTION & EVENTS
 // =========================================================
+app.get('/api/lobbies', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(serializeOpenLobbies());
+});
+
+// Push fresh lobby list every 1s to anyone viewing the Open Lobbies browser (0 bytes when empty)
+const lobbyBrowserPushInterval = setInterval(() => {
+  const room = io.sockets.adapter.rooms.get('lobby_browser');
+  if (room && room.size > 0) {
+    io.to('lobby_browser').emit('lobbyList', serializeOpenLobbies());
+  }
+}, 1000);
+
 io.on('connection', (socket) => {
   // Live open lobby browser subscription
   socket.on('browseLobbies', () => {
@@ -2114,6 +2127,7 @@ const serverTickInterval = setInterval(() => {
 
 function gracefulServerShutdown() {
   clearInterval(serverTickInterval);
+  clearInterval(lobbyBrowserPushInterval);
   try { io.close(); } catch (_) {}
   try { server.close(() => process.exit(0)); } catch (_) { process.exit(0); }
   setTimeout(() => process.exit(0), 1500).unref();
