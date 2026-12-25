@@ -3005,8 +3005,10 @@
           if (!state.ownedMusic.includes('neon_synthwave')) state.ownedMusic.push('neon_synthwave');
           if (!Array.isArray(state.ownedEmotes)) state.ownedEmotes = DEFAULT_EMOTES.slice();
           for (const id of DEFAULT_EMOTES) { if (!state.ownedEmotes.includes(id)) state.ownedEmotes.push(id); }
-          if (!Array.isArray(state.equippedEmotes) || state.equippedEmotes.length !== 4) {
+          if (!Array.isArray(state.equippedEmotes)) {
             state.equippedEmotes = DEFAULT_EMOTES.slice();
+          } else {
+            state.equippedEmotes = state.equippedEmotes.filter(id => state.ownedEmotes.includes(id)).slice(0, 4);
           }
         }
       } catch (_) {}
@@ -3166,19 +3168,21 @@
               </div>`;
             }).join('') + `</div>`;
         } else if (activeTab === 'emotes') {
-          const dirLabels = ['UP', 'RIGHT', 'DOWN', 'LEFT'];
-          const equippedBar = state.equippedEmotes.map((id, idx) => {
-            const em = EMOTE_ITEMS.find(x => x.id === id);
-            return `${dirLabels[idx]}: ${em ? em.emoji : '😂'}`;
-          }).join(' &nbsp;|&nbsp; ');
-          body.innerHTML = `<div class="hub-subnote"><span>EQUIP UP TO 4 EMOTES FOR YOUR HOLD-Z WHEEL</span><span>${equippedBar}</span></div>` +
+          const equippedBar = state.equippedEmotes.length > 0
+            ? state.equippedEmotes.map((id, idx) => {
+                const em = EMOTE_ITEMS.find(x => x.id === id);
+                return `${idx + 1}: ${em ? em.emoji : '😂'}`;
+              }).join(' &nbsp;|&nbsp; ')
+            : 'NONE SELECTED';
+          const wheelFull = state.equippedEmotes.length >= 4;
+          body.innerHTML = `<div class="hub-subnote"><span>SELECT UP TO 4 EMOTES (${state.equippedEmotes.length} / 4 EQUIPPED)</span><span>${equippedBar}</span></div>` +
             `<div class="shop-grid">` + EMOTE_ITEMS.map(em => {
               const owned = state.ownedEmotes.includes(em.id);
               const eqIdx = state.equippedEmotes.indexOf(em.id);
               const equipped = eqIdx >= 0;
               let btnHtml;
-              if (equipped) btnHtml = `<button class="shop-btn equipped-btn" disabled>&#10003; SLOT ${eqIdx + 1} (${dirLabels[eqIdx]})</button>`;
-              else if (owned) btnHtml = `<button class="shop-btn" data-equip-emote="${em.id}">EQUIP TO WHEEL</button>`;
+              if (equipped) btnHtml = `<button class="shop-btn equipped-btn" style="cursor:pointer;" data-unequip-emote="${em.id}">&#10003; SLOT ${eqIdx + 1} (DESELECT)</button>`;
+              else if (owned) btnHtml = `<button class="shop-btn ${wheelFull ? 'locked-btn' : ''}" data-equip-emote="${em.id}" ${wheelFull ? 'disabled' : ''}>${wheelFull ? 'WHEEL FULL (4/4)' : 'SELECT'}</button>`;
               else if (em.cost === null) btnHtml = `<button class="shop-btn locked-btn" disabled>${em.unlockHint}</button>`;
               else btnHtml = `<button class="shop-btn" data-buy-emote="${em.id}" ${state.crystals < em.cost ? 'disabled' : ''}>BUY ${em.cost} ${CRYSTAL_ICON}</button>`;
               return `<div class="shop-item ${equipped ? 'equipped' : ''}">
@@ -3297,7 +3301,7 @@
           if (item && item.cost !== null && state.crystals >= item.cost && !state.ownedEmotes.includes(item.id)) {
             state.crystals -= item.cost;
             state.ownedEmotes.push(item.id);
-            state.equippedEmotes = [item.id, ...state.equippedEmotes.filter(x => x !== item.id)].slice(0, 4);
+            if (state.equippedEmotes.length < 4) state.equippedEmotes.push(item.id);
             save();
             if (typeof syncEmoteWheelUI === 'function') syncEmoteWheelUI();
             renderHub();
@@ -3307,12 +3311,21 @@
         const eqEmote = e.target.closest('[data-equip-emote]');
         if (eqEmote && state.ownedEmotes.includes(eqEmote.dataset.equipEmote)) {
           const id = eqEmote.dataset.equipEmote;
-          if (!state.equippedEmotes.includes(id)) {
-            state.equippedEmotes = [id, ...state.equippedEmotes.slice(0, 3)];
+          if (!state.equippedEmotes.includes(id) && state.equippedEmotes.length < 4) {
+            state.equippedEmotes.push(id);
             save();
             if (typeof syncEmoteWheelUI === 'function') syncEmoteWheelUI();
             renderHub();
           }
+          return;
+        }
+        const uneqEmote = e.target.closest('[data-unequip-emote]');
+        if (uneqEmote) {
+          const id = uneqEmote.dataset.unequipEmote;
+          state.equippedEmotes = state.equippedEmotes.filter(x => x !== id);
+          save();
+          if (typeof syncEmoteWheelUI === 'function') syncEmoteWheelUI();
+          renderHub();
           return;
         }
       });
@@ -5132,9 +5145,9 @@
     function updateEmoteWheelHighlight() {
       const dist = Math.hypot(wheelCursorX, wheelCursorY);
       emoteWheelDotEl.style.transform = `translate(${wheelCursorX}px, ${wheelCursorY}px)`;
-      if (dist < 22) {
+      if (WHEEL_EMOTES.length === 0 || dist < 22) {
         wheelSelectedIdx = -1;
-        emoteWheelCenterEl.textContent = '×';
+        emoteWheelCenterEl.textContent = WHEEL_EMOTES.length === 0 ? '—' : '×';
         emoteWheelCenterEl.style.fontSize = '20px';
       } else {
         const ang = Math.atan2(wheelCursorY, wheelCursorX);
