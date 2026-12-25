@@ -131,7 +131,7 @@
     }
     .hub-tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       border-bottom: 1px solid #22354a;
       background: rgba(6, 10, 18, 0.65);
     }
@@ -1497,8 +1497,64 @@
     }
     .kf-item.emote-msg {
       border-left-color: #ffdd44;
-      background: rgba(24, 18, 6, 0.8);
-      font-size: 14px;
+      background: rgba(24, 18, 6, 0.82);
+      font-size: 16px;
+    }
+    /* RADIAL EMOTE WHEEL (HOLD Z + MOVE MOUSE) */
+    #emote-wheel {
+      display: none;
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 276px;
+      height: 276px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(8, 16, 28, 0.72) 0%, rgba(6, 12, 22, 0.88) 72%, rgba(0, 255, 255, 0.12) 100%);
+      border: 2px solid rgba(0, 255, 255, 0.55);
+      box-shadow: 0 0 34px rgba(0, 255, 255, 0.22);
+      z-index: 65;
+      pointer-events: none;
+    }
+    #emote-wheel.open { display: block; }
+    #emote-wheel-center {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 68px; height: 68px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: rgba(10, 18, 32, 0.94);
+      border: 1.5px solid #2b4d66;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px;
+      color: #6b88a4;
+      font-family: 'Orbitron', sans-serif;
+    }
+    #emote-wheel-dot {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 10px; height: 10px;
+      margin-left: -5px; margin-top: -5px;
+      border-radius: 50%;
+      background: #00ffff;
+      box-shadow: 0 0 10px #00ffff;
+    }
+    .wheel-slot {
+      position: absolute;
+      width: 52px; height: 52px;
+      margin-left: -26px; margin-top: -26px;
+      border-radius: 50%;
+      background: rgba(14, 24, 40, 0.85);
+      border: 1.5px solid #2b4d66;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px;
+      transition: transform 0.08s ease, border-color 0.08s ease, box-shadow 0.08s ease, background 0.08s ease;
+    }
+    .wheel-slot.active {
+      transform: scale(1.28);
+      border-color: #ffdd44;
+      background: rgba(36, 30, 10, 0.95);
+      box-shadow: 0 0 18px rgba(255, 221, 68, 0.65);
     }
     #chat-dock {
       display: none;
@@ -1888,6 +1944,7 @@
         <button class="hub-tab" data-hub-tab="achievements">ACHIEVEMENTS</button>
         <button class="hub-tab" data-hub-tab="poses">VICTORY POSES</button>
         <button class="hub-tab" data-hub-tab="music">MUSIC</button>
+        <button class="hub-tab" data-hub-tab="emotes">EMOTES</button>
       </div>
       <div class="hub-body" id="hub-body"></div>
     </div>
@@ -2071,18 +2128,17 @@
 
     <!-- SHARED CHAT & EMOTES INPUT DOCK (PRESS T OR ENTER) -->
     <div id="chat-dock">
-      <div class="emote-bar">
-        <button class="emote-btn" data-emote="HAHAHA! 😂" title="Laugh (Z)">&#128514;</button>
-        <button class="emote-btn" data-emote="GRRR! 😡" title="Angry (X)">&#128545;</button>
-        <button class="emote-btn" data-emote="NOOO! 😭" title="Crying (C)">&#128557;</button>
-        <button class="emote-btn" data-emote="GG! 🔥" title="GG / Fire (V)">&#128293;</button>
-        <button class="emote-btn" data-emote="TOO EASY 😎" title="Cool (B)">&#128526;</button>
-        <button class="emote-btn" data-emote="RIP 💀" title="Skull (N)">&#128128;</button>
-      </div>
+      <div class="emote-bar" id="chat-emote-bar"></div>
       <div class="chat-input-row">
         <input id="chat-input" type="text" maxlength="80" placeholder="Type message & press Enter..." autocomplete="off" />
         <button id="btn-chat-send">SEND</button>
       </div>
+    </div>
+
+    <!-- RADIAL EMOTE WHEEL (HOLD Z + MOVE MOUSE) -->
+    <div id="emote-wheel">
+      <div id="emote-wheel-center">&times;</div>
+      <div id="emote-wheel-dot"></div>
     </div>
 
     <div id="scoreboard">
@@ -2852,6 +2908,21 @@
         { id: 'quantum_rush', name: 'QUANTUM RUSH', cost: null, tier: 'ACHIEVEMENT', bpm: 134, unlockHint: 'Unlock via Dynasty', desc: 'Soaring cyberpunk trance anthem for arena champions.' }
       ];
 
+      const EMOTE_ITEMS = [
+        { id: 'emote_laugh', emoji: '😂', name: 'LAUGH', cost: 0, tier: 'FREE', desc: 'Starter emote — classic laugh.' },
+        { id: 'emote_angry', emoji: '😡', name: 'ANGRY', cost: 0, tier: 'FREE', desc: 'Starter emote — pure rage.' },
+        { id: 'emote_sad', emoji: '😭', name: 'SAD', cost: 0, tier: 'FREE', desc: 'Starter emote — tragic KO.' },
+        { id: 'emote_skull', emoji: '💀', name: 'SKULL', cost: 0, tier: 'FREE', desc: 'Starter emote — total wipeout.' },
+        { id: 'emote_fire', emoji: '🔥', name: 'ON FIRE', cost: 30, tier: 'COMMON', desc: 'Show the arena you are heating up.' },
+        { id: 'emote_cool', emoji: '😎', name: 'COOL', cost: 30, tier: 'COMMON', desc: 'Effortless style after a clean KO.' },
+        { id: 'emote_thumbs', emoji: '👍', name: 'GG', cost: 30, tier: 'COMMON', desc: 'Respectful thumbs up to your rivals.' },
+        { id: 'emote_mindblown', emoji: '🤯', name: 'MIND BLOWN', cost: 40, tier: 'RARE', desc: 'For wild long-range railgun shots.' },
+        { id: 'emote_clown', emoji: '🤡', name: 'CLOWN', cost: 45, tier: 'RARE', desc: 'Playful taunt after an outplay.' },
+        { id: 'emote_crown', emoji: '👑', name: 'CROWN', cost: 60, tier: 'EPIC', desc: 'Claim the throne at #1.' },
+        { id: 'emote_bolt', emoji: '⚡', name: 'HIGH VOLTAGE', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Quick Draw', desc: 'Electric speed and reflexes.' },
+        { id: 'emote_trophy', emoji: '🏆', name: 'TROPHY', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Hat Trick', desc: 'Winner-exclusive championship flex.' }
+      ];
+
       const DAILY_POOL = [
         { id: 'd_hs_3', name: 'PRECISION SHOTS', desc: 'Hit 3 headshots', stat: 'headshots', target: 3, reward: 10 },
         { id: 'd_streak_8', name: 'DOMINATION', desc: 'Get 8 KOs in a row', stat: 'maxStreak', target: 8, reward: 10 },
@@ -2866,10 +2937,12 @@
       const ACHIEVEMENTS = [
         { id: 'ach_first_blood', name: 'FIRST BLOOD', desc: 'Score your very first KO', stat: 'kos', target: 1, rewardType: 'crystal', rewardVal: 25, rewardLabel: '+25 CRYSTAL' },
         { id: 'ach_weapon_collector', name: 'WEAPON COLLECTOR', desc: 'Collect 10 dropped weapons', stat: 'weapons', target: 10, rewardType: 'crystal', rewardVal: 25, rewardLabel: '+25 CRYSTAL' },
+        { id: 'ach_quick_draw', name: 'QUICK DRAW', desc: 'Open 5 weapon chests', stat: 'chests', target: 5, rewardType: 'emote', rewardVal: 'emote_bolt', rewardLabel: 'EMOTE: ⚡' },
         { id: 'ach_loot_hunter', name: 'LOOT HUNTER', desc: 'Open 10 weapon chests', stat: 'chests', target: 10, rewardType: 'crystal', rewardVal: 30, rewardLabel: '+30 CRYSTAL' },
         { id: 'ach_veteran', name: 'LASER VETERAN', desc: 'Score 25 total KOs', stat: 'kos', target: 25, rewardType: 'crystal', rewardVal: 40, rewardLabel: '+40 CRYSTAL' },
         { id: 'ach_core_breaker', name: 'CORE BREAKER', desc: 'Deal 500 Base Core damage', stat: 'baseDmg', target: 500, rewardType: 'crystal', rewardVal: 40, rewardLabel: '+40 CRYSTAL' },
         { id: 'ach_champion', name: 'CHAMPION', desc: 'Win 1 match', stat: 'wins', target: 1, rewardType: 'crystal', rewardVal: 50, rewardLabel: '+50 CRYSTAL' },
+        { id: 'ach_hat_trick', name: 'HAT TRICK', desc: 'Win 3 matches', stat: 'wins', target: 3, rewardType: 'emote', rewardVal: 'emote_trophy', rewardLabel: 'EMOTE: 🏆' },
         { id: 'ach_sharpshooter', name: 'SHARPSHOOTER', desc: 'Land 15 headshots total', stat: 'headshots', target: 15, rewardType: 'pose', rewardVal: 'laser_salute', rewardLabel: 'POSE: LASER SALUTE' },
         { id: 'ach_unstoppable', name: 'UNSTOPPABLE', desc: 'Reach a 5 KO streak', stat: 'maxStreak', target: 5, rewardType: 'music', rewardVal: 'overdrive_protocol', rewardLabel: 'MUSIC: OVERDRIVE' },
         { id: 'ach_armory_master', name: 'ARMORY MASTER', desc: 'Collect 35 dropped weapons', stat: 'weapons', target: 35, rewardType: 'crystal', rewardVal: 60, rewardLabel: '+60 CRYSTAL' },
@@ -2899,6 +2972,8 @@
         return copy.slice(0, 4);
       }
 
+      const DEFAULT_EMOTES = ['emote_laugh', 'emote_angry', 'emote_sad', 'emote_skull'];
+
       function defaultState() {
         return {
           crystals: 0,
@@ -2906,6 +2981,8 @@
           equippedPose: 'hero_stance',
           ownedMusic: ['neon_synthwave'],
           equippedMusic: 'neon_synthwave',
+          ownedEmotes: DEFAULT_EMOTES.slice(),
+          equippedEmotes: DEFAULT_EMOTES.slice(),
           lifetime: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0 },
           achievementsDone: [],
           dailyDate: todayKey(),
@@ -2926,6 +3003,11 @@
           };
           if (!state.ownedPoses.includes('hero_stance')) state.ownedPoses.push('hero_stance');
           if (!state.ownedMusic.includes('neon_synthwave')) state.ownedMusic.push('neon_synthwave');
+          if (!Array.isArray(state.ownedEmotes)) state.ownedEmotes = DEFAULT_EMOTES.slice();
+          for (const id of DEFAULT_EMOTES) { if (!state.ownedEmotes.includes(id)) state.ownedEmotes.push(id); }
+          if (!Array.isArray(state.equippedEmotes) || state.equippedEmotes.length !== 4) {
+            state.equippedEmotes = DEFAULT_EMOTES.slice();
+          }
         }
       } catch (_) {}
 
@@ -2983,6 +3065,8 @@
               state.ownedPoses.push(a.rewardVal);
             } else if (a.rewardType === 'music' && !state.ownedMusic.includes(a.rewardVal)) {
               state.ownedMusic.push(a.rewardVal);
+            } else if (a.rewardType === 'emote' && !state.ownedEmotes.includes(a.rewardVal)) {
+              state.ownedEmotes.push(a.rewardVal);
             }
             changed = true;
             showToast('ACHIEVEMENT UNLOCKED', a.name, a.rewardLabel);
@@ -3079,6 +3163,31 @@
                   <button class="shop-btn preview-btn" data-preview-music="${m.id}">&#9654;</button>
                   ${btnHtml}
                 </div>
+              </div>`;
+            }).join('') + `</div>`;
+        } else if (activeTab === 'emotes') {
+          const dirLabels = ['UP', 'RIGHT', 'DOWN', 'LEFT'];
+          const equippedBar = state.equippedEmotes.map((id, idx) => {
+            const em = EMOTE_ITEMS.find(x => x.id === id);
+            return `${dirLabels[idx]}: ${em ? em.emoji : '😂'}`;
+          }).join(' &nbsp;|&nbsp; ');
+          body.innerHTML = `<div class="hub-subnote"><span>EQUIP UP TO 4 EMOTES FOR YOUR HOLD-Z WHEEL</span><span>${equippedBar}</span></div>` +
+            `<div class="shop-grid">` + EMOTE_ITEMS.map(em => {
+              const owned = state.ownedEmotes.includes(em.id);
+              const eqIdx = state.equippedEmotes.indexOf(em.id);
+              const equipped = eqIdx >= 0;
+              let btnHtml;
+              if (equipped) btnHtml = `<button class="shop-btn equipped-btn" disabled>&#10003; SLOT ${eqIdx + 1} (${dirLabels[eqIdx]})</button>`;
+              else if (owned) btnHtml = `<button class="shop-btn" data-equip-emote="${em.id}">EQUIP TO WHEEL</button>`;
+              else if (em.cost === null) btnHtml = `<button class="shop-btn locked-btn" disabled>${em.unlockHint}</button>`;
+              else btnHtml = `<button class="shop-btn" data-buy-emote="${em.id}" ${state.crystals < em.cost ? 'disabled' : ''}>BUY ${em.cost} ${CRYSTAL_ICON}</button>`;
+              return `<div class="shop-item ${equipped ? 'equipped' : ''}">
+                <div class="shop-item-head">
+                  <div class="shop-item-name"><span style="font-size:20px;margin-right:6px;">${em.emoji}</span>${em.name}</div>
+                  <span class="shop-item-tier">${em.tier}</span>
+                </div>
+                <div class="shop-item-desc">${em.desc}</div>
+                <div class="shop-item-actions">${btnHtml}</div>
               </div>`;
             }).join('') + `</div>`;
         }
@@ -3180,6 +3289,31 @@
           MUSIC.setTrack(prevMusic.dataset.previewMusic);
           MUSIC.setMode('combat');
           MUSIC.start();
+          return;
+        }
+        const buyEmote = e.target.closest('[data-buy-emote]');
+        if (buyEmote) {
+          const item = EMOTE_ITEMS.find(x => x.id === buyEmote.dataset.buyEmote);
+          if (item && item.cost !== null && state.crystals >= item.cost && !state.ownedEmotes.includes(item.id)) {
+            state.crystals -= item.cost;
+            state.ownedEmotes.push(item.id);
+            state.equippedEmotes = [item.id, ...state.equippedEmotes.filter(x => x !== item.id)].slice(0, 4);
+            save();
+            if (typeof syncEmoteWheelUI === 'function') syncEmoteWheelUI();
+            renderHub();
+          }
+          return;
+        }
+        const eqEmote = e.target.closest('[data-equip-emote]');
+        if (eqEmote && state.ownedEmotes.includes(eqEmote.dataset.equipEmote)) {
+          const id = eqEmote.dataset.equipEmote;
+          if (!state.equippedEmotes.includes(id)) {
+            state.equippedEmotes = [id, ...state.equippedEmotes.slice(0, 3)];
+            save();
+            if (typeof syncEmoteWheelUI === 'function') syncEmoteWheelUI();
+            renderHub();
+          }
+          return;
         }
       });
 
@@ -3199,7 +3333,13 @@
           checkUnlocks();
         },
         getEquippedPose() { return state.equippedPose || 'hero_stance'; },
-        getEquippedMusic() { return state.equippedMusic || 'neon_synthwave'; }
+        getEquippedMusic() { return state.equippedMusic || 'neon_synthwave'; },
+        getEquippedEmotes() {
+          return (state.equippedEmotes || DEFAULT_EMOTES).slice(0, 4).map(id => {
+            const found = EMOTE_ITEMS.find(x => x.id === id);
+            return found ? found.emoji : '😂';
+          });
+        }
       };
     })();
 
@@ -4696,8 +4836,8 @@
       optMusic.value = mPct;
       optMusicVal.textContent = mPct + '%';
       hudControlsEl.innerHTML = settings.adMode === 'turn'
-        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; Z-N: Emotes &bull; ESC: Settings'
-        : 'WASD: Move &amp; Strafe &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; Z-N: Emotes &bull; ESC: Settings';
+        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; HOLD Z: Emotes &bull; ESC: Settings'
+        : 'WASD: Move &amp; Strafe &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; HOLD Z: Emotes &bull; ESC: Settings';
     }
     syncSettingsUI();
 
@@ -4956,14 +5096,78 @@
     let chatOpen = false;
     const chatDockEl = document.getElementById('chat-dock');
     const chatInputEl = document.getElementById('chat-input');
-    const QUICK_EMOTES = {
-      KeyZ: 'HAHAHA! 😂',
-      KeyX: 'GRRR! 😡',
-      KeyC: 'NOOO! 😭',
-      KeyV: 'GG! 🔥',
-      KeyB: 'TOO EASY 😎',
-      KeyN: 'RIP 💀'
-    };
+    const chatEmoteBarEl = document.getElementById('chat-emote-bar');
+    let WHEEL_EMOTES = PROGRESSION.getEquippedEmotes();
+    const emoteWheelEl = document.getElementById('emote-wheel');
+    const emoteWheelCenterEl = document.getElementById('emote-wheel-center');
+    const emoteWheelDotEl = document.getElementById('emote-wheel-dot');
+    let emoteWheelOpen = false;
+    let wheelCursorX = 0, wheelCursorY = 0;
+    let wheelSelectedIdx = -1;
+    let wheelSlotEls = [];
+
+    // Build / refresh the 4 equipped radial emote slots (Up, Right, Down, Left) & chat dock buttons
+    function syncEmoteWheelUI() {
+      WHEEL_EMOTES = PROGRESSION.getEquippedEmotes();
+      for (const el of wheelSlotEls) el.remove();
+      wheelSlotEls = WHEEL_EMOTES.map((emoji, i) => {
+        const ang = (i / WHEEL_EMOTES.length) * Math.PI * 2 - Math.PI / 2;
+        const r = 92;
+        const el = document.createElement('div');
+        el.className = 'wheel-slot';
+        el.textContent = emoji;
+        el.style.left = (138 + Math.cos(ang) * r) + 'px';
+        el.style.top = (138 + Math.sin(ang) * r) + 'px';
+        emoteWheelEl.appendChild(el);
+        return el;
+      });
+      if (chatEmoteBarEl) {
+        chatEmoteBarEl.innerHTML = WHEEL_EMOTES.map(em =>
+          `<button class="emote-btn" data-emote="${em}">${em}</button>`
+        ).join('');
+      }
+    }
+    syncEmoteWheelUI();
+
+    function updateEmoteWheelHighlight() {
+      const dist = Math.hypot(wheelCursorX, wheelCursorY);
+      emoteWheelDotEl.style.transform = `translate(${wheelCursorX}px, ${wheelCursorY}px)`;
+      if (dist < 22) {
+        wheelSelectedIdx = -1;
+        emoteWheelCenterEl.textContent = '×';
+        emoteWheelCenterEl.style.fontSize = '20px';
+      } else {
+        const ang = Math.atan2(wheelCursorY, wheelCursorX);
+        const norm = (ang + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
+        wheelSelectedIdx = Math.round(norm / (Math.PI * 2 / WHEEL_EMOTES.length)) % WHEEL_EMOTES.length;
+        emoteWheelCenterEl.textContent = WHEEL_EMOTES[wheelSelectedIdx];
+        emoteWheelCenterEl.style.fontSize = '30px';
+      }
+      for (let i = 0; i < wheelSlotEls.length; i++) {
+        wheelSlotEls[i].classList.toggle('active', i === wheelSelectedIdx);
+      }
+    }
+
+    function openEmoteWheel() {
+      if (!isPlaying || isPaused || chatOpen || emoteWheelOpen) return;
+      emoteWheelOpen = true;
+      wheelCursorX = 0;
+      wheelCursorY = 0;
+      wheelSelectedIdx = -1;
+      mouseDown = false;
+      adsDown = false;
+      emoteWheelEl.classList.add('open');
+      updateEmoteWheelHighlight();
+    }
+
+    function closeEmoteWheel(triggerSend = false) {
+      if (!emoteWheelOpen) return;
+      const picked = triggerSend && wheelSelectedIdx >= 0 ? WHEEL_EMOTES[wheelSelectedIdx] : null;
+      emoteWheelOpen = false;
+      wheelSelectedIdx = -1;
+      emoteWheelEl.classList.remove('open');
+      if (picked) sendChatMessage(picked, true);
+    }
 
     function openChatDock() {
       if (!isPlaying || isPaused || chatOpen) return;
@@ -5040,11 +5244,13 @@
       if (isPlaying && !isPaused && !e.repeat) {
         if (e.code === 'Enter' || e.code === 'KeyT') {
           e.preventDefault();
+          closeEmoteWheel(false);
           openChatDock();
           return;
         }
-        if (QUICK_EMOTES[e.code]) {
-          sendChatMessage(QUICK_EMOTES[e.code], true);
+        if (e.code === 'KeyZ') {
+          e.preventDefault();
+          openEmoteWheel();
           return;
         }
       }
@@ -5076,11 +5282,17 @@
       cycleWeapon(e.deltaY > 0 ? 1 : -1);
     }, { passive: true });
 
-    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+      if (e.code === 'KeyZ' && emoteWheelOpen) {
+        closeEmoteWheel(true);
+      }
+    });
 
     window.addEventListener('blur', () => {
       mouseDown = false;
       adsDown = false;
+      closeEmoteWheel(false);
       for (const k in keys) keys[k] = false;
     });
 
@@ -5132,6 +5344,18 @@
       // Ignore rare browser pointer-lock acquisition spike frames
       if (performance.now() - lockAcquiredAt < 35) return;
       if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
+
+      if (emoteWheelOpen) {
+        wheelCursorX += e.movementX * 0.85;
+        wheelCursorY += e.movementY * 0.85;
+        const dist = Math.hypot(wheelCursorX, wheelCursorY);
+        if (dist > 105) {
+          wheelCursorX = (wheelCursorX / dist) * 105;
+          wheelCursorY = (wheelCursorY / dist) * 105;
+        }
+        updateEmoteWheelHighlight();
+        return;
+      }
 
       const adsSensMult = 1 - adsAmt * 0.45;
       const sens = BASE_MOUSE_SENS * settings.sens * adsSensMult;
