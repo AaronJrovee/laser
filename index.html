@@ -5353,12 +5353,9 @@
     });
 
     window.addEventListener('mousemove', (e) => {
-      if (!pointerLocked || !isPlaying || isPaused || localPlayer.dead) return;
-      // Ignore rare browser pointer-lock acquisition spike frames
-      if (performance.now() - lockAcquiredAt < 35) return;
-      if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
-
+      if (!isPlaying || isPaused) return;
       if (emoteWheelOpen) {
+        if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
         wheelCursorX += e.movementX * 0.85;
         wheelCursorY += e.movementY * 0.85;
         const dist = Math.hypot(wheelCursorX, wheelCursorY);
@@ -5369,6 +5366,10 @@
         updateEmoteWheelHighlight();
         return;
       }
+      if (!pointerLocked || localPlayer.dead) return;
+      // Ignore rare browser pointer-lock acquisition spike frames
+      if (performance.now() - lockAcquiredAt < 35) return;
+      if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
 
       const adsSensMult = 1 - adsAmt * 0.45;
       const sens = BASE_MOUSE_SENS * settings.sens * adsSensMult;
@@ -7542,14 +7543,17 @@
       return socket;
     }
 
-    function requestLobbyListUpdate(forceHttp = false) {
+    let lobbyFetchInFlight = false;
+
+    function requestLobbyListUpdate(forceHttp = true) {
       const onlineEl = document.getElementById('online-setup');
       if (!onlineEl || onlineEl.style.display !== 'flex' || inWaitingLobby || isPlaying) return;
       const sock = ensureOnlineSocket();
       if (sock && sock.connected) {
         sock.emit('browseLobbies');
       }
-      if (forceHttp || !sock || !sock.connected) {
+      if ((forceHttp || !sock || !sock.connected) && !lobbyFetchInFlight) {
+        lobbyFetchInFlight = true;
         fetch('/api/lobbies?t=' + Date.now(), { cache: 'no-store' })
           .then(r => (r.ok ? r.json() : null))
           .then(list => {
@@ -7557,7 +7561,8 @@
               renderLobbyBrowser(list);
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => { lobbyFetchInFlight = false; });
       }
     }
 
@@ -7571,18 +7576,15 @@
       const chosen = usernameInputEl.value.trim();
       if (badge) badge.textContent = chosen ? `CALLSIGN: ${chosen}` : '';
       requestLobbyListUpdate(true);
-
-      clearInterval(lobbyRefreshTimer);
-      lobbyRefreshTimer = setInterval(() => {
-        const onlineEl = document.getElementById('online-setup');
-        if (!onlineEl || onlineEl.style.display !== 'flex' || inWaitingLobby || isPlaying) {
-          clearInterval(lobbyRefreshTimer);
-          lobbyRefreshTimer = null;
-          return;
-        }
-        requestLobbyListUpdate(true);
-      }, 1500);
     }
+
+    // Permanent lightweight 800ms auto-refresh whenever the Open Lobbies screen is visible (0 traffic otherwise)
+    lobbyRefreshTimer = setInterval(() => {
+      const onlineEl = document.getElementById('online-setup');
+      if (onlineEl && onlineEl.style.display === 'flex' && !inWaitingLobby && !isPlaying) {
+        requestLobbyListUpdate(true);
+      }
+    }, 800);
 
     window.addEventListener('focus', () => requestLobbyListUpdate(true));
     document.addEventListener('visibilitychange', () => {
@@ -7590,6 +7592,7 @@
     });
 
     document.getElementById('btn-refresh-lobbies')?.addEventListener('click', () => {
+      lobbyFetchInFlight = false;
       requestLobbyListUpdate(true);
     });
 
