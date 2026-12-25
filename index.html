@@ -1482,10 +1482,101 @@
       position: absolute; top: 116px; left: 20px;
       display: flex; flex-direction: column; gap: 4px;
       font-size: 13px; font-weight: 700;
+      max-width: 340px;
+      pointer-events: none;
     }
     .kf-item {
-      background: rgba(0,0,0,0.65); padding: 4px 10px;
-      border-left: 3px solid #00ffff; border-radius: 2px;
+      background: rgba(0,0,0,0.68); padding: 4px 10px;
+      border-left: 3px solid #00ffff; border-radius: 3px;
+      word-break: break-word;
+      line-height: 1.3;
+    }
+    .kf-item.chat-msg {
+      border-left-color: #7ee8ff;
+      background: rgba(8, 16, 28, 0.78);
+    }
+    .kf-item.emote-msg {
+      border-left-color: #ffdd44;
+      background: rgba(24, 18, 6, 0.8);
+      font-size: 14px;
+    }
+    #chat-dock {
+      display: none;
+      position: fixed;
+      top: 310px;
+      left: 20px;
+      width: 340px;
+      z-index: 60;
+      flex-direction: column;
+      gap: 6px;
+      background: rgba(8, 14, 24, 0.92);
+      border: 1.5px solid #00ffff;
+      border-radius: 8px;
+      padding: 8px 10px;
+      box-shadow: 0 0 22px rgba(0, 255, 255, 0.25);
+      pointer-events: auto;
+    }
+    #chat-dock.open { display: flex; }
+    .emote-bar {
+      display: flex;
+      gap: 5px;
+      justify-content: space-between;
+    }
+    .emote-btn {
+      flex: 1;
+      padding: 4px 0;
+      background: rgba(18, 28, 46, 0.9);
+      border: 1px solid #2b4d66;
+      border-radius: 5px;
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.12s;
+    }
+    .emote-btn:hover {
+      border-color: #ffdd44;
+      transform: scale(1.08);
+    }
+    .chat-input-row {
+      display: flex;
+      gap: 6px;
+    }
+    #chat-input {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 9px;
+      background: rgba(4, 8, 16, 0.95);
+      border: 1px solid #2b4d66;
+      border-radius: 5px;
+      color: #fff;
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      outline: none;
+    }
+    #chat-input:focus { border-color: #00ffff; }
+    #btn-chat-send {
+      padding: 0 12px;
+      background: rgba(0, 255, 255, 0.16);
+      border: 1px solid #00ffff;
+      border-radius: 5px;
+      color: #fff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      cursor: pointer;
+    }
+    #btn-chat-send:hover { background: #00ffff; color: #000; }
+    #ko-by {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: #ffdd44;
+      text-shadow: 0 0 14px rgba(255, 221, 68, 0.7);
+      margin-bottom: 10px;
+      min-height: 24px;
     }
 
     /* Screen Flashes */
@@ -1941,6 +2032,7 @@
   <!-- LOCAL KO OVERLAY (FADE + DARKEN + CENTER COUNTDOWN RING) -->
   <div id="ko-overlay">
     <div id="ko-title">KO'D</div>
+    <div id="ko-by"></div>
     <div id="ko-ring-wrap">
       <svg id="ko-ring-svg" viewBox="0 0 140 140">
         <circle id="ko-ring-bg" cx="70" cy="70" r="58"></circle>
@@ -1976,6 +2068,22 @@
     <div id="round-timer">05:00</div>
 
     <div id="killfeed"></div>
+
+    <!-- SHARED CHAT & EMOTES INPUT DOCK (PRESS T OR ENTER) -->
+    <div id="chat-dock">
+      <div class="emote-bar">
+        <button class="emote-btn" data-emote="HAHAHA! 😂" title="Laugh (Z)">&#128514;</button>
+        <button class="emote-btn" data-emote="GRRR! 😡" title="Angry (X)">&#128545;</button>
+        <button class="emote-btn" data-emote="NOOO! 😭" title="Crying (C)">&#128557;</button>
+        <button class="emote-btn" data-emote="GG! 🔥" title="GG / Fire (V)">&#128293;</button>
+        <button class="emote-btn" data-emote="TOO EASY 😎" title="Cool (B)">&#128526;</button>
+        <button class="emote-btn" data-emote="RIP 💀" title="Skull (N)">&#128128;</button>
+      </div>
+      <div class="chat-input-row">
+        <input id="chat-input" type="text" maxlength="80" placeholder="Type message & press Enter..." autocomplete="off" />
+        <button id="btn-chat-send">SEND</button>
+      </div>
+    </div>
 
     <div id="scoreboard">
       <h3>LEADERBOARD (10)</h3>
@@ -4588,8 +4696,8 @@
       optMusic.value = mPct;
       optMusicVal.textContent = mPct + '%';
       hudControlsEl.innerHTML = settings.adMode === 'turn'
-        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; G: Drop &bull; ESC: Settings'
-        : 'WASD: Move &amp; Strafe &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; 1-9/SCROLL: Switch &bull; ESC: Settings';
+        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; Z-N: Emotes &bull; ESC: Settings'
+        : 'WASD: Move &amp; Strafe &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; Z-N: Emotes &bull; ESC: Settings';
     }
     syncSettingsUI();
 
@@ -4618,10 +4726,11 @@
     const koOverlayEl = document.getElementById('ko-overlay');
     const koRingProgressEl = document.getElementById('ko-ring-progress');
     const koTimerNumEl = document.getElementById('ko-timer-num');
+    const koByEl = document.getElementById('ko-by');
     let localKOStart = 0;
     let localKODuration = 2500;
 
-    function startLocalKO(durationMs = 2500) {
+    function startLocalKO(durationMs = 2500, killerName = '', headshot = false) {
       localPlayer.dead = true;
       localPlayer.crouching = false;
       localPlayer.crouchAmt = 0;
@@ -4643,6 +4752,9 @@
       document.getElementById('crosshair').style.opacity = '0';
       koRingProgressEl.style.strokeDashoffset = '0';
       koTimerNumEl.textContent = (durationMs / 1000).toFixed(1);
+      if (koByEl) {
+        koByEl.textContent = killerName ? `KO'D BY ${killerName}${headshot ? ' [HEADSHOT]' : ''}` : '';
+      }
       const koSubEl = document.getElementById('ko-sub');
       koSubEl.textContent = durationMs > 2500
         ? `RESPAWN DELAY INCREASED (${(durationMs / 1000).toFixed(1)}s) — WEAPON DROPPED`
@@ -4829,16 +4941,89 @@
         lockAcquiredAt = performance.now();
         isPaused = false;
         document.getElementById('pause-overlay').style.display = 'none';
+        MUSIC.start();
       } else {
         mouseDown = false;
-        if (isPlaying) {
+        adsDown = false;
+        for (const k in keys) keys[k] = false;
+        if (isPlaying && !chatOpen) {
           isPaused = true;
           openSettingsOverlay(true);
         }
       }
     });
 
+    let chatOpen = false;
+    const chatDockEl = document.getElementById('chat-dock');
+    const chatInputEl = document.getElementById('chat-input');
+    const QUICK_EMOTES = {
+      KeyZ: 'HAHAHA! 😂',
+      KeyX: 'GRRR! 😡',
+      KeyC: 'NOOO! 😭',
+      KeyV: 'GG! 🔥',
+      KeyB: 'TOO EASY 😎',
+      KeyN: 'RIP 💀'
+    };
+
+    function openChatDock() {
+      if (!isPlaying || isPaused || chatOpen) return;
+      chatOpen = true;
+      mouseDown = false;
+      adsDown = false;
+      for (const k in keys) keys[k] = false;
+      chatDockEl.classList.add('open');
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+      setTimeout(() => chatInputEl.focus(), 10);
+    }
+
+    function closeChatDock(reLock = true) {
+      if (!chatOpen) return;
+      chatOpen = false;
+      chatInputEl.value = '';
+      chatInputEl.blur();
+      chatDockEl.classList.remove('open');
+      if (reLock && isPlaying && !isPaused) {
+        requestOptimalPointerLock();
+      }
+    }
+
+    function sendChatMessage(text, isEmote = false) {
+      const clean = String(text || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80);
+      if (!clean) return;
+      if (mode === 'online' && socket && socket.connected) {
+        socket.emit('chat', { text: clean, emote: isEmote });
+      } else {
+        addChatMessage(localPlayer.name || 'YOU', localPlayer.color || '#00ffff', clean, isEmote);
+      }
+    }
+
+    document.getElementById('btn-chat-send').addEventListener('click', () => {
+      sendChatMessage(chatInputEl.value, false);
+      closeChatDock(true);
+    });
+    chatDockEl.addEventListener('click', (e) => {
+      const emBtn = e.target.closest('.emote-btn');
+      if (emBtn) {
+        sendChatMessage(emBtn.dataset.emote, true);
+        closeChatDock(true);
+      }
+    });
+    chatInputEl.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.code === 'Enter') {
+        e.preventDefault();
+        sendChatMessage(chatInputEl.value, false);
+        closeChatDock(true);
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        closeChatDock(true);
+      }
+    });
+
     window.addEventListener('keydown', (e) => {
+      if (chatOpen) return;
       if (e.code === 'Escape' && !e.repeat) {
         if (!isPlaying) {
           e.preventDefault();
@@ -4849,6 +5034,17 @@
           } else {
             openSettingsOverlay(false);
           }
+          return;
+        }
+      }
+      if (isPlaying && !isPaused && !e.repeat) {
+        if (e.code === 'Enter' || e.code === 'KeyT') {
+          e.preventDefault();
+          openChatDock();
+          return;
+        }
+        if (QUICK_EMOTES[e.code]) {
+          sendChatMessage(QUICK_EMOTES[e.code], true);
           return;
         }
       }
@@ -5063,8 +5259,25 @@
       div.className = 'kf-item';
       div.textContent = text;
       feed.prepend(div);
-      while (feed.children.length > 4) feed.lastChild.remove();
-      setTimeout(() => div.remove(), 5000);
+      while (feed.children.length > 7) feed.lastChild.remove();
+      setTimeout(() => div.remove(), 7500);
+    }
+
+    function addChatMessage(senderName, senderColor, text, isEmote = false) {
+      const feed = document.getElementById('killfeed');
+      const div = document.createElement('div');
+      div.className = 'kf-item ' + (isEmote ? 'emote-msg' : 'chat-msg');
+      const nameSpan = document.createElement('span');
+      nameSpan.style.color = senderColor || '#00ffff';
+      nameSpan.textContent = senderName + ': ';
+      const msgSpan = document.createElement('span');
+      msgSpan.style.color = isEmote ? '#ffeb88' : '#e6f5ff';
+      msgSpan.textContent = text;
+      div.appendChild(nameSpan);
+      div.appendChild(msgSpan);
+      feed.prepend(div);
+      while (feed.children.length > 7) feed.lastChild.remove();
+      setTimeout(() => div.remove(), 8500);
     }
 
     function updateFloorBadge() {
@@ -6358,7 +6571,7 @@
       // Escalating respawn time after each death (+1.5s per death, capped at 15s)
       const RESPAWN_MS = Math.min(10000, 2500 + (victim.deaths - 1) * 1500);
       if (victim.id === localPlayer.id) {
-        startLocalKO(RESPAWN_MS);
+        startLocalKO(RESPAWN_MS, attacker ? attacker.name : 'GRAVITY', headshot);
       } else {
         startEntityKOFade(entities[victim.id]);
       }
@@ -7130,8 +7343,8 @@
           lobbyRefreshTimer = null;
           return;
         }
-        requestLobbyListUpdate(false);
-      }, 1000);
+        requestLobbyListUpdate(true);
+      }, 1500);
     }
 
     window.addEventListener('focus', () => requestLobbyListUpdate(true));
@@ -7289,7 +7502,7 @@
           showKODeclaration(victimName, !!k[2]);
         }
         if (victimId === localPlayer.id) {
-          startLocalKO(k[3] || 2500);
+          startLocalKO(k[3] || 2500, attackerName, !!k[2]);
         } else if (entities[victimId]) {
           entities[victimId].data.dead = true;
           startEntityKOFade(entities[victimId]);
@@ -7361,6 +7574,11 @@
           SFX.switch();
           showBanner(`EQUIPPED ${wEquip.name}`, wEquip.rarityColor);
         }
+      });
+
+      socket.on('chat', (c) => {
+        if (!Array.isArray(c) || c.length < 3) return;
+        addChatMessage(c[0], c[1], c[2], !!c[3]);
       });
 
       // Base HP update in 5v5 Base Defense: [base0Hp, base1Hp, hitTeam]

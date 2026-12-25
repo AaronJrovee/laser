@@ -1498,6 +1498,24 @@ io.on('connection', (socket) => {
     removePlayerFromLobby(socket);
   });
 
+  // Shared in-match chat & emotes
+  socket.on('chat', (payload) => {
+    const lobbyId = socket.data.lobbyId;
+    if (!lobbyId) return;
+    const lobby = lobbies.get(lobbyId);
+    if (!lobby) return;
+    const p = lobby.players[socket.id];
+    if (!p || p.isBot) return;
+    const now = Date.now();
+    if (now - (p._lastChatAt || 0) < 600) return;
+    const rawText = typeof payload === 'string' ? payload : (payload && payload.text);
+    const isEmote = !!(payload && payload.emote);
+    const text = String(rawText || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80);
+    if (!text) return;
+    p._lastChatAt = now;
+    io.to(lobby.id).emit('chat', [p.name, p.color, text, isEmote ? 1 : 0]);
+  });
+
   // Compact 10-byte binary move (includes crouch flag)
   socket.on('m', (raw) => {
     const lobby = getPlayingLobby(socket);
