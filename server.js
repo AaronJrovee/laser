@@ -1389,6 +1389,16 @@ app.get('/api/lobbies', (req, res) => {
   res.json(serializeOpenLobbies());
 });
 
+app.get('/api/stats', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ online: io.engine ? io.engine.clientsCount : 0 });
+});
+
+function broadcastOnlineCount() {
+  const count = io.engine ? io.engine.clientsCount : 0;
+  io.emit('onlineCount', count);
+}
+
 // Push fresh lobby list every 1s to anyone viewing the Open Lobbies browser (0 bytes when empty)
 const lobbyBrowserPushInterval = setInterval(() => {
   const room = io.sockets.adapter.rooms.get('lobby_browser');
@@ -1398,6 +1408,7 @@ const lobbyBrowserPushInterval = setInterval(() => {
 }, 1000);
 
 io.on('connection', (socket) => {
+  broadcastOnlineCount();
   // Live open lobby browser subscription
   socket.on('browseLobbies', () => {
     socket.join('lobby_browser');
@@ -1679,6 +1690,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     try { socket.leave('lobby_browser'); } catch (_) {}
     removePlayerFromLobby(socket);
+    setTimeout(broadcastOnlineCount, 50);
   });
 
   socket.on('error', (err) => {

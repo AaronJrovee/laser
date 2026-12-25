@@ -24,8 +24,34 @@
       background: radial-gradient(circle at center, rgba(14, 22, 38, 0.14) 0%, rgba(3, 5, 10, 0.72) 74%);
       display: flex; flex-direction: column;
       align-items: center; justify-content: space-between;
-      padding: 5.5vh 24px 4.5vh;
+      padding: 6vh 24px 2.2vh;
       z-index: 100;
+    }
+    #online-count-badge {
+      position: fixed;
+      bottom: 18px;
+      right: 24px;
+      z-index: 105;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(8, 16, 28, 0.85);
+      border: 1px solid #2b4d66;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #a8dcff;
+      pointer-events: none;
+    }
+    .online-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #39ff14;
+      box-shadow: 0 0 8px #39ff14;
     }
     #menu-top-center {
       display: flex;
@@ -1864,18 +1890,17 @@
       <div id="menu-tagline">NEON ARENA FPS</div>
     </div>
     <div id="menu-bottom-center">
-      <div id="username-wrap">
+      <div id="username-wrap" style="margin-bottom:10px;">
         <label for="username-input">CALLSIGN / USERNAME</label>
         <input id="username-input" type="text" maxlength="16" placeholder="ENTER USERNAME" autocomplete="off" />
       </div>
       <button class="menu-btn" id="btn-online">PLAY</button>
-      <div id="controls-hint">
-        WASD: Move &amp; Strafe &nbsp;|&nbsp; SHIFT: Crouch / Slow Crawl &nbsp;|&nbsp; SHIFT+SPACE: Roll &nbsp;|&nbsp; SPACE: Jump &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
-        LEFT CLICK: Shoot &nbsp;|&nbsp; RIGHT CLICK: Zoom / Aim &nbsp;|&nbsp; R: Reload &nbsp;|&nbsp; 1-9 / SCROLL / Q: Switch Weapon &nbsp;|&nbsp; T/ENTER: Chat &nbsp;|&nbsp; HOLD Z: Emotes &nbsp;|&nbsp; ESC: Settings
-      </div>
       <div id="status-msg"></div>
     </div>
   </div>
+
+  <!-- LIVE PLAYERS ONLINE BADGE (TITLE SCREEN & LOBBY BROWSER) -->
+  <div id="online-count-badge"><span class="online-dot"></span><span id="online-count-num">1</span> ONLINE</div>
 
   <!-- OFFLINE MODE SETUP SCREEN -->
   <div id="offline-setup" class="setup-screen">
@@ -7440,6 +7465,11 @@
         renderLobbyBrowser(list);
       });
 
+      socket.on('onlineCount', (cnt) => {
+        const el = document.getElementById('online-count-num');
+        if (el && typeof cnt === 'number') el.textContent = Math.max(1, cnt);
+      });
+
       socket.on('lobbyError', (msg) => {
         const privModal = document.getElementById('private-code-modal');
         if (privModal && privModal.classList.contains('open')) {
@@ -7578,6 +7608,30 @@
       if (badge) badge.textContent = chosen ? `CALLSIGN: ${chosen}` : '';
       requestLobbyListUpdate(true);
     }
+
+    // Keep live "# ONLINE" badge synced & visible only on Title Screen and Open Lobbies browser
+    const onlineBadgeEl = document.getElementById('online-count-badge');
+    const onlineCountNumEl = document.getElementById('online-count-num');
+    function updateOnlineBadgeVisibility() {
+      if (!onlineBadgeEl) return;
+      const onMenu = document.getElementById('menu').style.display !== 'none';
+      const onBrowser = document.getElementById('online-setup').style.display === 'flex';
+      onlineBadgeEl.style.display = (!isPlaying && !inWaitingLobby && !winnerScreenActive && (onMenu || onBrowser)) ? 'flex' : 'none';
+    }
+    function fetchOnlineCount() {
+      updateOnlineBadgeVisibility();
+      if (!onlineBadgeEl || onlineBadgeEl.style.display === 'none') return;
+      fetch('/api/stats?t=' + Date.now(), { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => {
+          if (d && typeof d.online === 'number' && onlineCountNumEl) {
+            onlineCountNumEl.textContent = Math.max(0, d.online);
+          }
+        })
+        .catch(() => {});
+    }
+    fetchOnlineCount();
+    const onlineCountInterval = setInterval(fetchOnlineCount, 3000);
 
     // Permanent lightweight 800ms auto-refresh whenever the Open Lobbies screen is visible (0 traffic otherwise)
     lobbyRefreshTimer = setInterval(() => {
@@ -8033,6 +8087,7 @@
 
       const onTitleMenu = !isPlaying && !winnerScreenActive && !inWaitingLobby &&
         (document.getElementById('menu').style.display !== 'none' || !!previewPoseId);
+      updateOnlineBadgeVisibility();
 
       if (onTitleMenu && !winnerStage) {
         buildWinnerStage('#00ffff');
