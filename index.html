@@ -1871,7 +1871,7 @@
       <button class="menu-btn" id="btn-online">PLAY</button>
       <div id="controls-hint">
         WASD: Move &amp; Strafe &nbsp;|&nbsp; SHIFT: Crouch / Slow Crawl &nbsp;|&nbsp; SHIFT+SPACE: Roll &nbsp;|&nbsp; SPACE: Jump &nbsp;|&nbsp; MOUSE: Look &amp; Aim<br/>
-        LEFT CLICK: Shoot &nbsp;|&nbsp; RIGHT CLICK: Zoom / Aim &nbsp;|&nbsp; R: Reload &nbsp;|&nbsp; 1-9 / SCROLL / Q: Switch Weapon &nbsp;|&nbsp; G: Drop &nbsp;|&nbsp; ESC: Settings
+        LEFT CLICK: Shoot &nbsp;|&nbsp; RIGHT CLICK: Zoom / Aim &nbsp;|&nbsp; R: Reload &nbsp;|&nbsp; 1-9 / SCROLL / Q: Switch Weapon &nbsp;|&nbsp; T/ENTER: Chat &nbsp;|&nbsp; HOLD Z: Emotes &nbsp;|&nbsp; ESC: Settings
       </div>
       <div id="status-msg"></div>
     </div>
@@ -2735,6 +2735,17 @@
             329.63, 493.88, 659.25, 0, 587.33, 493.88, 440.00, 0,
             369.99, 0, 440.00, 493.88, 369.99, 0, 329.63, 0
           ]
+        },
+        apex_singularity: {
+          bpm: 152, bassType: 'sawtooth', leadType: 'sawtooth', arpType: 'square',
+          bassRoots: [55.00, 61.74, 65.41, 49.00],
+          arpOffsets: [1, 2, 1.5, 2.5, 2, 1.5, 3, 2],
+          leadNotes: [
+            440.00, 440.00, 523.25, 0, 659.25, 587.33, 523.25, 440.00,
+            493.88, 0, 587.33, 659.25, 783.99, 0, 659.25, 587.33,
+            523.25, 659.25, 783.99, 0, 880.00, 783.99, 659.25, 523.25,
+            587.33, 0, 523.25, 493.88, 440.00, 0, 392.00, 0
+          ]
         }
       };
       let currentTrackId = 'neon_synthwave';
@@ -2895,7 +2906,9 @@
         { id: 'laser_salute', name: 'LASER SALUTE', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Sharpshooter', desc: 'Crisp tactical visor salute and rifle presentation.' },
         { id: 'levitation_nova', name: 'LEVITATION NOVA', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Arena Legend', desc: 'Zero-G hovering power pose with slow orbital rotation.' },
         { id: 'shadow_kneel', name: 'SHADOW KNEEL', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Godlike Streak', desc: 'Dramatic low tactical kneel with slow visor scan.' },
-        { id: 'starlight_spin', name: 'STARLIGHT SPIN', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Grand Champion', desc: 'Soaring cosmic spin with wide triumphant arms.' }
+        { id: 'starlight_spin', name: 'STARLIGHT SPIN', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Grand Champion', desc: 'Soaring cosmic spin with wide triumphant arms.' },
+        { id: 'phantom_hover', name: 'PHANTOM HOVER', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Phantom Streak', desc: 'Zero-G battle meditation with sudden high-speed spin bursts.' },
+        { id: 'supernova_ascension', name: 'SUPERNOVA ASCENSION', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Arena God', desc: 'High-altitude radiant ascension with sweeping cosmic energy.' }
       ];
 
       const MUSIC_ITEMS = [
@@ -2905,7 +2918,8 @@
         { id: 'midnight_vapor', name: 'MIDNIGHT VAPOR', cost: 90, tier: 'CHILL', bpm: 108, desc: 'Smooth futuristic atmospheric synth groove.' },
         { id: 'solar_eclipse', name: 'SOLAR ECLIPSE', cost: 120, tier: 'ANTHEM', bpm: 122, desc: 'Dramatic heroic arena anthem with soaring melodies.' },
         { id: 'overdrive_protocol', name: 'OVERDRIVE PROTOCOL', cost: null, tier: 'ACHIEVEMENT', bpm: 146, unlockHint: 'Unlock via Unstoppable', desc: 'Relentless high-BPM boss-battle synthwave.' },
-        { id: 'quantum_rush', name: 'QUANTUM RUSH', cost: null, tier: 'ACHIEVEMENT', bpm: 134, unlockHint: 'Unlock via Dynasty', desc: 'Soaring cyberpunk trance anthem for arena champions.' }
+        { id: 'quantum_rush', name: 'QUANTUM RUSH', cost: null, tier: 'ACHIEVEMENT', bpm: 134, unlockHint: 'Unlock via Dynasty', desc: 'Soaring cyberpunk trance anthem for arena champions.' },
+        { id: 'apex_singularity', name: 'APEX SINGULARITY', cost: null, tier: 'MYTHIC', bpm: 152, unlockHint: 'Unlock via Warlord', desc: 'Furious 152 BPM endgame boss-finale anthem.' }
       ];
 
       const EMOTE_ITEMS = [
@@ -2920,7 +2934,8 @@
         { id: 'emote_clown', emoji: '🤡', name: 'CLOWN', cost: 45, tier: 'RARE', desc: 'Playful taunt after an outplay.' },
         { id: 'emote_crown', emoji: '👑', name: 'CROWN', cost: 60, tier: 'EPIC', desc: 'Claim the throne at #1.' },
         { id: 'emote_bolt', emoji: '⚡', name: 'HIGH VOLTAGE', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Quick Draw', desc: 'Electric speed and reflexes.' },
-        { id: 'emote_trophy', emoji: '🏆', name: 'TROPHY', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Hat Trick', desc: 'Winner-exclusive championship flex.' }
+        { id: 'emote_trophy', emoji: '🏆', name: 'TROPHY', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Hat Trick', desc: 'Winner-exclusive championship flex.' },
+        { id: 'emote_meteor', emoji: '☄️', name: 'METEOR', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Immortal', desc: 'Ultra-rare 25 KO streak flex.' }
       ];
 
       const DAILY_POOL = [
@@ -2952,7 +2967,14 @@
         { id: 'ach_core_obliterator', name: 'CORE OBLITERATOR', desc: 'Deal 2,500 Base Core damage', stat: 'baseDmg', target: 2500, rewardType: 'crystal', rewardVal: 90, rewardLabel: '+90 CRYSTAL' },
         { id: 'ach_godlike', name: 'GODLIKE STREAK', desc: 'Reach a 10 KO streak', stat: 'maxStreak', target: 10, rewardType: 'pose', rewardVal: 'shadow_kneel', rewardLabel: 'POSE: SHADOW KNEEL' },
         { id: 'ach_centurion', name: 'CENTURION', desc: 'Score 100 total KOs', stat: 'kos', target: 100, rewardType: 'crystal', rewardVal: 120, rewardLabel: '+120 CRYSTAL' },
-        { id: 'ach_grand_champion', name: 'GRAND CHAMPION', desc: 'Win 15 matches', stat: 'wins', target: 15, rewardType: 'pose', rewardVal: 'starlight_spin', rewardLabel: 'POSE: STARLIGHT SPIN' }
+        { id: 'ach_grand_champion', name: 'GRAND CHAMPION', desc: 'Win 15 matches', stat: 'wins', target: 15, rewardType: 'pose', rewardVal: 'starlight_spin', rewardLabel: 'POSE: STARLIGHT SPIN' },
+        { id: 'ach_phantom_streak', name: 'PHANTOM STREAK', desc: 'Reach a 15 KO streak', stat: 'maxStreak', target: 15, rewardType: 'pose', rewardVal: 'phantom_hover', rewardLabel: 'POSE: PHANTOM HOVER' },
+        { id: 'ach_treasure_emperor', name: 'TREASURE EMPEROR', desc: 'Open 100 weapon chests', stat: 'chests', target: 100, rewardType: 'crystal', rewardVal: 200, rewardLabel: '+200 CRYSTAL' },
+        { id: 'ach_headhunter_elite', name: 'HEADHUNTER ELITE', desc: 'Land 250 headshots total', stat: 'headshots', target: 250, rewardType: 'crystal', rewardVal: 250, rewardLabel: '+250 CRYSTAL' },
+        { id: 'ach_siegebreaker', name: 'SIEGEBREAKER', desc: 'Deal 10,000 Base Core damage', stat: 'baseDmg', target: 10000, rewardType: 'crystal', rewardVal: 300, rewardLabel: '+300 CRYSTAL' },
+        { id: 'ach_warlord', name: 'WARLORD', desc: 'Score 500 total KOs', stat: 'kos', target: 500, rewardType: 'music', rewardVal: 'apex_singularity', rewardLabel: 'MUSIC: APEX SINGULARITY' },
+        { id: 'ach_immortal', name: 'IMMORTAL', desc: 'Reach a 25 KO streak', stat: 'maxStreak', target: 25, rewardType: 'emote', rewardVal: 'emote_meteor', rewardLabel: 'EMOTE: ☄️' },
+        { id: 'ach_arena_god', name: 'ARENA GOD', desc: 'Win 50 matches', stat: 'wins', target: 50, rewardType: 'pose', rewardVal: 'supernova_ascension', rewardLabel: 'POSE: SUPERNOVA' }
       ];
 
       function todayKey() {
@@ -5044,26 +5066,6 @@
       switchWeaponBySlotIndex(nextPos);
     }
 
-    function dropCurrentWeapon() {
-      if (localPlayer.dead || !isPlaying || isPaused) return;
-      const cur = localPlayer.weaponIdx;
-      if (cur === 0) {
-        showBanner('CANNOT DROP BASIC PULSE CARBINE', '#aab');
-        return;
-      }
-      if (mode === 'online' && socket) {
-        socket.emit('dw');
-      } else {
-        localPlayer.inventory = localPlayer.inventory.filter(w => w !== cur);
-        if (!localPlayer.inventory.includes(0)) localPlayer.inventory.unshift(0);
-        const nextW = localPlayer.inventory[localPlayer.inventory.length - 1];
-        setLocalWeapon(nextW);
-        spawnOfflineDroppedWeapon(cur, localPlayer.x, localPlayer.y, localPlayer.z, { x: localPlayer.x, y: localPlayer.y + 1.0, z: localPlayer.z });
-        SFX.switch();
-        showBanner(`DROPPED ${WEAPONS[cur].name}`, WEAPONS[cur].rarityColor);
-      }
-    }
-
     let shakeIntensity = 0;
     let gunRecoil = 0;
     let swayX = 0;
@@ -5274,7 +5276,6 @@
         if (e.code === 'KeyE' || e.code === 'KeyF') tryInteract();
         else if (e.code === 'KeyR') startReload();
         else if (e.code === 'KeyQ') cycleWeapon(1);
-        else if (e.code === 'KeyG') dropCurrentWeapon();
         else if (e.code === 'Digit1') switchWeaponBySlotIndex(0);
         else if (e.code === 'Digit2') switchWeaponBySlotIndex(1);
         else if (e.code === 'Digit3') switchWeaponBySlotIndex(2);
@@ -8144,6 +8145,25 @@
           aR.rotation.x = -2.35; aR.rotation.z = -0.85 - Math.sin(p * 4.0) * 0.2;
           lL.rotation.x = 0.22; lL.rotation.z = 0.22;
           lR.rotation.x = -0.22; lR.rotation.z = -0.22;
+        } else if (activePose === 'phantom_hover') {
+          const burst = (p % 2.4) < 0.6 ? Math.pow(((p % 2.4) / 0.6), 2) * Math.PI * 2 : 0;
+          bp.position.y = 1.38 + Math.sin(p * 3.8) * 0.18;
+          bp.rotation.y = 0.3 + burst;
+          bp.rotation.x = 0.18 * Math.sin(p * 2.1);
+          hp.rotation.y = -0.25;
+          aL.rotation.x = -1.25; aL.rotation.z = 0.72 + Math.sin(p * 5.0) * 0.18;
+          aR.rotation.x = -1.55; aR.rotation.z = -0.72 - Math.sin(p * 5.0) * 0.18;
+          lL.rotation.x = -0.65; lL.rotation.z = 0.25;
+          lR.rotation.x = 0.45; lR.rotation.z = -0.18;
+        } else if (activePose === 'supernova_ascension') {
+          bp.position.y = 1.68 + Math.sin(p * 2.2) * 0.28;
+          bp.rotation.y = p * 1.45;
+          bp.rotation.x = -0.24 + Math.sin(p * 2.2) * 0.08;
+          hp.rotation.x = -0.32;
+          aL.rotation.x = -2.65 + Math.sin(p * 3.6) * 0.25; aL.rotation.z = 1.05 + Math.sin(p * 3.6) * 0.2;
+          aR.rotation.x = -2.65 + Math.sin(p * 3.6) * 0.25; aR.rotation.z = -1.05 - Math.sin(p * 3.6) * 0.2;
+          lL.rotation.x = 0.18; lL.rotation.z = 0.14;
+          lR.rotation.x = -0.18; lR.rotation.z = -0.14;
         } else {
           bp.position.y = 0.85 + breath * 0.018;
           bp.rotation.y = 0.34;

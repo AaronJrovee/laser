@@ -1676,20 +1676,6 @@ io.on('connection', (socket) => {
     if (p.inventory.includes(idx)) p.weaponIdx = idx;
   });
 
-  socket.on('dw', () => {
-    const lobby = getPlayingLobby(socket);
-    if (!lobby) return;
-    const p = lobby.players[socket.id];
-    if (!p || p.dead || !Array.isArray(p.inventory)) return;
-    const cur = p.weaponIdx || 0;
-    if (cur === 0) return;
-    p.inventory = p.inventory.filter(w => w !== cur);
-    if (!p.inventory.includes(0)) p.inventory.unshift(0);
-    p.weaponIdx = pickBestWeapon(p.inventory);
-    spawnDroppedWeapon(lobby, cur, p.x, p.y, p.z, false);
-    socket.emit('we', [p.weaponIdx, p.inventory]);
-  });
-
   socket.on('disconnect', () => {
     try { socket.leave('lobby_browser'); } catch (_) {}
     removePlayerFromLobby(socket);
