@@ -977,6 +977,14 @@
       grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
+    .mode-pills.three {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .mode-pill.ascend-opt.active {
+      border-color: #ffdd44;
+      color: #ffdd44;
+      box-shadow: 0 0 16px rgba(255, 221, 68, 0.32);
+    }
     .mode-pill {
       padding: 11px 10px;
       border-radius: 6px;
@@ -1902,17 +1910,18 @@
   <!-- LIVE PLAYERS ONLINE BADGE (TITLE SCREEN & LOBBY BROWSER) -->
   <div id="online-count-badge"><span class="online-dot"></span><span id="online-count-num">1</span> ONLINE</div>
 
-  <!-- OFFLINE MODE SETUP SCREEN -->
+  <!-- OFFLINE MODE SETUP SCREEN (CUSTOMIZE LIKE CREATING A LOBBY — AUTO-STARTS) -->
   <div id="offline-setup" class="setup-screen">
-    <div class="setup-title">OFFLINE MODE</div>
-    <div class="setup-card">
-      <h3>SELECT GAME MODE</h3>
-      <div class="mode-pills">
-        <button class="mode-pill active" id="off-mode-ffa">FREE-FOR-ALL<small>2&ndash;10 Players &bull; Highest Score</small></button>
-        <button class="mode-pill base-opt" id="off-mode-base">5v5 BASE DEFENSE<small>Defend &amp; Destroy Core</small></button>
+    <div class="setup-title">OFFLINE MATCH</div>
+    <div class="setup-card" style="width:460px;">
+      <h3>CUSTOMIZE MATCH</h3>
+      <div class="mode-pills three">
+        <button class="mode-pill active" id="off-mode-ffa">LASER<small>Free-For-All</small></button>
+        <button class="mode-pill base-opt" id="off-mode-base">BASE<small>Team Core Battle</small></button>
+        <button class="mode-pill ascend-opt" id="off-mode-ascend">ASCEND<small>Jetpack Sky Maze</small></button>
       </div>
       <div class="setup-row">
-        <label for="off-max-players">PLAYERS</label>
+        <label for="off-max-players">MAX PLAYERS</label>
         <select id="off-max-players">
           <option value="2">2 PLAYERS</option>
           <option value="4">4 PLAYERS</option>
@@ -1985,12 +1994,13 @@
 
   <!-- HOST NEW LOBBY MODAL -->
   <div id="host-lobby-modal" class="modal-backdrop">
-    <div class="setup-card">
+    <div class="setup-card" style="width:460px;">
       <h3>HOST NEW LOBBY</h3>
       <input id="host-lobby-name" class="setup-text-input" type="text" maxlength="24" placeholder="LOBBY NAME (OPTIONAL)" autocomplete="off" />
-      <div class="mode-pills">
-        <button class="mode-pill active" id="priv-mode-ffa">FREE-FOR-ALL<small>Min 2 Players</small></button>
-        <button class="mode-pill base-opt" id="priv-mode-base">5v5 BASE DEFENSE<small>Min 2 Players</small></button>
+      <div class="mode-pills three">
+        <button class="mode-pill active" id="priv-mode-ffa">LASER<small>Min 2 Players</small></button>
+        <button class="mode-pill base-opt" id="priv-mode-base">BASE<small>Min 2 Players</small></button>
+        <button class="mode-pill ascend-opt" id="priv-mode-ascend">ASCEND<small>Min 2 Players</small></button>
       </div>
       <div class="setup-row">
         <label for="priv-max-players">MAX PLAYERS</label>
@@ -2624,6 +2634,62 @@
         playNoiseBurst(0.22, 680, 0.16, 0, 'lowpass', 1.2);
         playFilteredTone(180, 75, 0.18, 'triangle', 0.10, 620, 160);
       },
+      // Subtle, blended low-pitched continuous booster vroom (level: 0 = off, 0.55 = hover, 1.0 = thrust)
+      setBooster: (() => {
+        let nodes = null;
+        return (level = 0) => {
+          if (!audioCtx || !sfxMaster) return;
+          const now = audioCtx.currentTime;
+          if (level > 0.01 && !nodes) {
+            const master = audioCtx.createGain();
+            master.gain.setValueAtTime(0.0001, now);
+            master.connect(sfxMaster);
+
+            const osc = audioCtx.createOscillator();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(48, now);
+            const oscFlt = audioCtx.createBiquadFilter();
+            oscFlt.type = 'lowpass';
+            oscFlt.frequency.setValueAtTime(140, now);
+            oscFlt.Q.setValueAtTime(0.8, now);
+            const oscGain = audioCtx.createGain();
+            oscGain.gain.setValueAtTime(0.09, now);
+            osc.connect(oscFlt); oscFlt.connect(oscGain); oscGain.connect(master);
+            osc.start(now);
+
+            const sub = audioCtx.createOscillator();
+            sub.type = 'sine';
+            sub.frequency.setValueAtTime(36, now);
+            const subGain = audioCtx.createGain();
+            subGain.gain.setValueAtTime(0.11, now);
+            sub.connect(subGain); subGain.connect(master);
+            sub.start(now);
+
+            let noiseFlt = null;
+            if (noiseBuffer) {
+              const nSrc = audioCtx.createBufferSource();
+              nSrc.buffer = noiseBuffer;
+              nSrc.loop = true;
+              noiseFlt = audioCtx.createBiquadFilter();
+              noiseFlt.type = 'lowpass';
+              noiseFlt.frequency.setValueAtTime(240, now);
+              noiseFlt.Q.setValueAtTime(0.7, now);
+              const nGain = audioCtx.createGain();
+              nGain.gain.setValueAtTime(0.06, now);
+              nSrc.connect(noiseFlt); noiseFlt.connect(nGain); nGain.connect(master);
+              nSrc.start(now);
+            }
+            nodes = { master, osc, oscFlt, sub, noiseFlt };
+          }
+          if (!nodes) return;
+          const targetGain = level > 0.01 ? (level * 0.14) : 0.0001;
+          nodes.master.gain.setTargetAtTime(targetGain, now, level > 0.01 ? 0.12 : 0.15);
+          nodes.osc.frequency.setTargetAtTime(44 + level * 18, now, 0.12);
+          nodes.oscFlt.frequency.setTargetAtTime(120 + level * 90, now, 0.12);
+          nodes.sub.frequency.setTargetAtTime(34 + level * 12, now, 0.12);
+          if (nodes.noiseFlt) nodes.noiseFlt.frequency.setTargetAtTime(200 + level * 180, now, 0.12);
+        };
+      })(),
       countdown: (sec) => {
         if (sec === 1) {
           // Intense final-second lock-in pulse
@@ -2934,7 +3000,8 @@
         { id: 'shadow_kneel', name: 'SHADOW KNEEL', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Godlike Streak', desc: 'Dramatic low tactical kneel with slow visor scan.' },
         { id: 'starlight_spin', name: 'STARLIGHT SPIN', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Grand Champion', desc: 'Soaring cosmic spin with wide triumphant arms.' },
         { id: 'phantom_hover', name: 'PHANTOM HOVER', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Phantom Streak', desc: 'Zero-G battle meditation with sudden high-speed spin bursts.' },
-        { id: 'supernova_ascension', name: 'SUPERNOVA ASCENSION', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Arena God', desc: 'High-altitude radiant ascension with sweeping cosmic energy.' }
+        { id: 'supernova_ascension', name: 'SUPERNOVA ASCENSION', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Arena God', desc: 'High-altitude radiant ascension with sweeping cosmic energy.' },
+        { id: 'seraph_wings', name: 'SERAPH WINGS', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Ascended Champion', desc: 'Radiant neon wings burst from your back and flap majestically.' }
       ];
 
       const MUSIC_ITEMS = [
@@ -2961,6 +3028,7 @@
         { id: 'emote_crown', emoji: '👑', name: 'CROWN', cost: 60, tier: 'EPIC', desc: 'Claim the throne at #1.' },
         { id: 'emote_bolt', emoji: '⚡', name: 'HIGH VOLTAGE', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Quick Draw', desc: 'Electric speed and reflexes.' },
         { id: 'emote_trophy', emoji: '🏆', name: 'TROPHY', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Hat Trick', desc: 'Winner-exclusive championship flex.' },
+        { id: 'emote_wings', emoji: '🪽', name: 'WINGS', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Sky Dweller', desc: 'Earned by staying airborne for 2 minutes.' },
         { id: 'emote_meteor', emoji: '☄️', name: 'METEOR', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Immortal', desc: 'Ultra-rare 25 KO streak flex.' }
       ];
 
@@ -2972,7 +3040,8 @@
         { id: 'd_weap_4', name: 'ARSENAL', desc: 'Collect 4 dropped weapons', stat: 'weapons', target: 4, reward: 10 },
         { id: 'd_base_300', name: 'CORE ASSAULT', desc: 'Deal 300 Base Core damage', stat: 'baseDmg', target: 300, reward: 10 },
         { id: 'd_win_1', name: 'DAILY VICTOR', desc: 'Win 1 match', stat: 'wins', target: 1, reward: 10 },
-        { id: 'd_streak_4', name: 'HOT STREAK', desc: 'Get 4 KOs in a row', stat: 'maxStreak', target: 4, reward: 10 }
+        { id: 'd_streak_4', name: 'HOT STREAK', desc: 'Get 4 KOs in a row', stat: 'maxStreak', target: 4, reward: 10 },
+        { id: 'd_air_30', name: 'SKY FLIGHT', desc: 'Stay airborne for 30 seconds', stat: 'airSeconds', target: 30, reward: 10 }
       ];
 
       const ACHIEVEMENTS = [
@@ -3000,6 +3069,8 @@
         { id: 'ach_siegebreaker', name: 'SIEGEBREAKER', desc: 'Deal 10,000 Base Core damage', stat: 'baseDmg', target: 10000, rewardType: 'crystal', rewardVal: 300, rewardLabel: '+300 CRYSTAL' },
         { id: 'ach_warlord', name: 'WARLORD', desc: 'Score 500 total KOs', stat: 'kos', target: 500, rewardType: 'music', rewardVal: 'apex_singularity', rewardLabel: 'MUSIC: APEX SINGULARITY' },
         { id: 'ach_immortal', name: 'IMMORTAL', desc: 'Reach a 25 KO streak', stat: 'maxStreak', target: 25, rewardType: 'emote', rewardVal: 'emote_meteor', rewardLabel: 'EMOTE: ☄️' },
+        { id: 'ach_sky_dweller', name: 'SKY DWELLER', desc: 'Stay airborne for 2 minutes (120s)', stat: 'airSeconds', target: 120, rewardType: 'emote', rewardVal: 'emote_wings', rewardLabel: 'EMOTE: 🪽' },
+        { id: 'ach_ascended_champ', name: 'ASCENDED CHAMPION', desc: 'Win Ascend 10 times', stat: 'ascendWins', target: 10, rewardType: 'pose', rewardVal: 'seraph_wings', rewardLabel: 'POSE: SERAPH WINGS' },
         { id: 'ach_arena_god', name: 'ARENA GOD', desc: 'Win 50 matches', stat: 'wins', target: 50, rewardType: 'pose', rewardVal: 'supernova_ascension', rewardLabel: 'POSE: SUPERNOVA' }
       ];
 
@@ -3031,10 +3102,10 @@
           equippedMusic: 'neon_synthwave',
           ownedEmotes: DEFAULT_EMOTES.slice(),
           equippedEmotes: DEFAULT_EMOTES.slice(),
-          lifetime: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0 },
+          lifetime: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, ascendWins: 0, airSeconds: 0 },
           achievementsDone: [],
           dailyDate: todayKey(),
-          dailyProgress: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0 },
+          dailyProgress: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, ascendWins: 0, airSeconds: 0 },
           dailyClaimed: []
         };
       }
@@ -3511,9 +3582,9 @@
     let mapGroup = new THREE.Group();
     scene.add(mapGroup);
 
-    function addBox(x, y, z, w, h, d, isFloor = false, neonTrimColor = null) {
+    function addBox(x, y, z, w, h, d, isFloor = false, neonTrimColor = null, useBrickTex = false) {
       const geo = scaleBoxUVs(new THREE.BoxGeometry(w, h, d), w, h, d, 4);
-      const mesh = new THREE.Mesh(geo, isFloor ? sharedFloorMat : sharedBrickMat);
+      const mesh = new THREE.Mesh(geo, (isFloor && !useBrickTex) ? sharedFloorMat : sharedBrickMat);
       mesh.position.set(x, y, z);
       mapGroup.add(mesh);
       WORLD_MESHES.push(mesh);
@@ -3666,7 +3737,7 @@
     }
 
     function generateMapLayout(seed, opts = {}) {
-      const mode = opts.mode === 'base_defense' ? 'base_defense' : 'ffa';
+      const mode = opts.mode === 'base_defense' ? 'base_defense' : (opts.mode === 'ascend' ? 'ascend' : 'ffa');
       const mapSize = (opts.mapSize === 'small' || opts.mapSize === 'large') ? opts.mapSize : 'medium';
       const S = mapSize === 'small' ? 0.78 : (mapSize === 'large' ? 1.22 : 1.0);
       const halfSize = Math.round(60 * S);
@@ -3761,11 +3832,104 @@
         return false;
       }
 
-      // Perimeter walls
-      pushBox(0, 12, -halfSize, fullSize + 2, 24, 2);
-      pushBox(0, 12, halfSize, fullSize + 2, 24, 2);
-      pushBox(-halfSize, 12, 0, 2, 24, fullSize + 2);
-      pushBox(halfSize, 12, 0, 2, 24, fullSize + 2);
+      // Perimeter walls (taller in Ascend for aerial combat)
+      const wallH = mode === 'ascend' ? 44 : 24;
+      pushBox(0, wallH / 2, -halfSize, fullSize + 2, wallH, 2);
+      pushBox(0, wallH / 2, halfSize, fullSize + 2, wallH, 2);
+      pushBox(-halfSize, wallH / 2, 0, 2, wallH, fullSize + 2);
+      pushBox(halfSize, wallH / 2, 0, 2, wallH, fullSize + 2);
+
+      if (mode === 'ascend') {
+        // =========================================================
+        // ASCEND MODE: GROUND MAZE + ROOFED SHELTER ROOMS + FLOATING BRICK PLATFORMS (NO RAILINGS)
+        // =========================================================
+        const rmOff = Math.round(halfSize - 15 * S);
+        const roomCenters = [
+          { x: -rmOff, z: -rmOff, openDir: 'e' },
+          { x:  rmOff, z: -rmOff, openDir: 'w' },
+          { x: -rmOff, z:  rmOff, openDir: 'e' },
+          { x:  rmOff, z:  rmOff, openDir: 'w' },
+          { x: 0,      z: -Math.round(halfSize * 0.45), openDir: 's' },
+          { x: 0,      z:  Math.round(halfSize * 0.45), openDir: 'n' }
+        ];
+        const rw = 9.0, rh = 4.6, wt = 1.0;
+        for (const rm of roomCenters) {
+          const roofIdx = boxes.length;
+          pushBox(rm.x, rh + 0.35, rm.z, rw + 0.6, 0.7, rw + 0.6, true, theme.l1);
+          boxes[roofIdx].brickFloor = true;
+          if (rm.openDir !== 'n') pushBox(rm.x, rh / 2, rm.z - rw / 2, rw, rh, wt);
+          if (rm.openDir !== 's') pushBox(rm.x, rh / 2, rm.z + rw / 2, rw, rh, wt);
+          if (rm.openDir !== 'w') pushBox(rm.x - rw / 2, rh / 2, rm.z, wt, rh, rw);
+          if (rm.openDir !== 'e') pushBox(rm.x + rw / 2, rh / 2, rm.z, wt, rh, rw);
+          clearZones.push({ minX: rm.x - rw / 2 - 2.5, maxX: rm.x + rw / 2 + 2.5, minZ: rm.z - rw / 2 - 2.5, maxZ: rm.z + rw / 2 + 2.5 });
+          const dx = rm.openDir === 'e' ? 2.2 : (rm.openDir === 'w' ? -2.2 : 0);
+          const dz = rm.openDir === 's' ? 2.2 : (rm.openDir === 'n' ? -2.2 : 0);
+          pushChest(rm.x - dx * 0.4, 0, rm.z - dz * 0.4, rm.x + dx * 0.5, rm.z + dz * 0.5, 0, true);
+        }
+
+        const spOff = Math.round(halfSize - 8 * S);
+        const spPts = [
+          [0, -spOff], [0, spOff], [-spOff, 0], [spOff, 0],
+          [-Math.round(halfSize * 0.35), -Math.round(halfSize * 0.2)],
+          [ Math.round(halfSize * 0.35),  Math.round(halfSize * 0.2)],
+          [-Math.round(halfSize * 0.35),  Math.round(halfSize * 0.2)],
+          [ Math.round(halfSize * 0.35), -Math.round(halfSize * 0.2)],
+          [0, 0]
+        ];
+        for (const [sx, sz] of spPts) pushSpawn(sx, 0, sz);
+
+        const cell = Math.round(13 * S);
+        const gridN = Math.max(3, Math.floor((halfSize - 10) / cell));
+        for (let gx = -gridN; gx <= gridN; gx++) {
+          for (let gz = -gridN; gz <= gridN; gz++) {
+            const cx = gx * cell;
+            const cz = gz * cell;
+            if (Math.abs(cx) > halfSize - 9 || Math.abs(cz) > halfSize - 9) continue;
+            const horiz = rng() < 0.5;
+            const w = horiz ? (cell * 0.72) : 1.1;
+            const d = horiz ? 1.1 : (cell * 0.72);
+            if (!overlapsClearZone(cx, cz, w, d)) {
+              pushBox(cx, 2.3, cz, w, 4.6, d);
+            }
+          }
+        }
+
+        const tiers = [
+          { y: 8.0,  count: Math.round(7 * S), wMin: 8,  wMax: 13, highTier: false, col: theme.l1 },
+          { y: 14.5, count: Math.round(7 * S), wMin: 7,  wMax: 12, highTier: true,  col: theme.l2 },
+          { y: 21.0, count: Math.round(6 * S), wMin: 7,  wMax: 11, highTier: true,  col: 0xffdd44 },
+          { y: 27.5, count: Math.round(4 * S), wMin: 8,  wMax: 12, highTier: true,  col: 0xff55ff }
+        ];
+        const placedPlats = [];
+        for (const tier of tiers) {
+          let placed = 0;
+          for (let tries = 0; tries < 90 && placed < tier.count; tries++) {
+            const pw = Math.round((tier.wMin + rng() * (tier.wMax - tier.wMin)) * 10) / 10;
+            const pd = Math.round((tier.wMin + rng() * (tier.wMax - tier.wMin)) * 10) / 10;
+            const lim = halfSize - Math.max(pw, pd) * 0.5 - 5;
+            const px = Math.round((rng() * 2 - 1) * lim);
+            const pz = Math.round((rng() * 2 - 1) * lim);
+            let tooClose = false;
+            for (const op of placedPlats) {
+              if (Math.abs(op.y - tier.y) < 4.5 && Math.abs(op.x - px) < (op.w + pw) * 0.55 + 3 && Math.abs(op.z - pz) < (op.d + pd) * 0.55 + 3) {
+                tooClose = true; break;
+              }
+            }
+            if (tooClose) continue;
+            placedPlats.push({ x: px, y: tier.y, z: pz, w: pw, d: pd });
+            const bIdx = boxes.length;
+            pushBox(px, tier.y - 0.5, pz, pw, 1.0, pd, true, tier.col);
+            boxes[bIdx].brickFloor = true;
+            if (placed < Math.max(2, Math.ceil(tier.count * 0.55))) {
+              pushChest(px, tier.y, pz, px + 1.8, pz, 0, tier.highTier);
+            }
+            if (tier.y <= 15 && placed < 2) pushSpawn(px, tier.y, pz);
+            placed++;
+          }
+        }
+
+        return { seed, mode, mapSize, halfSize, fullSize, rot, theme, boxes, stairs, chests, spawns, teamSpawns, bases };
+      }
 
       if (mode === 'base_defense') {
         const baseZ = Math.round(halfSize - 11 * S);
@@ -4146,6 +4310,7 @@
 
       const layout = generateMapLayout(seed, opts);
       currentGameMode = layout.mode;
+      if (typeof syncSettingsUI === 'function') syncSettingsUI();
       currentMapSize = layout.mapSize;
       currentMapHalfSize = layout.halfSize;
       SPAWN_POINTS = layout.spawns;
@@ -4174,12 +4339,14 @@
       }
 
       for (const b of layout.boxes) {
-        addBox(b.x, b.y, b.z, b.w, b.h, b.d, b.isFloor, b.neonColor);
+        addBox(b.x, b.y, b.z, b.w, b.h, b.d, b.isFloor, b.neonColor, !!b.brickFloor);
       }
       for (const st of layout.stairs) {
         addStaircase(st.x, st.z, st.width, st.length, st.yBottom, st.yTop, st.axis, st.dir, st.railColor);
       }
-      buildPlatformRailings(layout.boxes);
+      if (layout.mode !== 'ascend') {
+        buildPlatformRailings(layout.boxes);
+      }
       buildBaseCores(layout.bases);
       buildChests();
       updateBaseHUD();
@@ -4678,6 +4845,10 @@
     const fxRings = [];
     const fxLights = [];
     const MAX_FX_PARTICLES = 220;
+    const SHARED_SPARK_GEO = new THREE.BoxGeometry(1, 1, 1);
+    const SHARED_RING_GEO = new THREE.RingGeometry(0.72, 1.0, 24);
+    const SHARED_BEAM_GEO = new THREE.CylinderGeometry(0.05, 0.05, 1, 6);
+    const SHARED_HALO_GEO = new THREE.CylinderGeometry(0.13, 0.13, 1, 6);
 
     function spawnShockwaveRing(x, y, z, colorHex, startRadius = 0.2, endRadius = 2.6, duration = 0.35, horizontal = true) {
       const mat = new THREE.MeshBasicMaterial({
@@ -4688,7 +4859,7 @@
         blending: THREE.AdditiveBlending,
         depthWrite: false
       });
-      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.72, 1.0, 24), mat);
+      const mesh = new THREE.Mesh(SHARED_RING_GEO, mat);
       mesh.position.set(x, y, z);
       if (horizontal) mesh.rotation.x = -Math.PI / 2;
       else mesh.lookAt(camera.position);
@@ -4715,6 +4886,7 @@
         if (koParticles.length >= MAX_FX_PARTICLES) {
           const oldest = koParticles.shift();
           scene.remove(oldest.mesh);
+          oldest.mat.dispose();
         }
         const useWhite = i % 3 === 0;
         const mat = new THREE.MeshBasicMaterial({
@@ -4725,13 +4897,15 @@
           depthWrite: false
         });
         const sz = sizeBase * (0.7 + Math.random() * 0.7);
-        const m = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), mat);
+        const m = new THREE.Mesh(SHARED_SPARK_GEO, mat);
+        m.scale.setScalar(sz);
         m.position.set(x + (Math.random() - 0.5) * 0.22, y + (Math.random() - 0.5) * 0.22, z + (Math.random() - 0.5) * 0.22);
         scene.add(m);
         const maxLife = lifeBase * (0.75 + Math.random() * 0.5);
         koParticles.push({
           mesh: m,
           mat,
+          baseScale: sz,
           vx: (Math.random() - 0.5) * speed * 2,
           vy: upwardBias + (Math.random() - 0.3) * speed * 1.3,
           vz: (Math.random() - 0.5) * speed * 2,
@@ -4772,6 +4946,24 @@
       legL.position.set(-0.22, 0.425, 0);
       const legR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.34), armorMat);
       legR.position.set(0.22, 0.425, 0);
+
+      // Neon propulsion thruster pads + glowing downward flame cones under both boots (visible in Ascend!)
+      const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(p.color), transparent: true, opacity: 0.88, depthWrite: false });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false });
+      const makeBootJet = (xOff) => {
+        const jetGrp = new THREE.Group();
+        jetGrp.position.set(xOff, 0.04, 0);
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.10, 0.38), neonMat);
+        const outerFlame = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.02, 0.68, 8), flameMat);
+        outerFlame.position.y = -0.36;
+        const innerFlame = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.01, 0.42, 6), coreMat);
+        innerFlame.position.y = -0.22;
+        jetGrp.add(pad, outerFlame, innerFlame);
+        jetGrp.visible = false;
+        return jetGrp;
+      };
+      const footGlowL = makeBootJet(-0.22);
+      const footGlowR = makeBootJet(0.22);
 
       const upperGroup = new THREE.Group();
 
@@ -4819,7 +5011,7 @@
       hpSprite.position.set(0, 2.95, 0);
       hpSprite.visible = false;
 
-      group.add(legL, legR, upperGroup, hpSprite);
+      group.add(legL, legR, footGlowL, footGlowR, upperGroup, hpSprite);
       group.position.set(p.x, p.y, p.z);
       scene.add(group);
 
@@ -4828,6 +5020,8 @@
         group,
         legL,
         legR,
+        footGlowL,
+        footGlowR,
         upperGroup,
         headMesh,
         bodyMesh,
@@ -5001,18 +5195,17 @@
         if (hitWall) spawnShockwaveRing(end.x, end.y, end.z, colorHex, 0.08, 0.55, 0.18, false);
       }
 
-      const geo = new THREE.CylinderGeometry(0.05, 0.05, dist, 6);
       const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.98 });
-      const beam = new THREE.Mesh(geo, mat);
+      const beam = new THREE.Mesh(SHARED_BEAM_GEO, mat);
       beam.frustumCulled = false;
 
       beam.position.copy(start).lerp(end, 0.5);
+      beam.scale.set(1, dist, 1);
       beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize());
       scene.add(beam);
 
-      const haloGeo = new THREE.CylinderGeometry(0.13, 0.13, dist, 6);
       const haloMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.38, depthWrite: false });
-      const halo = new THREE.Mesh(haloGeo, haloMat);
+      const halo = new THREE.Mesh(SHARED_HALO_GEO, haloMat);
       halo.frustumCulled = false;
       beam.add(halo);
 
@@ -5062,9 +5255,11 @@
       const mPct = MUSIC.getVolumePct();
       optMusic.value = mPct;
       optMusicVal.textContent = mPct + '%';
-      hudControlsEl.innerHTML = settings.adMode === 'turn'
-        ? 'W/S: Move &bull; A/D: Turn &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; HOLD Z: Emotes &bull; ESC: Settings'
-        : 'WASD: Move &amp; Strafe &bull; SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; HOLD Z: Emotes &bull; ESC: Settings';
+      const moveHint = settings.adMode === 'turn' ? 'W/S: Move &bull; A/D: Turn' : 'WASD: Move &amp; Strafe';
+      const airHint = currentGameMode === 'ascend'
+        ? 'SHIFT: Crouch / Slow in Air &bull; SHIFT+SPACE: Roll &bull; HOLD SPACE: Fly'
+        : 'SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump';
+      hudControlsEl.innerHTML = `${moveHint} &bull; ${airHint}<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; HOLD Z: Emotes &bull; ESC: Settings`;
     }
     syncSettingsUI();
 
@@ -5127,6 +5322,7 @@
         ? `RESPAWN DELAY INCREASED (${(durationMs / 1000).toFixed(1)}s) — WEAPON DROPPED`
         : 'WEAPON DROPPED — RESPAWNING WITH PULSE CARBINE';
       koOverlayEl.classList.add('active');
+      SFX.setBooster(0);
     }
 
     function endLocalKO() {
@@ -5206,6 +5402,7 @@
       updateHUD();
     }
 
+    const WEAPON_RARITY_RANK = [1, 3, 4, 3, 5, 3, 4, 0, 5, 2];
     const WEAPON_POWER = [10, 25, 55, 35, 80, 40, 60, 5, 85, 20];
     function pickBestWeapon(inv) {
       if (!Array.isArray(inv) || inv.length === 0) return 0;
@@ -5285,6 +5482,7 @@
     }
 
     document.addEventListener('pointerlockchange', () => {
+      if (isUnloading) return;
       pointerLocked = document.pointerLockElement === renderer.domElement;
       if (pointerLocked) {
         lockAcquiredAt = performance.now();
@@ -5514,6 +5712,7 @@
       if (quitBtn) quitBtn.style.display = inMatch ? '' : 'none';
       overlay.style.display = 'flex';
       MUSIC.stop();
+      SFX.setBooster(0);
     }
 
     function resumeFromPause() {
@@ -5909,14 +6108,16 @@
       }
 
       const newIdx = dropData.weaponIdx;
+      const bestOwnedRank = localPlayer.inventory.reduce((mx, w) => Math.max(mx, WEAPON_RARITY_RANK[w] || 0), WEAPON_RARITY_RANK[localPlayer.weaponIdx || 0] || 0);
       localPlayer.inventory.push(newIdx);
-      const bestIdx = pickBestWeapon(localPlayer.inventory);
-      setLocalWeapon(bestIdx);
+      const shouldAutoEquip = (WEAPON_RARITY_RANK[newIdx] || 0) > bestOwnedRank;
+      const targetEquip = shouldAutoEquip ? newIdx : localPlayer.weaponIdx;
+      setLocalWeapon(targetEquip);
       spawnSparkBurst(dx, dy + 0.7, dz, WEAPONS[newIdx].rarityColor, 14, 3.2, 4.5, 0.08, 0.45, 1.8);
       spawnShockwaveRing(dx, dy + 0.15, dz, WEAPONS[newIdx].rarityColor, 0.25, 2.0, 0.32, true);
       SFX.pickup();
       triggerFlash(WEAPONS[newIdx].rarityColor, 0.22);
-      const autoNote = bestIdx === newIdx ? ' (AUTO-EQUIPPED)' : '';
+      const autoNote = shouldAutoEquip ? ' (AUTO-EQUIPPED)' : '';
       showBanner(`COLLECTED ${WEAPONS[newIdx].name} (${WEAPONS[newIdx].rarity})${autoNote}`, WEAPONS[newIdx].rarityColor);
       PROGRESSION.record('weapons', 1);
       return true;
@@ -6308,8 +6509,11 @@
         localPlayer.rollCooldown = Math.max(0, localPlayer.rollCooldown - dt);
       }
 
-      // Shift = Crouch (and stays low during a roll)
-      localPlayer.crouching = shiftHeld || localPlayer.rollTimer > 0;
+      // Disable crouch & roll in the air across ALL gamemodes!
+      const isAscend = currentGameMode === 'ascend';
+      const ASCEND_MAX_Y = 34.0;
+      const jetHovering = isAscend && !localPlayer.onGround && shiftHeld && !keys['Space'];
+      localPlayer.crouching = (shiftHeld && localPlayer.onGround) || localPlayer.rollTimer > 0;
       const targetCrouch = localPlayer.crouching ? 1 : 0;
       localPlayer.crouchAmt += (targetCrouch - localPlayer.crouchAmt) * Math.min(1, dt * 13);
 
@@ -6319,8 +6523,24 @@
       const moveZ = (-cosY * fwd) + (-sinY * strafe);
       const len = Math.hypot(moveX, moveZ);
 
-      // Space: Roll when crouching (burst + brief delay), or Jump when standing
-      if (keys['Space'] && localPlayer.onGround) {
+      let jetThrusting = false;
+
+      // Space: In ASCEND, hold Space to fly via unlimited neon foot propulsion! Otherwise Roll/Jump on ground.
+      if (isAscend && keys['Space'] && (!shiftHeld || !localPlayer.onGround)) {
+        jetThrusting = true;
+        if (localPlayer.y < ASCEND_MAX_Y) {
+          localPlayer.vy = Math.min(11.8, Math.max(localPlayer.vy + 46 * dt, 5.4));
+        } else {
+          localPlayer.vy = Math.min(0, localPlayer.vy);
+        }
+        localPlayer.onGround = false;
+        localPlayer.peakY = localPlayer.y;
+      } else if (jetHovering) {
+        // Shift in the air in ASCEND: smooth air-brake deceleration to a steady hover stop
+        localPlayer.vy += (0 - localPlayer.vy) * Math.min(1, dt * 4.5);
+        if (Math.abs(localPlayer.vy) < 0.12) localPlayer.vy = 0;
+        if (Math.abs(localPlayer.vy) < 4.5) localPlayer.peakY = localPlayer.y;
+      } else if (keys['Space'] && localPlayer.onGround) {
         if (shiftHeld) {
           if (localPlayer.rollTimer <= 0 && localPlayer.rollDelayTimer <= 0 && localPlayer.rollCooldown <= 0) {
             if (len > 0.01) {
@@ -6342,6 +6562,22 @@
           localPlayer.onGround = false;
           localPlayer.peakY = localPlayer.y;
         }
+      }
+
+      // Neon foot booster light, particles, and smooth continuous propelling booster audio in ASCEND
+      if (!window._localFootLight) {
+        window._localFootLight = new THREE.PointLight(0x00ffff, 0, 10);
+        scene.add(window._localFootLight);
+      }
+      const movingInAir = isAscend && !localPlayer.onGround && Math.hypot(localPlayer.vx, localPlayer.vz) > 1.2;
+      if (isAscend && (jetThrusting || jetHovering || movingInAir)) {
+        window._localFootLight.color.set(localPlayer.color);
+        window._localFootLight.position.set(localPlayer.x, localPlayer.y + 0.18, localPlayer.z);
+        window._localFootLight.intensity = jetThrusting ? 3.4 : (jetHovering ? 2.4 : 1.5);
+        SFX.setBooster(jetThrusting ? 1.0 : (jetHovering ? 0.55 : 0.22));
+      } else {
+        window._localFootLight.intensity = 0;
+        SFX.setBooster(0);
       }
 
       const baseSpeed = 9.5 * localPlayer.weapon.speedMult;
@@ -6394,8 +6630,10 @@
         walkBobPhase += dt * bobRate;
       }
 
-      // Gravity
-      localPlayer.vy -= 26 * dt;
+      // Gravity (paused while thrusting or hovering in Ascend)
+      if (!jetThrusting && !jetHovering) {
+        localPlayer.vy -= (isAscend ? 19 : 26) * dt;
+      }
 
       // Sub-stepped circle-vs-AABB depenetration (prevents knockback/roll wall tunneling!)
       const colRadius = localPlayer.crouching ? 0.46 : 0.55;
@@ -6408,8 +6646,45 @@
       localPlayer.x = res.x;
       localPlayer.z = res.z;
 
-      // Vertical & Fall Damage
+      // Vertical & Fall Damage (with solid underside/ceiling collision so you can't jump through stairs or roofs from under!)
+      const prevY = localPlayer.y;
       localPlayer.y += localPlayer.vy * dt;
+      if (localPlayer.vy > 0) {
+        let ceilingY = Infinity;
+        // Check staircase undersides (RAMPS)
+        for (let i = 0; i < RAMPS.length; i++) {
+          const rm = RAMPS[i];
+          if (localPlayer.x >= rm.minX - colRadius && localPlayer.x <= rm.maxX + colRadius &&
+              localPlayer.z >= rm.minZ - colRadius && localPlayer.z <= rm.maxZ + colRadius) {
+            const val = rm.axis === 'z' ? localPlayer.z : localPlayer.x;
+            const span = rm.endVal - rm.startVal;
+            const t = Math.max(0, Math.min(1, span !== 0 ? (val - rm.startVal) / span : 0));
+            const rampSurfaceY = rm.startY + t * (rm.endY - rm.startY);
+            const undersideY = rampSurfaceY - 0.55;
+            if (prevY + colHeight <= rampSurfaceY + 0.15 && undersideY >= prevY + 0.4 && undersideY < ceilingY) {
+              ceilingY = undersideY;
+            }
+          }
+        }
+        // Check solid roofs, balconies, and floating platforms (COLLIDERS)
+        for (let i = 0; i < COLLIDERS.length; i++) {
+          const b = COLLIDERS[i];
+          if (localPlayer.x >= b.minX - colRadius && localPlayer.x <= b.maxX + colRadius &&
+              localPlayer.z >= b.minZ - colRadius && localPlayer.z <= b.maxZ + colRadius) {
+            if (b.minY >= prevY + 0.6 && b.minY < ceilingY) {
+              ceilingY = b.minY;
+            }
+          }
+        }
+        if (localPlayer.y + colHeight > ceilingY) {
+          localPlayer.y = Math.max(prevY, ceilingY - colHeight);
+          localPlayer.vy = 0;
+        }
+      }
+      if (isAscend && localPlayer.y > ASCEND_MAX_Y) {
+        localPlayer.y = ASCEND_MAX_Y;
+        if (localPlayer.vy > 0) localPlayer.vy = 0;
+      }
       if (localPlayer.y > localPlayer.peakY) localPlayer.peakY = localPlayer.y;
 
       const groundY = getGroundHeight(localPlayer.x, localPlayer.y, localPlayer.z);
@@ -6428,6 +6703,13 @@
         localPlayer.peakY = groundY;
       } else {
         localPlayer.onGround = false;
+        // Track airborne seconds for Sky Dweller achievement & daily task
+        localPlayer._airAccum = (localPlayer._airAccum || 0) + dt;
+        if (localPlayer._airAccum >= 1.0) {
+          const whole = Math.floor(localPlayer._airAccum);
+          localPlayer._airAccum -= whole;
+          PROGRESSION.record('airSeconds', whole);
+        }
       }
 
       // Check Brown & Gold Chests proximity (opens chest & drops a weapon on the ground)
@@ -6691,6 +6973,33 @@
       const legR = makeLeg(1);
       bodyPivot.add(legL, legR);
 
+      // Radiant Neon Wings (ONLY shown during the Seraph Wings victory pose!)
+      function makeWing(side) {
+        const wingPivot = new THREE.Group();
+        wingPivot.position.set(side * 0.24, 0.72, -0.28);
+        const wingMatCore = new THREE.MeshBasicMaterial({ color: neonCol, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+        const wingMatGlow = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+        const featherSpecs = [
+          { len: 1.55, w: 0.22, y: 0.32, angZ: 0.42 },
+          { len: 1.85, w: 0.24, y: 0.18, angZ: 0.22 },
+          { len: 1.65, w: 0.22, y: 0.02, angZ: 0.02 },
+          { len: 1.35, w: 0.20, y: -0.14, angZ: -0.18 },
+          { len: 1.00, w: 0.18, y: -0.28, angZ: -0.36 }
+        ];
+        for (let i = 0; i < featherSpecs.length; i++) {
+          const f = featherSpecs[i];
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(f.len, f.w, 0.04), i === 1 ? wingMatGlow : wingMatCore);
+          blade.position.set(side * (f.len * 0.52), f.y, -i * 0.02);
+          blade.rotation.z = side * f.angZ;
+          wingPivot.add(blade);
+        }
+        wingPivot.visible = false;
+        return wingPivot;
+      }
+      const wingL = makeWing(-1);
+      const wingR = makeWing(1);
+      bodyPivot.add(wingL, wingR);
+
       // Floating celebratory neon sparks orbiting the podium
       const sparks = [];
       for (let i = 0; i < 28; i++) {
@@ -6708,7 +7017,7 @@
       }
 
       scene.add(root);
-      winnerStage = { root, bodyPivot, headPivot, armL, armR, legL, legR, ring, sparks };
+      winnerStage = { root, bodyPivot, headPivot, armL, armR, legL, legR, wingL, wingR, ring, sparks };
     }
 
     function showWinnerScreen(winner, standings, extra = {}) {
@@ -6743,7 +7052,10 @@
       const localWon = (extra && typeof extra.winningTeam === 'number')
         ? (extra.winningTeam === localPlayer.team)
         : (wName === localPlayer.name);
-      if (localWon) PROGRESSION.record('wins', 1);
+      if (localWon) {
+        PROGRESSION.record('wins', 1);
+        if (currentGameMode === 'ascend') PROGRESSION.record('ascendWins', 1);
+      }
 
       winnerActivePoseId = (winner && winner.poseId)
         ? winner.poseId
@@ -6833,18 +7145,23 @@
 
       for (let i = activeBeams.length - 1; i >= 0; i--) {
         scene.remove(activeBeams[i].mesh);
+        activeBeams[i].mat.dispose();
+        activeBeams[i].haloMat.dispose();
         activeBeams.splice(i, 1);
       }
       for (let i = koParticles.length - 1; i >= 0; i--) {
         scene.remove(koParticles[i].mesh);
+        koParticles[i].mat.dispose();
         koParticles.splice(i, 1);
       }
       for (let i = worldMuzzleFlashes.length - 1; i >= 0; i--) {
         scene.remove(worldMuzzleFlashes[i].sprite);
+        worldMuzzleFlashes[i].mat.dispose();
         worldMuzzleFlashes.splice(i, 1);
       }
       for (let i = fxRings.length - 1; i >= 0; i--) {
         scene.remove(fxRings[i].mesh);
+        fxRings[i].mat.dispose();
         fxRings.splice(i, 1);
       }
       for (let i = fxLights.length - 1; i >= 0; i--) {
@@ -6954,7 +7271,9 @@
       document.getElementById('offline-setup').style.display = 'none';
       enterGame();
       if (gameMode === 'base_defense') {
-        showBanner('5v5 BASE DEFENSE — DEFEND CYAN BASE & DESTROY MAGENTA CORE!', '#00ffff');
+        showBanner('BASE — DEFEND CYAN BASE & DESTROY MAGENTA CORE!', '#00ffff');
+      } else if (gameMode === 'ascend') {
+        showBanner('ASCEND — HOLD SPACE FOR NEON FOOT PROPULSION!', '#ffdd44');
       }
     }
 
@@ -7425,7 +7744,22 @@
           }
           bot.x = res.x;
           bot.z = res.z;
-          bot.y = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
+          const bGroundY = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
+          if (currentGameMode === 'ascend') {
+            let desiredY = bGroundY;
+            if (bestTarget) desiredY = Math.max(bGroundY, Math.min(31, bestTarget.y + 1.2));
+            else {
+              if (!bot.aiFlyUntil || now > bot.aiFlyUntil) {
+                bot.aiCruiseY = Math.random() < 0.72 ? (8 + Math.random() * 21) : 0;
+                bot.aiFlyUntil = now + 2600 + Math.random() * 2400;
+              }
+              desiredY = Math.max(bGroundY, bot.aiCruiseY || 0);
+            }
+            const dy = desiredY - bot.y;
+            bot.y = Math.max(bGroundY, Math.min(32, bot.y + Math.max(-7.5 * dt, Math.min(8.5 * dt, dy * 2.4 * dt))));
+          } else {
+            bot.y = bGroundY;
+          }
         }
 
         // Bots open ready chests on touch & auto-equip best collected weapon
@@ -7568,7 +7902,7 @@
     function renderLobbyScreen(lobby) {
       lobbyMinPlayers = lobby.minPlayers || 2;
       lobbyTitleEl.textContent = lobby.name || 'ARENA LOBBY';
-      const modeLbl = lobby.gameMode === 'base_defense' ? '5v5 BASE DEFENSE' : 'FREE-FOR-ALL';
+      const modeLbl = lobby.gameMode === 'base_defense' ? 'BASE' : (lobby.gameMode === 'ascend' ? 'ASCEND' : 'LASER');
       const sizeLbl = String(lobby.mapSize || 'medium').toUpperCase();
       lobbySubtitleEl.textContent = `${modeLbl} \u2022 ${sizeLbl} MAP \u2022 ${lobbyMinPlayers}+ PLAYERS START TIMER \u2022 ALL READY STARTS NOW`;
 
@@ -7653,7 +7987,8 @@
       }
       grid.innerHTML = list.map((l) => {
         const isBase = l.gameMode === 'base_defense';
-        const fmtLabel = isBase ? '5v5 BASE DEFENSE' : 'FREE-FOR-ALL';
+        const isAsc = l.gameMode === 'ascend';
+        const fmtLabel = isBase ? 'BASE' : (isAsc ? 'ASCEND' : 'LASER');
         const sizeLabel = String(l.mapSize || 'medium').toUpperCase();
         const isFull = l.playerCount >= l.maxPlayers;
         const playerChips = (l.players && l.players.length > 0)
@@ -8180,22 +8515,23 @@
     let selPubMode = 'ffa';
     let selPrivMode = 'ffa';
 
-    function bindModeToggle(ffaBtnId, baseBtnId, onSelect) {
+    function bindModeToggle(ffaBtnId, baseBtnId, onSelect, ascendBtnId = null) {
       const bFfa = document.getElementById(ffaBtnId);
       const bBase = document.getElementById(baseBtnId);
-      bFfa.addEventListener('click', () => {
-        bFfa.classList.add('active'); bBase.classList.remove('active');
-        onSelect('ffa');
-      });
-      bBase.addEventListener('click', () => {
-        bBase.classList.add('active'); bFfa.classList.remove('active');
-        onSelect('base_defense');
-      });
+      const bAsc = ascendBtnId ? document.getElementById(ascendBtnId) : null;
+      const setAct = (btn) => {
+        bFfa.classList.toggle('active', btn === bFfa);
+        bBase.classList.toggle('active', btn === bBase);
+        if (bAsc) bAsc.classList.toggle('active', btn === bAsc);
+      };
+      bFfa.addEventListener('click', () => { setAct(bFfa); onSelect('ffa'); });
+      bBase.addEventListener('click', () => { setAct(bBase); onSelect('base_defense'); });
+      if (bAsc) bAsc.addEventListener('click', () => { setAct(bAsc); onSelect('ascend'); });
     }
 
     let selHostPrivate = false;
-    bindModeToggle('off-mode-ffa', 'off-mode-base', (m) => { selOffMode = m; });
-    bindModeToggle('priv-mode-ffa', 'priv-mode-base', (m) => { selPrivMode = m; });
+    bindModeToggle('off-mode-ffa', 'off-mode-base', (m) => { selOffMode = m; }, 'off-mode-ascend');
+    bindModeToggle('priv-mode-ffa', 'priv-mode-base', (m) => { selPrivMode = m; }, 'priv-mode-ascend');
     bindModeToggle('host-vis-public', 'host-vis-private', (m) => { selHostPrivate = (m === 'base_defense'); });
 
     document.getElementById('btn-online').addEventListener('click', () => {
@@ -8315,23 +8651,24 @@
       if (animFrameId !== null) { cancelAnimationFrame(animFrameId); animFrameId = null; }
       clearInterval(lobbyClockInterval); lobbyClockInterval = null;
       clearInterval(lobbyRefreshTimer); lobbyRefreshTimer = null;
+      try { clearInterval(onlineCountInterval); } catch (_) {}
       for (const t of offlineRespawnTimers) clearTimeout(t);
       offlineRespawnTimers.clear();
+      try { SFX.setBooster(false); } catch (_) {}
       try { MUSIC.stop(); } catch (_) {}
-      try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) {}
       if (socket) {
-        try { socket.emit('leaveLobby'); } catch (_) {}
-        try { socket.removeAllListeners(); socket.disconnect(); } catch (_) {}
+        try {
+          if (socket.io && socket.io.opts) socket.io.opts.reconnection = false;
+          socket.removeAllListeners();
+          socket.close();
+        } catch (_) {}
         socket = null;
       }
-      if (audioCtx) {
-        try { audioCtx.close().catch(() => {}); } catch (_) {}
-        audioCtx = null;
-      }
-      try { renderer.dispose(); } catch (_) {}
+      // Note: Do NOT synchronously call renderer.dispose(), audioCtx.close(), or exitPointerLock()
+      // during pagehide/unload — Chromium's GPU & audio processes reclaim them asynchronously
+      // without stalling the tab close/reload.
     }
     window.addEventListener('pagehide', cleanShutdown);
-    window.addEventListener('beforeunload', cleanShutdown);
 
     function animate() {
       if (isUnloading) return;
@@ -8370,6 +8707,10 @@
         hp.rotation.set(0, 0, 0);
         aL.rotation.set(0, 0, 0); aR.rotation.set(0, 0, 0);
         lL.rotation.set(0, 0, 0); lR.rotation.set(0, 0, 0);
+        if (winnerStage.wingL && winnerStage.wingR) {
+          winnerStage.wingL.visible = false;
+          winnerStage.wingR.visible = false;
+        }
 
         // Note on rig axes: Left limbs (x < 0) swing OUTWARD with NEGATIVE z; Right limbs (x > 0) swing OUTWARD with POSITIVE z.
         if (activePose === 'cyber_shuffle') {
@@ -8472,6 +8813,29 @@
           aR.rotation.x = -1.25; aR.rotation.z = 0.48 + Math.sin(p * 4.0) * 0.12;
           lL.rotation.x = -0.32; lL.rotation.z = -0.14;
           lR.rotation.x = 0.24; lR.rotation.z = 0.14;
+        } else if (activePose === 'seraph_wings') {
+          // Wings burst out from the back and flap majestically!
+          const burstT = Math.min(1, p / 0.55);
+          const burstScale = burstT < 1 ? (1 - Math.pow(1 - burstT, 3)) * (1 + Math.sin(burstT * Math.PI) * 0.18) : 1.0;
+          const flap = Math.sin(p * 3.1);
+          bp.position.y = 1.28 + Math.sin(p * 3.1 - 0.5) * 0.18;
+          bp.rotation.y = Math.sin(p * 0.7) * 0.22;
+          bp.rotation.x = -0.08 + flap * 0.04;
+          hp.rotation.x = -0.10;
+          aL.rotation.x = -0.45; aL.rotation.z = -0.58 - flap * 0.12;
+          aR.rotation.x = -1.25; aR.rotation.z = 0.35 + flap * 0.08;
+          lL.rotation.x = 0.20; lL.rotation.z = -0.10;
+          lR.rotation.x = -0.12; lR.rotation.z = 0.10;
+          if (winnerStage.wingL && winnerStage.wingR) {
+            winnerStage.wingL.visible = true;
+            winnerStage.wingR.visible = true;
+            winnerStage.wingL.scale.setScalar(burstScale);
+            winnerStage.wingR.scale.setScalar(burstScale);
+            winnerStage.wingL.rotation.y = 0.42 + flap * 0.48;
+            winnerStage.wingR.rotation.y = -0.42 - flap * 0.48;
+            winnerStage.wingL.rotation.z = -0.10 + flap * 0.18;
+            winnerStage.wingR.rotation.z = 0.10 - flap * 0.18;
+          }
         } else if (activePose === 'supernova_ascension') {
           bp.position.y = 1.48 + Math.sin(p * 2.0) * 0.20;
           bp.rotation.y = p * 1.15;
@@ -8609,6 +8973,23 @@
             e.legR.position.y = 0.425 * legScaleY;
             e.upperGroup.position.y = -e.crouchAmt * 0.56;
             e.upperGroup.scale.y = 1 - e.crouchAmt * 0.14;
+
+            // Neon foot propulsion flame cones & trailing particles under airborne players/bots in Ascend mode!
+            if (currentGameMode === 'ascend') {
+              const eGround = getGroundHeight(e.group.position.x, e.group.position.y + 0.3, e.group.position.z);
+              const airborne = e.group.position.y > eGround + 0.25;
+              const flicker = 0.82 + Math.sin(now * 0.045 + (e.data.slot || 0)) * 0.24;
+              if (e.footGlowL) { e.footGlowL.visible = airborne; e.footGlowL.scale.set(1, flicker, 1); }
+              if (e.footGlowR) { e.footGlowR.visible = airborne; e.footGlowR.scale.set(1, flicker, 1); }
+              if (airborne && now - (e._lastJetFx || 0) > 55) {
+                e._lastJetFx = now;
+                spawnSparkBurst(e.group.position.x - 0.20, e.group.position.y - 0.08, e.group.position.z, e.data.color, 4, 2.4, 11.0, 0.095, 0.32, 0.9);
+                spawnSparkBurst(e.group.position.x + 0.20, e.group.position.y - 0.08, e.group.position.z, e.data.color, 4, 2.4, 11.0, 0.095, 0.32, 0.9);
+              }
+            } else {
+              if (e.footGlowL) e.footGlowL.visible = false;
+              if (e.footGlowR) e.footGlowR.visible = false;
+            }
           }
         }
 
@@ -8769,6 +9150,7 @@
         mf.life -= dt;
         if (mf.life <= 0) {
           scene.remove(mf.sprite);
+          mf.mat.dispose();
           worldMuzzleFlashes.splice(i, 1);
         } else {
           const frac = mf.life / mf.maxLife;
@@ -8784,6 +9166,8 @@
         b.life -= dt;
         if (b.life <= 0) {
           scene.remove(b.mesh);
+          b.mat.dispose();
+          b.haloMat.dispose();
           activeBeams.splice(i, 1);
         } else {
           if (b.attachToLocalMuzzle && isPlaying && !localPlayer.dead) {
@@ -8792,7 +9176,7 @@
             const curDist = _beamDirTmp.length();
             if (curDist > 0.05) {
               b.mesh.position.copy(_beamMuzzleTmp).lerp(b.end, 0.5);
-              b.mesh.scale.set(1, curDist / Math.max(0.05, b.baseDist), 1);
+              b.mesh.scale.set(1, curDist, 1);
               b.mesh.quaternion.setFromUnitVectors(_beamUpVec, _beamDirTmp.divideScalar(curDist));
             }
           }
@@ -8808,6 +9192,7 @@
         pt.life -= dt;
         if (pt.life <= 0) {
           scene.remove(pt.mesh);
+          pt.mat.dispose();
           koParticles.splice(i, 1);
         } else {
           pt.mesh.position.x += pt.vx * dt;
@@ -8818,7 +9203,7 @@
           pt.mesh.rotation.y += dt * 6;
           const frac = Math.max(0, pt.life / pt.maxLife);
           pt.mat.opacity = frac;
-          pt.mesh.scale.setScalar(0.35 + 0.65 * frac);
+          pt.mesh.scale.setScalar((pt.baseScale || 0.08) * (0.35 + 0.65 * frac));
         }
       }
 
@@ -8828,6 +9213,7 @@
         r.life -= dt;
         if (r.life <= 0) {
           scene.remove(r.mesh);
+          r.mat.dispose();
           fxRings.splice(i, 1);
         } else {
           const prog = 1 - (r.life / r.maxLife);

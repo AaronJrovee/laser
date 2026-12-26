@@ -76,7 +76,9 @@ function getMinPlayersForMode() {
 }
 
 function normalizeGameMode(raw) {
-  return raw === 'base_defense' ? 'base_defense' : 'ffa';
+  if (raw === 'base_defense') return 'base_defense';
+  if (raw === 'ascend') return 'ascend';
+  return 'ffa';
 }
 
 function normalizeMapSize(raw) {
@@ -245,11 +247,108 @@ function generateMapLayout(seed, opts = {}) {
     return false;
   }
 
-  // Outer perimeter brick walls
-  pushBox(0, 12, -halfSize, fullSize + 2, 24, 2);
-  pushBox(0, 12, halfSize, fullSize + 2, 24, 2);
-  pushBox(-halfSize, 12, 0, 2, 24, fullSize + 2);
-  pushBox(halfSize, 12, 0, 2, 24, fullSize + 2);
+  // Outer perimeter brick walls (taller in Ascend for aerial combat)
+  const wallH = mode === 'ascend' ? 44 : 24;
+  pushBox(0, wallH / 2, -halfSize, fullSize + 2, wallH, 2);
+  pushBox(0, wallH / 2, halfSize, fullSize + 2, wallH, 2);
+  pushBox(-halfSize, wallH / 2, 0, 2, wallH, fullSize + 2);
+  pushBox(halfSize, wallH / 2, 0, 2, wallH, fullSize + 2);
+
+  if (mode === 'ascend') {
+    // =========================================================
+    // ASCEND MODE: GROUND MAZE + ROOFED SHELTER ROOMS + FLOATING BRICK PLATFORMS (NO RAILINGS)
+    // =========================================================
+    const rmOff = Math.round(halfSize - 15 * S);
+    const roomCenters = [
+      { x: -rmOff, z: -rmOff, openDir: 'e' },
+      { x:  rmOff, z: -rmOff, openDir: 'w' },
+      { x: -rmOff, z:  rmOff, openDir: 'e' },
+      { x:  rmOff, z:  rmOff, openDir: 'w' },
+      { x: 0,      z: -Math.round(halfSize * 0.45), openDir: 's' },
+      { x: 0,      z:  Math.round(halfSize * 0.45), openDir: 'n' }
+    ];
+    const rw = 9.0, rh = 4.6, wt = 1.0;
+    for (const rm of roomCenters) {
+      // Solid brick roof on top of each maze shelter room
+      pushBox(rm.x, rh + 0.35, rm.z, rw + 0.6, 0.7, rw + 0.6, true, theme.l1);
+      // 3 enclosed walls + 1 doorway side
+      if (rm.openDir !== 'n') pushBox(rm.x, rh / 2, rm.z - rw / 2, rw, rh, wt);
+      if (rm.openDir !== 's') pushBox(rm.x, rh / 2, rm.z + rw / 2, rw, rh, wt);
+      if (rm.openDir !== 'w') pushBox(rm.x - rw / 2, rh / 2, rm.z, wt, rh, rw);
+      if (rm.openDir !== 'e') pushBox(rm.x + rw / 2, rh / 2, rm.z, wt, rh, rw);
+      clearZones.push({ minX: rm.x - rw / 2 - 2.5, maxX: rm.x + rw / 2 + 2.5, minZ: rm.z - rw / 2 - 2.5, maxZ: rm.z + rw / 2 + 2.5 });
+      const dx = rm.openDir === 'e' ? 2.2 : (rm.openDir === 'w' ? -2.2 : 0);
+      const dz = rm.openDir === 's' ? 2.2 : (rm.openDir === 'n' ? -2.2 : 0);
+      pushChest(rm.x - dx * 0.4, 0, rm.z - dz * 0.4, rm.x + dx * 0.5, rm.z + dz * 0.5, 0, true);
+    }
+
+    // Ground spawn points in open maze clearings
+    const spOff = Math.round(halfSize - 8 * S);
+    const spPts = [
+      [0, -spOff], [0, spOff], [-spOff, 0], [spOff, 0],
+      [-Math.round(halfSize * 0.35), -Math.round(halfSize * 0.2)],
+      [ Math.round(halfSize * 0.35),  Math.round(halfSize * 0.2)],
+      [-Math.round(halfSize * 0.35),  Math.round(halfSize * 0.2)],
+      [ Math.round(halfSize * 0.35), -Math.round(halfSize * 0.2)],
+      [0, 0]
+    ];
+    for (const [sx, sz] of spPts) pushSpawn(sx, 0, sz);
+
+    // Procedural interlocking gray-brick ground maze corridors
+    const cell = Math.round(13 * S);
+    const gridN = Math.max(3, Math.floor((halfSize - 10) / cell));
+    for (let gx = -gridN; gx <= gridN; gx++) {
+      for (let gz = -gridN; gz <= gridN; gz++) {
+        const cx = gx * cell;
+        const cz = gz * cell;
+        if (Math.abs(cx) > halfSize - 9 || Math.abs(cz) > halfSize - 9) continue;
+        const horiz = rng() < 0.5;
+        const w = horiz ? (cell * 0.72) : 1.1;
+        const d = horiz ? 1.1 : (cell * 0.72);
+        if (!overlapsClearZone(cx, cz, w, d)) {
+          pushBox(cx, 2.3, cz, w, 4.6, d);
+        }
+      }
+    }
+
+    // Floating gray-brick platforms scattered across 4 aerial tiers (NO railings!)
+    const tiers = [
+      { y: 8.0,  count: Math.round(7 * S), wMin: 8,  wMax: 13, highTier: false, col: theme.l1 },
+      { y: 14.5, count: Math.round(7 * S), wMin: 7,  wMax: 12, highTier: true,  col: theme.l2 },
+      { y: 21.0, count: Math.round(6 * S), wMin: 7,  wMax: 11, highTier: true,  col: 0xffdd44 },
+      { y: 27.5, count: Math.round(4 * S), wMin: 8,  wMax: 12, highTier: true,  col: 0xff55ff }
+    ];
+    const placedPlats = [];
+    for (const tier of tiers) {
+      let placed = 0;
+      for (let tries = 0; tries < 90 && placed < tier.count; tries++) {
+        const pw = Math.round((tier.wMin + rng() * (tier.wMax - tier.wMin)) * 10) / 10;
+        const pd = Math.round((tier.wMin + rng() * (tier.wMax - tier.wMin)) * 10) / 10;
+        const lim = halfSize - Math.max(pw, pd) * 0.5 - 5;
+        const px = Math.round((rng() * 2 - 1) * lim);
+        const pz = Math.round((rng() * 2 - 1) * lim);
+        let tooClose = false;
+        for (const op of placedPlats) {
+          if (Math.abs(op.y - tier.y) < 4.5 && Math.abs(op.x - px) < (op.w + pw) * 0.55 + 3 && Math.abs(op.z - pz) < (op.d + pd) * 0.55 + 3) {
+            tooClose = true; break;
+          }
+        }
+        if (tooClose) continue;
+        placedPlats.push({ x: px, y: tier.y, z: pz, w: pw, d: pd });
+        // Gray-brick floating platform (marked isFloor: true for landing, brickFloor: true for brick visuals)
+        const bIdx = boxes.length;
+        pushBox(px, tier.y - 0.5, pz, pw, 1.0, pd, true, tier.col);
+        boxes[bIdx].brickFloor = true;
+        if (placed < Math.max(2, Math.ceil(tier.count * 0.55))) {
+          pushChest(px, tier.y, pz, px + 1.8, pz, 0, tier.highTier);
+        }
+        if (tier.y <= 15 && placed < 2) pushSpawn(px, tier.y, pz);
+        placed++;
+      }
+    }
+
+    return { seed, mode, mapSize, halfSize, fullSize, rot, theme, boxes, aabbs, platforms, ramps, stairs, chests, spawns, teamSpawns, bases };
+  }
 
   if (mode === 'base_defense') {
     // =========================================================
@@ -805,7 +904,8 @@ function sanitizeUsername(raw, socketId) {
   return cleaned || `PLAYER-${socketId.slice(0, 4).toUpperCase()}`;
 }
 
-// Weapon power ranking for best-gun auto-equip (idx 7 = Neon Knife starter melee; -1 = +50 HP Heart)
+// Weapon rarity tier ranking (0=Melee, 1=Common, 2=Uncommon, 3=Rare, 4=Epic, 5=Legendary)
+const WEAPON_RARITY_RANK = [1, 3, 4, 3, 5, 3, 4, 0, 5, 2];
 const WEAPON_POWER = [10, 25, 55, 35, 80, 40, 60, 5, 85, 20];
 function pickBestWeapon(inv) {
   if (!Array.isArray(inv) || inv.length === 0) return 0;
@@ -977,9 +1077,10 @@ function createLobby(opts = {}) {
   const mapSeed = Math.floor(Math.random() * 2147483646) + 1;
   const map = generateMapLayout(mapSeed, { mode: gameMode, mapSize });
 
+  const modeTitle = gameMode === 'base_defense' ? 'BASE' : (gameMode === 'ascend' ? 'ASCEND' : 'LASER');
   const lobby = {
     id,
-    name: customName || (isPrivate ? `PRIVATE #${code}` : `${gameMode === 'base_defense' ? '5v5 BASE' : 'FFA'} ARENA #${num}`),
+    name: customName || (isPrivate ? `PRIVATE #${code}` : `${modeTitle} ARENA #${num}`),
     isPrivate,
     code,
     gameMode,
@@ -1784,9 +1885,13 @@ io.on('connection', (socket) => {
     if (!Array.isArray(p.inventory)) p.inventory = [0, 7];
     if (p.inventory.includes(drop.weaponIdx)) return;
 
+    const bestOwnedRank = p.inventory.reduce((mx, w) => Math.max(mx, WEAPON_RARITY_RANK[w] || 0), WEAPON_RARITY_RANK[p.weaponIdx || 0] || 0);
     removeDroppedWeapon(lobby, dropId);
     p.inventory.push(drop.weaponIdx);
-    p.weaponIdx = pickBestWeapon(p.inventory);
+    // Only auto-equip if the new weapon's rarity is strictly higher than the best rarity already owned
+    if ((WEAPON_RARITY_RANK[drop.weaponIdx] || 0) > bestOwnedRank) {
+      p.weaponIdx = drop.weaponIdx;
+    }
 
     socket.emit('we', [p.weaponIdx, p.inventory, drop.weaponIdx]);
   });
@@ -1914,6 +2019,7 @@ const serverTickInterval = setInterval(() => {
       const botFwdZ = Math.cos(bot.yaw);
       const recentlyHit = (now - (bot.lastDamagedAt || 0)) < 2500;
       const isBaseMode = lobby.gameMode === 'base_defense';
+      const isAscendMode = lobby.gameMode === 'ascend';
       const ownBase = isBaseMode ? lobby.map.bases[bot.team] : null;
       const enemyTeam = isBaseMode ? (1 - bot.team) : null;
       const enemyBase = isBaseMode ? lobby.map.bases[enemyTeam] : null;
@@ -2175,7 +2281,23 @@ const serverTickInterval = setInterval(() => {
         }
         bot.x = resolved.x;
         bot.z = resolved.z;
-        bot.y = getServerGroundHeight(lobby.map, bot.x, bot.y + 0.5, bot.z);
+        const groundY = getServerGroundHeight(lobby.map, bot.x, bot.y + 0.5, bot.z);
+        if (isAscendMode) {
+          // Ascend bots fly freely using neon foot propulsion toward elevated targets/chests/platforms
+          let desiredY = groundY;
+          if (bestTarget) desiredY = Math.max(groundY, Math.min(31, bestTarget.y + 1.2));
+          else {
+            if (!bot.aiFlyUntil || now > bot.aiFlyUntil) {
+              bot.aiCruiseY = Math.random() < 0.72 ? (8 + Math.random() * 21) : 0;
+              bot.aiFlyUntil = now + 2600 + Math.random() * 2400;
+            }
+            desiredY = Math.max(groundY, bot.aiCruiseY || 0);
+          }
+          const dy = desiredY - bot.y;
+          bot.y = Math.max(groundY, Math.min(32, bot.y + Math.max(-0.55, Math.min(0.65, dy * 0.22))));
+        } else {
+          bot.y = groundY;
+        }
       }
 
       // Open ready chests on touch & auto-equip best collected weapon
