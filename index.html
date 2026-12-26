@@ -6692,7 +6692,11 @@
       const groundY = getGroundHeight(localPlayer.x, localPlayer.y, localPlayer.z);
       if (localPlayer.y <= groundY) {
         if (!localPlayer.onGround) {
-          const fallDist = localPlayer.peakY - groundY;
+          // In Ascend, compute effective fall height from actual downward impact speed (v^2 / 2g)
+          // so braking with Shift or feathering Space reduces/prevents fall damage smoothly
+          const fallDist = isAscend
+            ? (Math.pow(Math.max(0, -localPlayer.vy), 2) / (2 * 19))
+            : (localPlayer.peakY - groundY);
           if (fallDist > 7.5) {
             const fallDmg = Math.round((fallDist - 6.5) * 6.5);
             takeLocalDamage(fallDmg, null, true);
