@@ -2327,16 +2327,12 @@ const serverTickInterval = setInterval(() => {
       const prioritizeBase = isBaseMode && canShootEnemyBase && (isAttacker ? (!bestTarget || bestTargetDist > 10) : (!bestTarget || bestTargetDist > 18));
       const aimAligned = Math.abs(wrapAngle(desiredYaw - bot.yaw)) < 0.38;
 
-      const BOT_WEAPON_RATES = [280, 145, 580, 760, 1080, 120, 460, 340, 220, 420];
-      const botFireRate = BOT_WEAPON_RATES[bot.weaponIdx || 0] || 280;
-      if (prioritizeBase && aimAligned && now >= (bot.nextShotAt || 0)) {
+      if (prioritizeBase && aimAligned && now - bot.lastShot > 580 + Math.random() * 260) {
         bot.lastShot = now;
-        bot.nextShotAt = now + Math.max(botFireRate, 420) + 220 + Math.random() * 240;
         io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, botEye, [baseTargetPt]));
         applyBaseDamage(lobby, bot, enemyTeam, 18);
-      } else if (bestTarget && aimAligned && now >= (bot.aiReactUntil || 0) && now >= (bot.nextShotAt || 0)) {
+      } else if (bestTarget && aimAligned && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > 720 + Math.random() * 480) {
         bot.lastShot = now;
-        bot.nextShotAt = now + Math.max(botFireRate, 520) + 280 + Math.random() * 340;
         const crouchPenalty = bestTarget.crouching ? 0.65 : 1.0;
         const baseAcc = bestTargetDist < 14 ? 0.60 : (bestTargetDist < 26 ? 0.40 : 0.24);
         const didHit = Math.random() < (baseAcc * crouchPenalty);
