@@ -7811,13 +7811,17 @@
         const prioritizeBase = isBaseMode && canShootEnemyBase && (isAttacker ? (!bestTarget || bestD > 10) : (!bestTarget || bestD > 18));
         const aimAligned = Math.abs(wrapYaw(desiredYaw - bot.yaw)) < 0.38;
 
-        if (prioritizeBase && aimAligned && now - bot.lastShot > 580 + Math.random() * 260) {
+        const botW = WEAPONS[bot.weaponIdx || 0] || WEAPONS[0];
+        const botFireRate = botW.fireRate || 280;
+        if (prioritizeBase && aimAligned && now >= (bot.nextShotAt || 0)) {
           bot.lastShot = now;
+          bot.nextShotAt = now + Math.max(botFireRate, 420) + 220 + Math.random() * 240;
           spawnLaserBeam(botOrigin, basePt, bot.color);
           spawnWorldMuzzleFlash(botOrigin, bot.color);
           applyOfflineBaseDamage(bot, enemyTeam, 18);
-        } else if (bestTarget && aimAligned && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > 720 + Math.random() * 480) {
+        } else if (bestTarget && aimAligned && now >= (bot.aiReactUntil || 0) && now >= (bot.nextShotAt || 0)) {
           bot.lastShot = now;
+          bot.nextShotAt = now + Math.max(botFireRate, 520) + 280 + Math.random() * 340;
           const crouchPenalty = bestTarget.crouching ? 0.65 : 1.0;
           const baseAcc = bestD < 14 ? 0.58 : (bestD < 26 ? 0.38 : 0.23);
           const didHit = Math.random() < (baseAcc * crouchPenalty);
@@ -8916,7 +8920,6 @@
         }
 
         if (!isPaused && isPlaying) {
-          if (mouseDown) tryShoot();
           updateLocalPhysics(dt);
           if (mode === 'offline') {
             // Small passive heals over time for local player when out of combat
