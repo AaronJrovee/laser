@@ -20,6 +20,7 @@ const PORT = process.env.PORT || 3000;
 const DEFAULT_MAX_LOBBY = 10;
 const LOBBY_WAIT_MS = 60 * 1000;
 const ROUND_DURATION_MS = 5 * 60 * 1000;
+const BASE_ROUND_DURATION_MS = 10 * 60 * 1000;
 const BASE_MAX_HP = 1000;
 const TICK_MS = 83; // ~12 Hz bandwidth-optimized network tick
 
@@ -1294,8 +1295,11 @@ function startLobbyMatch(lobby) {
   }
 
   lobby.status = 'playing';
-  lobby.roundEndsAt = Date.now() + ROUND_DURATION_MS;
+  lobby.suddenDeath = false;
+  const roundDurMs = lobby.gameMode === 'base_defense' ? BASE_ROUND_DURATION_MS : ROUND_DURATION_MS;
+  lobby.roundEndsAt = Date.now() + roundDurMs;
   lobby.baseHp = [BASE_MAX_HP, BASE_MAX_HP];
+  lobby.baseAlert = [null, null];
 
   const usedSpawnIndices = new Set();
   const teamCursors = [0, 0];
@@ -1347,7 +1351,7 @@ function startLobbyMatch(lobby) {
     gameMode: lobby.gameMode,
     mapSize: lobby.mapSize,
     mapSeed: lobby.mapSeed,
-    roundRemainingMs: ROUND_DURATION_MS,
+    roundRemainingMs: roundDurMs,
     baseHp: lobby.baseHp,
     players: publicPlayers,
     chests: lobby.chests.map(c => c.openUntil),
@@ -1532,8 +1536,8 @@ function handleKO(lobby, attacker, victim, headshot) {
   victim.inventory = [0, 7];
   victim.weaponIdx = 0;
 
-  // Escalating respawn time after each death (+1.5s per death, capped at 10s)
-  const RESPAWN_MS = Math.min(10000, 2500 + (victim.deaths - 1) * 1500);
+  // Escalating respawn time after each death (+1.5s per death, capped at 10s); NO respawns in Sudden Death!
+  const RESPAWN_MS = lobby.suddenDeath ? 0 : Math.min(10000, 2500 + (victim.deaths - 1) * 1500);
   io.to(lobby.id).emit('ko', [
     attacker ? attacker.slot : -1,
     victim.slot,
@@ -1545,8 +1549,20 @@ function handleKO(lobby, attacker, victim, headshot) {
 
   emitVitals(lobby, attacker ? [victim, attacker] : [victim]);
 
+  if (lobby.suddenDeath) {
+    if (lobby.gameMode === 'base_defense') {
+      const allPlayers = Object.values(lobby.players);
+      const alive0 = allPlayers.filter(p => p.team === 0 && !p.dead).length;
+      const alive1 = allPlayers.filter(p => p.team === 1 && !p.dead).length;
+      if (alive0 === 0 && alive1 === 0) endLobbyRound(lobby);
+      else if (alive0 === 0) endLobbyRound(lobby, 1);
+      else if (alive1 === 0) endLobbyRound(lobby, 0);
+    }
+    return;
+  }
+
   setTimeout(() => {
-    if (!lobbies.has(lobby.id) || !lobby.players[victim.id] || lobby.status !== 'playing') return;
+    if (!lobbies.has(lobby.id) || !lobby.players[victim.id] || lobby.status !== 'playing' || lobby.suddenDeath) return;
     const spawn = pickFurthestSpawn(lobby, victim);
     victim.x = spawn.x;
     victim.y = spawn.y;
@@ -1576,6 +1592,8 @@ function applyBaseDamage(lobby, attacker, targetTeam, rawDmg) {
   lobby.baseHp[targetTeam] = Math.max(0, lobby.baseHp[targetTeam] - dmg);
   if (attacker) {
     attacker.score += Math.max(5, Math.round(dmg * 0.5));
+    if (!lobby.baseAlert) lobby.baseAlert = [null, null];
+    lobby.baseAlert[targetTeam] = { at: Date.now(), attackerId: attacker.id, x: attacker.x, z: attacker.z };
     emitVitals(lobby, [attacker]);
   }
   io.to(lobby.id).emit('bh', [lobby.baseHp[0], lobby.baseHp[1], targetTeam]);
@@ -1930,20 +1948,30 @@ function getBotRampWaypoint(bot, goalX, goalY, goalZ, ramps) {
     if (r.startY > bot.y + 1.4 || r.endY <= bot.y + 1.4) continue;
     const midX = (r.minX + r.maxX) * 0.5;
     const midZ = (r.minZ + r.maxZ) * 0.5;
+    const dir = Math.sign(r.endVal - r.startVal) || 1;
     const entryX = r.axis === 'x' ? r.startVal : midX;
     const entryZ = r.axis === 'z' ? r.startVal : midZ;
     const exitX = r.axis === 'x' ? r.endVal : midX;
     const exitZ = r.axis === 'z' ? r.endVal : midZ;
-    const sc = Math.hypot(entryX - bot.x, entryZ - bot.z) + Math.hypot(goalX - exitX, goalZ - exitZ) * 0.5;
-    if (sc < bestScore) { bestScore = sc; bestRamp = { r, entryX, entryZ, exitX, exitZ }; }
+    // Prioritize the ramp whose TOP exit actually lands on the goal's balcony!
+    const sc = Math.hypot(goalX - exitX, goalZ - exitZ) * 2.2 + Math.hypot(entryX - bot.x, entryZ - bot.z) * 0.7;
+    if (sc < bestScore) { bestScore = sc; bestRamp = { r, midX, midZ, dir, entryX, entryZ, exitX, exitZ }; }
   }
   if (!bestRamp) return { x: goalX, z: goalZ };
-  const { r, entryX, entryZ, exitX, exitZ } = bestRamp;
-  const onRamp = bot.x >= r.minX - 1.2 && bot.x <= r.maxX + 1.2 && bot.z >= r.minZ - 1.2 && bot.z <= r.maxZ + 1.2;
-  if (onRamp || Math.hypot(entryX - bot.x, entryZ - bot.z) < 3.0) {
-    return { x: exitX, z: exitZ };
+  const { r, midX, midZ, dir, entryX, entryZ, exitX, exitZ } = bestRamp;
+  if (r.axis === 'z') {
+    const insideWidth = bot.x >= r.minX + 0.35 && bot.x <= r.maxX - 0.35;
+    const onRamp = insideWidth && bot.z >= r.minZ - 0.5 && bot.z <= r.maxZ + 0.5;
+    const alignedAtMouth = Math.abs(bot.x - midX) < 1.1 && Math.abs(bot.z - (entryZ - dir * 1.4)) < 2.2;
+    if (onRamp || alignedAtMouth) return { x: midX, z: exitZ + dir * 1.6 };
+    return { x: midX, z: entryZ - dir * 2.2 };
+  } else {
+    const insideWidth = bot.z >= r.minZ + 0.35 && bot.z <= r.maxZ - 0.35;
+    const onRamp = insideWidth && bot.x >= r.minX - 0.5 && bot.x <= r.maxX + 0.5;
+    const alignedAtMouth = Math.abs(bot.z - midZ) < 1.1 && Math.abs(bot.x - (entryX - dir * 1.4)) < 2.2;
+    if (onRamp || alignedAtMouth) return { x: exitX + dir * 1.6, z: midZ };
+    return { x: entryX - dir * 2.2, z: midZ };
   }
-  return { x: entryX, z: entryZ };
 }
 
 function botOpenChestIfNear(lobby, bot, now) {
@@ -1983,9 +2011,26 @@ const serverTickInterval = setInterval(() => {
       continue;
     }
 
-    if (lobby.roundEndsAt && now >= lobby.roundEndsAt) {
-      endLobbyRound(lobby);
-      continue;
+    if (!lobby.suddenDeath && lobby.roundEndsAt && now >= lobby.roundEndsAt) {
+      if (lobby.gameMode === 'base_defense' && lobby.baseHp[0] === lobby.baseHp[1]) {
+        // Trigger Sudden Death Overtime: no timer, no respawns!
+        lobby.suddenDeath = true;
+        lobby.roundEndsAt = 0;
+        // Revive any currently-dead players at overtime start so both teams enter Sudden Death alive
+        for (const p of Object.values(lobby.players)) {
+          if (!p.dead) continue;
+          const sp = pickFurthestSpawn(lobby, p);
+          p.x = sp.x; p.y = sp.y; p.z = sp.z;
+          p.hp = p.maxHp; p.dead = false; p.crouching = false;
+          p.lastDamagedAt = 0; p.lastAttackerId = null;
+          p.weaponIdx = 0; p.inventory = [0, 7];
+          io.to(lobby.id).emit('rp', [p.slot, p.x, p.y, p.z, p.hp]);
+        }
+        io.to(lobby.id).emit('sd', 1);
+      } else {
+        endLobbyRound(lobby);
+        continue;
+      }
     }
 
     const list = Object.values(lobby.players);
@@ -2026,54 +2071,90 @@ const serverTickInterval = setInterval(() => {
       const botWIdx = bot.weaponIdx || 0;
       const botWPow = WEAPON_POWER[botWIdx] || 10;
       const isSniperBot = (botWIdx === 4 || botWIdx === 6);
-      const maxSight = isSniperBot ? 58 : 44;
+      const maxSight = isBaseMode ? (isSniperBot ? 74 : 64) : (isSniperBot ? 58 : 44);
 
-      // Dynamic 5v5 tactical awareness: detect own-base threats & enemy-base openings
+      // Dynamic 5v5 tactical awareness: detect own-base attacks/threats & enemy-base openings
       let enemiesNearOwnBase = 0;
       let enemiesNearEnemyBase = 0;
+      let baseThreat = null;
+      let bestThreatD = Infinity;
       if (isBaseMode && ownBase && enemyBase) {
+        const alert = lobby.baseAlert && lobby.baseAlert[bot.team];
+        if (alert && (now - alert.at) < 8000) {
+          const alertAttacker = list.find(o => o.id === alert.attackerId && !o.dead && o.team !== bot.team);
+          if (alertAttacker) {
+            baseThreat = alertAttacker;
+            bestThreatD = Math.hypot(alertAttacker.x - ownBase.x, alertAttacker.z - ownBase.z);
+            enemiesNearOwnBase++;
+          }
+        }
         for (const o of list) {
           if (o.dead || o.team === bot.team) continue;
-          if (Math.hypot(o.x - ownBase.x, o.z - ownBase.z) < 30) enemiesNearOwnBase++;
-          if (Math.hypot(o.x - enemyBase.x, o.z - enemyBase.z) < 34) enemiesNearEnemyBase++;
+          const dToOwn = Math.hypot(o.x - ownBase.x, o.z - ownBase.z);
+          if (dToOwn < 48) {
+            enemiesNearOwnBase++;
+            if (!baseThreat || dToOwn < bestThreatD) { baseThreat = o; bestThreatD = dToOwn; }
+          }
+          if (Math.hypot(o.x - enemyBase.x, o.z - enemyBase.z) < 38) enemiesNearEnemyBase++;
         }
       }
       const dOwnBase = ownBase ? Math.hypot(bot.x - ownBase.x, bot.z - ownBase.z) : Infinity;
-      const rallyDefend = isBaseMode && enemiesNearOwnBase > 0 && (dOwnBase < 38 || (bot.slot % 5) === 4);
-      const hasOpening = isBaseMode && enemiesNearOwnBase === 0 && enemiesNearEnemyBase <= 1;
-      // ~80% attackers (or exploit openings), rally to defend when own base is under attack
+      const activeAlert = isBaseMode && lobby.baseAlert && lobby.baseAlert[bot.team] && (now - lobby.baseAlert[bot.team].at) < 8000;
+      const baseUnderAttack = isBaseMode && !!baseThreat;
+      // When the base is actively being shot, rally ALL defenders + nearby teammates (<85m) to hunt down the shooter!
+      const rallyDefend = baseUnderAttack && (activeAlert ? (dOwnBase < 85 || (bot.slot % 5) >= 2) : (dOwnBase < 58 || (bot.slot % 5) >= 3));
+      const hasOpening = isBaseMode && !baseUnderAttack && enemiesNearEnemyBase <= 1;
       const isAttacker = isBaseMode && !rallyDefend && (((bot.slot % 5) < 4) || hasOpening);
 
-      // 1) Smart threat-priority enemy targeting (FOV + LOS + close-range / under-fire awareness)
+      // 1) Smart threat-priority enemy targeting (multi-point chest+head LOS so balcony railings never blind bots!)
       let bestTarget = null;
       let bestTargetDist = maxSight;
       let bestScore = -Infinity;
+      let bestTargetAimY = 1.3;
+      let bestTargetHeadOnly = false;
+      const lastAttackerObj = recentlyHit && bot.lastAttackerId ? list.find(o => o.id === bot.lastAttackerId && !o.dead && (!isBaseMode || o.team !== bot.team)) : null;
       for (const other of list) {
         if (other.id === bot.id || other.dead) continue;
         if (isBaseMode && other.team === bot.team) continue;
         const dx = other.x - bot.x;
         const dz = other.z - bot.z;
         const d = Math.hypot(dx, other.y - bot.y, dz);
-        if (d >= maxSight) continue;
+        const isBaseAttacker = baseThreat && other.id === baseThreat.id;
+        const effSight = isBaseAttacker ? Math.max(maxSight, 76) : maxSight;
+        if (d >= effSight) continue;
 
         const hDist = Math.hypot(dx, dz);
-        if (hDist > 9 && !recentlyHit) {
+        if (hDist > 12 && !recentlyHit && !(rallyDefend && isBaseAttacker)) {
           const fovDot = (dx * botFwdX + dz * botFwdZ) / hDist;
           if (fovDot < BOT_FOV_COS) continue;
         }
-        const targetChest = { x: other.x, y: other.y + (other.crouching ? 0.78 : 1.3), z: other.z };
-        if (raycastServerWorld(lobby.map, botEye, targetChest) !== null) continue;
-
-        // Threat scoring: closer + low HP + threatening own base = higher priority
-        let score = (maxSight + 4 - d) + (100 - other.hp) * 0.35;
-        if (ownBase) {
-          const dToOwnBase = Math.hypot(other.x - ownBase.x, other.z - ownBase.z);
-          if (dToOwnBase < 30) score += 38;
+        const chestY = other.crouching ? 0.78 : 1.3;
+        const headY = other.crouching ? 1.32 : 1.68;
+        let visibleAimY = null;
+        let headOnly = false;
+        if (raycastServerWorld(lobby.map, botEye, { x: other.x, y: other.y + chestY, z: other.z }) === null) {
+          visibleAimY = chestY;
+        } else if (raycastServerWorld(lobby.map, botEye, { x: other.x, y: other.y + headY, z: other.z }) === null) {
+          visibleAimY = headY;
+          headOnly = true;
         }
+        if (visibleAimY === null) continue;
+
+        // Threat scoring: closer + low HP + actively attacking own base = top priority
+        let score = (effSight + 4 - d) + (100 - other.hp) * 0.45;
+        if (isBaseAttacker) {
+          score += 95;
+        } else if (ownBase) {
+          const dToOwnBase = Math.hypot(other.x - ownBase.x, other.z - ownBase.z);
+          if (dToOwnBase < 48) score += 55;
+        }
+        if (lastAttackerObj && other.id === lastAttackerObj.id) score += 35;
         if (score > bestScore) {
           bestScore = score;
           bestTarget = other;
           bestTargetDist = d;
+          bestTargetAimY = visibleAimY;
+          bestTargetHeadOnly = headOnly;
         }
       }
 
@@ -2084,7 +2165,7 @@ const serverTickInterval = setInterval(() => {
       if (enemyBase) {
         baseTargetPt = { x: enemyBase.x, y: enemyBase.y + 2.6, z: enemyBase.z };
         dEnemyBase = Math.hypot(baseTargetPt.x - bot.x, baseTargetPt.y - botEye.y, baseTargetPt.z - bot.z);
-        if (dEnemyBase < (isSniperBot ? 56 : 42) && raycastServerWorld(lobby.map, botEye, baseTargetPt) === null) {
+        if (dEnemyBase < (isSniperBot ? 68 : 54) && raycastServerWorld(lobby.map, botEye, baseTargetPt) === null) {
           canShootEnemyBase = true;
         }
       }
@@ -2106,9 +2187,9 @@ const serverTickInterval = setInterval(() => {
       if (bestTarget) {
         if (bot.aiTargetId !== bestTarget.id) {
           bot.aiTargetId = bestTarget.id;
-          bot.aiReactUntil = now + 240 + Math.random() * 200; // 240-440ms human reaction
+          bot.aiReactUntil = now + (isBaseMode ? (110 + Math.random() * 90) : (220 + Math.random() * 180));
         }
-        bot.aiLastSeen = { x: bestTarget.x, z: bestTarget.z, at: now };
+        bot.aiLastSeen = { x: bestTarget.x, y: bestTarget.y, z: bestTarget.z, at: now };
       } else if (bot.aiTargetId && (!bot.aiLastSeen || now - bot.aiLastSeen.at > 2600)) {
         bot.aiTargetId = null;
       }
@@ -2116,122 +2197,151 @@ const serverTickInterval = setInterval(() => {
       // Organic per-bot strafe cadence instead of synchronized clock flips
       if (!bot.aiStrafeUntil || now > bot.aiStrafeUntil) {
         bot.aiStrafeDir = Math.random() < 0.5 ? 1 : -1;
-        bot.aiStrafeUntil = now + 750 + Math.random() * 1350;
+        bot.aiStrafeUntil = now + 650 + Math.random() * 1150;
       }
 
-      const lowHp = bot.hp < 35;
+      const lowHp = bot.hp < 28;
 
-      if (isBaseMode && canShootEnemyBase && (isAttacker ? (!bestTarget || bestTargetDist > 10) : (!bestTarget || bestTargetDist > 18))) {
+      if (isBaseMode && canShootEnemyBase && !rallyDefend && (isAttacker ? (!bestTarget || bestTargetDist > 14) : (!bestTarget || bestTargetDist > 20))) {
         const coreAng = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
         desiredYaw = coreAng;
-        turnToward(desiredYaw, 0.55);
-        moveAngle = dEnemyBase > 20 ? coreAng : (coreAng + bot.aiStrafeDir * (Math.PI / 2));
-        moveScale = dEnemyBase > 20 ? 1.0 : 0.78;
+        turnToward(desiredYaw, 0.72);
+        moveAngle = dEnemyBase > 24 ? coreAng : (coreAng + bot.aiStrafeDir * (Math.PI / 2));
+        moveScale = dEnemyBase > 24 ? 1.05 : 0.55;
         bot.crouching = false;
       } else if (bestTarget) {
         const toAng = Math.atan2(bestTarget.x - bot.x, bestTarget.z - bot.z);
         desiredYaw = toAng;
-        turnToward(desiredYaw, 0.52); // Smooth combat turn (~6.2 rad/s)
-        if (lowHp && bestTargetDist < 24) {
+        turnToward(desiredYaw, isBaseMode ? 0.78 : 0.54);
+        const targetAbove = bestTarget.y > bot.y + 1.8;
+        if (targetAbove && bestTargetDist < 13) {
+          // Back up slightly to keep a clear upward firing angle instead of walking under the balcony
+          moveAngle = toAng + Math.PI + bot.aiStrafeDir * 0.55;
+          moveScale = 0.88;
+          bot.crouching = false;
+        } else if (lowHp && !rallyDefend && bestTargetDist < 24) {
           // Backpedal / disengage when low HP
           moveAngle = toAng + Math.PI + bot.aiStrafeDir * 0.45;
-          moveScale = 0.92;
+          moveScale = 0.94;
           bot.crouching = false;
         } else if (bestTargetDist < 10) {
           moveAngle = toAng + bot.aiStrafeDir * (Math.PI * 0.68);
-          moveScale = 0.9;
+          moveScale = 0.92;
           bot.crouching = false;
-        } else if (bestTargetDist < 24) {
-          moveAngle = toAng + bot.aiStrafeDir * (Math.PI * 0.46);
-          moveScale = 0.76;
-          // Occasional brief tactical crouch in mid-range duels
+        } else if (bestTargetDist < 26) {
+          moveAngle = toAng + bot.aiStrafeDir * (Math.PI * 0.48);
+          moveScale = 0.84;
           if (!bot.aiCrouchUntil || now > bot.aiCrouchUntil) {
-            bot.crouching = Math.random() < 0.25;
-            bot.aiCrouchUntil = now + 900 + Math.random() * 1100;
+            bot.crouching = Math.random() < 0.22;
+            bot.aiCrouchUntil = now + 800 + Math.random() * 1000;
           }
-          if (bot.crouching) moveScale = 0.45;
+          if (bot.crouching) moveScale = 0.50;
         } else {
-          moveAngle = toAng + bot.aiStrafeDir * 0.18;
+          moveAngle = toAng + bot.aiStrafeDir * 0.22;
           bot.crouching = false;
         }
       } else {
         bot.crouching = false;
+        const allowLoot = now >= (bot.aiIgnoreLootUntil || 0);
         // Seek best dropped weapon BETTER than current gun (climbing ramps if on upper floor)
         let lootDrop = null;
         let bestLootScore = -Infinity;
         if (!Array.isArray(bot.inventory)) bot.inventory = [0];
-        for (const dropId of Object.keys(lobby.droppedWeapons)) {
-          const d = lobby.droppedWeapons[dropId];
-          if (d.weaponIdx === -1) {
-            if (bot.hp < bot.maxHp * 0.85) {
+        if (allowLoot && !rallyDefend) {
+          for (const dropId of Object.keys(lobby.droppedWeapons)) {
+            const d = lobby.droppedWeapons[dropId];
+            if (d.weaponIdx === -1) {
+              if (bot.hp < bot.maxHp * 0.85) {
+                const dist3 = Math.hypot(d.x - bot.x, d.y - bot.y, d.z - bot.z);
+                if (dist3 < 20) {
+                  const sc = (bot.maxHp - bot.hp) * 1.6 - dist3;
+                  if (sc > bestLootScore) { bestLootScore = sc; lootDrop = d; }
+                }
+              }
+              continue;
+            }
+            const pow = WEAPON_POWER[d.weaponIdx] || 0;
+            if (d.weaponIdx !== 0 && d.weaponIdx !== 7 && !bot.inventory.includes(d.weaponIdx) && pow > botWPow) {
               const dist3 = Math.hypot(d.x - bot.x, d.y - bot.y, d.z - bot.z);
-              if (dist3 < 24) {
-                const sc = (bot.maxHp - bot.hp) * 1.6 - dist3;
+              if (dist3 < (isBaseMode ? 18 : 30)) {
+                const sc = pow * 1.4 - dist3;
                 if (sc > bestLootScore) { bestLootScore = sc; lootDrop = d; }
               }
-            }
-            continue;
-          }
-          const pow = WEAPON_POWER[d.weaponIdx] || 0;
-          if (d.weaponIdx !== 0 && d.weaponIdx !== 7 && !bot.inventory.includes(d.weaponIdx) && pow > botWPow) {
-            const dist3 = Math.hypot(d.x - bot.x, d.y - bot.y, d.z - bot.z);
-            if (dist3 < (isBaseMode ? 22 : 30)) {
-              const sc = pow * 1.4 - dist3;
-              if (sc > bestLootScore) { bestLootScore = sc; lootDrop = d; }
             }
           }
         }
 
-        // If carrying weak/basic weapon (below Epic), also seek best ready chest (preferring high-tier upper-floor chests!)
+        // If carrying weak/basic weapon, seek nearby ready chest without pulling off the base push
         let targetChest = null;
-        if (!lootDrop && botWPow < 55 && (!isBaseMode || (!rallyDefend && dEnemyBase > 28))) {
+        if (allowLoot && !lootDrop && botWPow < (isBaseMode ? 22 : 55) && (!isBaseMode || (!rallyDefend && dEnemyBase > 34))) {
           let bestChestSc = -Infinity;
           for (const ch of lobby.chests) {
             if (now < ch.openUntil) continue;
             const dist3 = Math.hypot(ch.x - bot.x, ch.y - bot.y, ch.z - bot.z);
-            if (dist3 > (isBaseMode ? 36 : 48)) continue;
+            if (dist3 > (isBaseMode ? 20 : 48)) continue;
             const sc = (ch.highTier ? 32 : 8) - dist3;
             if (sc > bestChestSc) { bestChestSc = sc; targetChest = ch; }
           }
         }
 
-        if (lootDrop && (!isAttacker || dEnemyBase > 28)) {
+        if (rallyDefend && baseThreat) {
+          // Immediately route (including climbing ramps/balconies!) to intercept the base attacker!
+          const wp = getBotRampWaypoint(bot, baseThreat.x, baseThreat.y, baseThreat.z, lobby.map.ramps);
+          bot.targetX = wp.x;
+          bot.targetZ = wp.z;
+          bot.aiPauseUntil = 0;
+        } else if (lastAttackerObj) {
+          // Under fire from unseen/elevated enemy: actively pursue & climb ramps to counter-attack!
+          const wp = getBotRampWaypoint(bot, lastAttackerObj.x, lastAttackerObj.y, lastAttackerObj.z, lobby.map.ramps);
+          bot.targetX = wp.x;
+          bot.targetZ = wp.z;
+          bot.aiPauseUntil = 0;
+        } else if (lootDrop && (!isAttacker || dEnemyBase > 30)) {
           const wp = getBotRampWaypoint(bot, lootDrop.x, lootDrop.y, lootDrop.z, lobby.map.ramps);
           bot.targetX = wp.x;
           bot.targetZ = wp.z;
           bot.aiPauseUntil = 0;
-        } else if (targetChest && (!isAttacker || (bot.slot % 3) === 0 || botWPow <= 10)) {
+        } else if (targetChest && (!isAttacker || (bot.slot % 4) === 0)) {
           const wp = getBotRampWaypoint(bot, targetChest.x, targetChest.y, targetChest.z, lobby.map.ramps);
           bot.targetX = wp.x;
           bot.targetZ = wp.z;
           bot.aiPauseUntil = 0;
-        } else if (!isAttacker && !lowHp && bot.aiLastSeen && now - bot.aiLastSeen.at < 2400 && Math.hypot(bot.aiLastSeen.x - bot.x, bot.aiLastSeen.z - bot.z) > 3.2) {
-          bot.targetX = bot.aiLastSeen.x;
-          bot.targetZ = bot.aiLastSeen.z;
+        } else if (!isAttacker && !lowHp && bot.aiLastSeen && now - bot.aiLastSeen.at < 3000 && Math.hypot(bot.aiLastSeen.x - bot.x, bot.aiLastSeen.z - bot.z) > 3.2) {
+          const wp = getBotRampWaypoint(bot, bot.aiLastSeen.x, bot.aiLastSeen.y || 0, bot.aiLastSeen.z, lobby.map.ramps);
+          bot.targetX = wp.x;
+          bot.targetZ = wp.z;
           bot.aiPauseUntil = 0;
         } else {
-          const attackerWrongWay = isBaseMode && isAttacker && enemyBase && !isSniperBot && Math.abs(bot.z - enemyBase.z) > 22 &&
+          const attackerWrongWay = isBaseMode && isAttacker && enemyBase && !isSniperBot && Math.abs(bot.z - enemyBase.z) > 20 &&
             ((bot.team === 0 && bot.targetZ < bot.z - 2) || (bot.team === 1 && bot.targetZ > bot.z + 2));
-          if (attackerWrongWay || Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 3.0 || Math.random() < 0.015) {
-            if (!isAttacker && (!bot.aiPauseUntil || now > bot.aiPauseUntil + 2500) && Math.random() < 0.35) {
+          if (attackerWrongWay || Math.hypot(bot.targetX - bot.x, bot.targetZ - bot.z) < 3.5 || Math.random() < 0.015) {
+            if (!isBaseMode && (!bot.aiPauseUntil || now > bot.aiPauseUntil + 2500) && Math.random() < 0.35) {
               bot.aiPauseUntil = now + 350 + Math.random() * 550;
               bot.aiScanYaw = wrapAngle(bot.yaw + (Math.random() - 0.5) * 1.4);
             }
-            if (isBaseMode && isSniperBot && bot.y < 4.5 && lobby.map.ramps.length > 0) {
-              // Sniper bots climb up to Floor 2/3 balconies for high-ground sightlines
-              const wp = getBotRampWaypoint(bot, 0, 6.0, 0, lobby.map.ramps);
+            if (isBaseMode && isAttacker && enemyBase && (isSniperBot || (bot.slot % 4) === 2) && bot.y < 4.5 && lobby.map.ramps.length > 0 && Math.abs(bot.z - enemyBase.z) < 42) {
+              // High-ground attackers climb enemy-side balconies for elevated angles on the Base Core!
+              const wp = getBotRampWaypoint(bot, enemyBase.x, 5.2, enemyBase.z + (bot.team === 0 ? -24 : 24), lobby.map.ramps);
               bot.targetX = wp.x;
               bot.targetZ = wp.z;
             } else if (isBaseMode && isAttacker && enemyBase) {
-              const lane = ((bot.slot % 3) - 1) * 16;
-              const zStep = 24;
-              const zProgress = bot.team === 0 ? Math.min(enemyBase.z - 12, bot.z + zStep) : Math.max(enemyBase.z + 12, bot.z - zStep);
-              const nearEnemyBase = Math.abs(bot.z - enemyBase.z) < 28;
-              bot.targetX = nearEnemyBase ? (enemyBase.x + (Math.random() - 0.5) * 16) : (lane + (Math.random() - 0.5) * 6);
-              bot.targetZ = nearEnemyBase ? (enemyBase.z + (bot.team === 0 ? -12 : 12)) : zProgress;
+              // Push down open inner lanes (-14, 0, +14) away from corner hiding spots straight toward enemy Base Core
+              const lane = ((bot.slot % 3) - 1) * 14;
+              const zStep = 26;
+              const zProgress = bot.team === 0 ? Math.min(enemyBase.z - 14, bot.z + zStep) : Math.max(enemyBase.z + 14, bot.z - zStep);
+              const nearEnemyBase = Math.abs(bot.z - enemyBase.z) < 30;
+              bot.targetX = nearEnemyBase ? (enemyBase.x + (Math.random() - 0.5) * 14) : (lane + (Math.random() - 0.5) * 4);
+              bot.targetZ = nearEnemyBase ? (enemyBase.z + (bot.team === 0 ? -15 : 15)) : zProgress;
             } else if (isBaseMode && ownBase) {
-              bot.targetX = ownBase.x + (Math.random() - 0.5) * 28;
-              bot.targetZ = ownBase.z + (bot.team === 0 ? 12 : -12) + (Math.random() - 0.5) * 14;
+              // Dedicated base defender patrols high-ground / forward sightlines watching both ground & balconies
+              if ((bot.slot % 5) === 4 && bot.y < 4.5 && lobby.map.ramps.length > 0 && Math.random() < 0.65) {
+                const wp = getBotRampWaypoint(bot, ownBase.x, 5.2, ownBase.z + (bot.team === 0 ? 22 : -22), lobby.map.ramps);
+                bot.targetX = wp.x;
+                bot.targetZ = wp.z;
+              } else {
+                bot.targetX = ownBase.x + (Math.random() - 0.5) * 20;
+                bot.targetZ = ownBase.z + (bot.team === 0 ? 18 : -18) + (Math.random() - 0.5) * 10;
+              }
             } else {
               bot.targetX = (Math.random() - 0.5) * (roamLim * 1.7);
               bot.targetZ = (Math.random() - 0.5) * (roamLim * 1.7);
@@ -2242,22 +2352,24 @@ const serverTickInterval = setInterval(() => {
         if (bot.aiDetourUntil && now < bot.aiDetourUntil) {
           // Actively steering around a wall/corner (e.g. hiding spot doorway)
           moveAngle = bot.aiDetourAngle;
-          turnToward(moveAngle, 0.48);
+          turnToward(moveAngle, 0.55);
         } else if (bot.aiPauseUntil && now < bot.aiPauseUntil) {
           shouldMove = false;
           turnToward(bot.aiScanYaw || bot.yaw, 0.28);
         } else {
           moveAngle = Math.atan2(bot.targetX - bot.x, bot.targetZ - bot.z);
-          turnToward(moveAngle, 0.38);
+          turnToward(moveAngle, 0.46);
         }
       }
 
       if (shouldMove) {
-        const step = botStep * moveScale;
+        const modeStepMult = isBaseMode ? (rallyDefend ? 1.40 : (isAttacker ? 1.26 : 1.14)) : 1.0;
+        const step = botStep * modeStepMult * moveScale;
         const rawNx = bot.x + Math.sin(moveAngle) * step;
         const rawNz = bot.z + Math.cos(moveAngle) * step;
         const resolved = resolveServerHorizontalCollision(lobby.map, rawNx, bot.y, rawNz, 0.55);
-        if (Math.hypot(resolved.x - bot.x, resolved.z - bot.z) < step * 0.45) {
+        const onAnyRamp = lobby.map.ramps.some(r => bot.x >= r.minX && bot.x <= r.maxX && bot.z >= r.minZ && bot.z <= r.maxZ);
+        if (Math.hypot(resolved.x - bot.x, resolved.z - bot.z) < step * 0.45 && !onAnyRamp) {
           // Probe open side directions to smoothly walk around walls & hiding-spot corners
           const pref = bot.aiDetourSide || ((bot.slot % 2 === 0) ? 1 : -1);
           const offsets = [pref * 1.45, -pref * 1.45, pref * 2.15, -pref * 2.15, Math.PI];
@@ -2274,13 +2386,30 @@ const serverTickInterval = setInterval(() => {
             }
           }
           bot.aiDetourAngle = bestAng;
-          bot.aiDetourUntil = now + 950;
+          bot.aiDetourUntil = now + 900;
           bot.aiDetourSide = Math.sin(bestAng - moveAngle) >= 0 ? 1 : -1;
           bot.targetX = Math.max(-roamLim, Math.min(roamLim, bot.x + Math.sin(bestAng) * 8));
           bot.targetZ = Math.max(-roamLim, Math.min(roamLim, bot.z + Math.cos(bestAng) * 8));
         }
         bot.x = resolved.x;
         bot.z = resolved.z;
+
+        // Anti-corner-camp watchdog: if bot makes <1.8m net progress in 1.1s, break out toward open center lane
+        if (!bot.aiProgAt) { bot.aiProgAt = now; bot.aiProgX = bot.x; bot.aiProgZ = bot.z; }
+        else if (now - bot.aiProgAt > 1100) {
+          if (Math.hypot(bot.x - bot.aiProgX, bot.z - bot.aiProgZ) < 1.8 && !canShootEnemyBase && !bestTarget && !onAnyRamp) {
+            const escapeZ = isBaseMode && enemyBase ? (bot.z + Math.sign(enemyBase.z - bot.z) * 14) : 0;
+            const escAng = Math.atan2(0 - bot.x, escapeZ - bot.z);
+            bot.aiDetourAngle = escAng;
+            bot.aiDetourUntil = now + 1150;
+            bot.aiIgnoreLootUntil = now + 4500;
+            bot.targetX = 0;
+            bot.targetZ = Math.max(-roamLim, Math.min(roamLim, escapeZ));
+          }
+          bot.aiProgAt = now;
+          bot.aiProgX = bot.x;
+          bot.aiProgZ = bot.z;
+        }
         const groundY = getServerGroundHeight(lobby.map, bot.x, bot.y + 0.5, bot.z);
         if (isAscendMode) {
           // Ascend bots fly freely using neon foot propulsion toward elevated targets/chests/platforms
@@ -2323,25 +2452,30 @@ const serverTickInterval = setInterval(() => {
         }
       }
 
-      // 3) Smart Firing: Attackers actively focus-fire enemy Base Core when unobstructed unless enemy is close (<10m)
-      const prioritizeBase = isBaseMode && canShootEnemyBase && (isAttacker ? (!bestTarget || bestTargetDist > 10) : (!bestTarget || bestTargetDist > 18));
-      const aimAligned = Math.abs(wrapAngle(desiredYaw - bot.yaw)) < 0.38;
+      // 3) Smart Firing: Attackers actively focus-fire enemy Base Core; defenders aggressively punish balcony & ground threats
+      const prioritizeBase = isBaseMode && canShootEnemyBase && !rallyDefend && (isAttacker ? (!bestTarget || bestTargetDist > 14) : (!bestTarget || bestTargetDist > 20));
+      const aimAligned = Math.abs(wrapAngle(desiredYaw - bot.yaw)) < 0.42;
+      const baseShotCd = isBaseMode ? (320 + Math.random() * 150) : (580 + Math.random() * 260);
+      const playerShotCd = isBaseMode ? (360 + Math.random() * 190) : (720 + Math.random() * 480);
 
-      if (prioritizeBase && aimAligned && now - bot.lastShot > 580 + Math.random() * 260) {
+      if (prioritizeBase && aimAligned && now - bot.lastShot > baseShotCd) {
         bot.lastShot = now;
         io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, botEye, [baseTargetPt]));
-        applyBaseDamage(lobby, bot, enemyTeam, 18);
-      } else if (bestTarget && aimAligned && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > 720 + Math.random() * 480) {
+        const baseDmg = Math.min(38, 24 + Math.round((botWPow - 10) * 0.24));
+        applyBaseDamage(lobby, bot, enemyTeam, baseDmg);
+      } else if (bestTarget && aimAligned && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > playerShotCd) {
         bot.lastShot = now;
-        const crouchPenalty = bestTarget.crouching ? 0.65 : 1.0;
-        const baseAcc = bestTargetDist < 14 ? 0.60 : (bestTargetDist < 26 ? 0.40 : 0.24);
+        const crouchPenalty = bestTarget.crouching ? 0.72 : 1.0;
+        const baseAcc = isBaseMode
+          ? (bestTargetDist < 18 ? 0.78 : (bestTargetDist < 34 ? 0.60 : 0.42))
+          : (bestTargetDist < 14 ? 0.60 : (bestTargetDist < 26 ? 0.40 : 0.24));
         const didHit = Math.random() < (baseAcc * crouchPenalty);
-        const spread = didHit ? 0.22 : 1.85;
+        const spread = didHit ? 0.14 : 1.55;
 
         const from = botEye;
         let to = {
           x: bestTarget.x + (Math.random() - 0.5) * spread,
-          y: bestTarget.y + (bestTarget.crouching ? 0.78 : 1.25) + (Math.random() - 0.5) * (didHit ? 0.28 : 0.55),
+          y: bestTarget.y + bestTargetAimY + (Math.random() - 0.5) * (didHit ? 0.18 : 0.45),
           z: bestTarget.z + (Math.random() - 0.5) * spread
         };
         const wallHit = raycastServerWorld(lobby.map, from, to);
@@ -2353,8 +2487,10 @@ const serverTickInterval = setInterval(() => {
         io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, from, [to]));
 
         if (actualHit) {
-          const headshot = Math.random() < (bestTarget.crouching ? 0.08 : 0.16);
-          const dmg = headshot ? 24 : 13;
+          const headChance = bestTargetHeadOnly ? 0.38 : (isBaseMode ? (bestTarget.crouching ? 0.12 : 0.22) : (bestTarget.crouching ? 0.08 : 0.16));
+          const headshot = Math.random() < headChance;
+          const wBonus = Math.min(8, Math.round((botWPow - 10) * 0.14));
+          const dmg = isBaseMode ? ((headshot ? 28 : 15) + wBonus) : (headshot ? 24 : 13);
           bestTarget.hp = Math.max(0, bestTarget.hp - dmg);
           bestTarget.lastDamagedAt = now;
           bestTarget.lastAttackerId = bot.id;
