@@ -3028,7 +3028,7 @@
         { id: 'emote_crown', emoji: '👑', name: 'CROWN', cost: 60, tier: 'EPIC', desc: 'Claim the throne at #1.' },
         { id: 'emote_bolt', emoji: '⚡', name: 'HIGH VOLTAGE', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Quick Draw', desc: 'Electric speed and reflexes.' },
         { id: 'emote_trophy', emoji: '🏆', name: 'TROPHY', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Hat Trick', desc: 'Winner-exclusive championship flex.' },
-        { id: 'emote_wings', emoji: '🪽', name: 'WINGS', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Sky Dweller', desc: 'Earned by staying airborne for 2 minutes.' },
+        { id: 'emote_wings', emoji: '🪽', name: 'WINGS', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Sky Dweller', desc: 'Earned by staying airborne for 1 minute.' },
         { id: 'emote_meteor', emoji: '☄️', name: 'METEOR', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Immortal', desc: 'Ultra-rare 25 KO streak flex.' }
       ];
 
@@ -3069,7 +3069,7 @@
         { id: 'ach_siegebreaker', name: 'SIEGEBREAKER', desc: 'Deal 10,000 Base Core damage', stat: 'baseDmg', target: 10000, rewardType: 'crystal', rewardVal: 300, rewardLabel: '+300 CRYSTAL' },
         { id: 'ach_warlord', name: 'WARLORD', desc: 'Score 500 total KOs', stat: 'kos', target: 500, rewardType: 'music', rewardVal: 'apex_singularity', rewardLabel: 'MUSIC: APEX SINGULARITY' },
         { id: 'ach_immortal', name: 'IMMORTAL', desc: 'Reach a 25 KO streak', stat: 'maxStreak', target: 25, rewardType: 'emote', rewardVal: 'emote_meteor', rewardLabel: 'EMOTE: ☄️' },
-        { id: 'ach_sky_dweller', name: 'SKY DWELLER', desc: 'Stay airborne for 2 minutes (120s)', stat: 'airSeconds', target: 120, rewardType: 'emote', rewardVal: 'emote_wings', rewardLabel: 'EMOTE: 🪽' },
+        { id: 'ach_sky_dweller', name: 'SKY DWELLER', desc: 'Stay airborne for 1 minute (60s)', stat: 'airSeconds', target: 60, rewardType: 'emote', rewardVal: 'emote_wings', rewardLabel: 'EMOTE: 🪽' },
         { id: 'ach_ascended_champ', name: 'ASCENDED CHAMPION', desc: 'Win Ascend 10 times', stat: 'ascendWins', target: 10, rewardType: 'pose', rewardVal: 'seraph_wings', rewardLabel: 'POSE: SERAPH WINGS' },
         { id: 'ach_arena_god', name: 'ARENA GOD', desc: 'Win 50 matches', stat: 'wins', target: 50, rewardType: 'pose', rewardVal: 'supernova_ascension', rewardLabel: 'POSE: SUPERNOVA' }
       ];
@@ -4310,7 +4310,7 @@
 
       const layout = generateMapLayout(seed, opts);
       currentGameMode = layout.mode;
-      if (typeof syncSettingsUI === 'function') syncSettingsUI();
+      if (settingsUIReady) syncSettingsUI();
       currentMapSize = layout.mapSize;
       currentMapHalfSize = layout.halfSize;
       SPAWN_POINTS = layout.spawns;
@@ -5247,6 +5247,7 @@
     const optMusicVal = document.getElementById('opt-music-val');
     const hudControlsEl = document.getElementById('hud-controls');
 
+    var settingsUIReady = false;
     function syncSettingsUI() {
       optSens.value = settings.sens;
       optSensVal.textContent = settings.sens.toFixed(2) + 'x';
@@ -5261,6 +5262,7 @@
         : 'SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump';
       hudControlsEl.innerHTML = `${moveHint} &bull; ${airHint}<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; HOLD Z: Emotes &bull; ESC: Settings`;
     }
+    settingsUIReady = true;
     syncSettingsUI();
 
     document.getElementById('settings-panel').addEventListener('click', (e) => e.stopPropagation());
