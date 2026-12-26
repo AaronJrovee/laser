@@ -2353,22 +2353,23 @@
       },
       {
         idx: 7,
-        name: 'PLASMA MINIGUN',
-        rarity: 'LEGENDARY',
-        rarityColor: '#ffbb00',
-        ability: '2-beam rotary heavy cannon',
-        damage: 8,
-        headMult: 1.6,
-        fireRate: 78,
-        pellets: 2,
+        name: 'NEON KNIFE',
+        rarity: 'MELEE',
+        rarityColor: '#ff4488',
+        ability: 'Fast melee slash + max sprint',
+        isMelee: true,
+        damage: 48,
+        headMult: 1.56,
+        fireRate: 360,
+        pellets: 1,
         burst: 1,
-        spread: 0.048,
-        range: 40,
-        magSize: 50,
-        reloadMs: 2600,
-        knockback: 0.36,
-        speedMult: 0.86,
-        shake: 0.055
+        spread: 0.0,
+        range: 3.6,
+        magSize: 999,
+        reloadMs: 0,
+        knockback: 1.15,
+        speedMult: 1.30,
+        shake: 0.07
       },
       {
         idx: 8,
@@ -2556,10 +2557,10 @@
           playFilteredTone(290, 56, 0.24, 'sawtooth', 0.20, 1650, 140);
           playNoiseBurst(0.11, 1800, 0.16);
         } else if (weaponIdx === 7) {
-          // Plasma Minigun: deep rotary cannon thud
-          playSubPunch(128, 40, 0.10, 0.28);
-          playFilteredTone(250, 72, 0.095, 'sawtooth', 0.14, 1000, 170);
-          playNoiseBurst(0.045, 1200, 0.10);
+          // Neon Knife: deeper, weighty cyber-blade slash whoosh
+          playSubPunch(115, 42, 0.12, 0.22);
+          playNoiseBurst(0.14, 1550, 0.24, 0, 'bandpass', 1.4);
+          playFilteredTone(320, 95, 0.13, 'triangle', 0.16, 1100, 180);
         } else if (weaponIdx === 3) {
           // Vortex SMG: tight punchy sub-pulse
           playSubPunch(155, 44, 0.10, 0.26);
@@ -3575,17 +3576,60 @@
 
       const slopeLen = Math.hypot(length, yTop - yBottom);
       const slopeAngle = Math.atan2(yTop - yBottom, length);
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x161b24, metalness: 0.7, roughness: 0.35 });
       for (const side of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, slopeLen), glowMat);
+        const railGeo = axis === 'z'
+          ? new THREE.BoxGeometry(0.11, 0.10, slopeLen)
+          : new THREE.BoxGeometry(slopeLen, 0.10, 0.11);
+        const midGeo = axis === 'z'
+          ? new THREE.BoxGeometry(0.06, 0.05, slopeLen)
+          : new THREE.BoxGeometry(slopeLen, 0.05, 0.06);
+        const rail = new THREE.Mesh(railGeo, glowMat);
+        const midRail = new THREE.Mesh(midGeo, postMat);
         if (axis === 'z') {
-          rail.position.set(x + side * (width / 2 - 0.08), (yBottom + yTop) / 2 + 0.9, z);
+          const rx = x + side * (width / 2 - 0.10);
+          rail.position.set(rx, (yBottom + yTop) / 2 + 1.12, z);
           rail.rotation.x = -dir * slopeAngle;
+          midRail.position.set(rx, (yBottom + yTop) / 2 + 0.60, z);
+          midRail.rotation.x = -dir * slopeAngle;
         } else {
-          rail.position.set(x, (yBottom + yTop) / 2 + 0.9, z + side * (width / 2 - 0.08));
-          rail.rotation.y = Math.PI / 2;
-          rail.rotation.x = -dir * slopeAngle;
+          const rz = z + side * (width / 2 - 0.10);
+          rail.position.set(x, (yBottom + yTop) / 2 + 1.12, rz);
+          rail.rotation.z = dir * slopeAngle;
+          midRail.position.set(x, (yBottom + yTop) / 2 + 0.60, rz);
+          midRail.rotation.z = dir * slopeAngle;
         }
-        mapGroup.add(rail);
+        mapGroup.add(rail, midRail);
+      }
+
+      // Stepped 1.15m side railing colliders + vertical support posts (prevents walking off stairs, jumpable)
+      const railSteps = 7;
+      const rSegL = length / railSteps;
+      const rStepH = (yTop - yBottom) / railSteps;
+      const railT = 0.24;
+      for (let i = 0; i < railSteps; i++) {
+        const segY = yBottom + rStepH * (i + 0.5);
+        for (const side of [-1, 1]) {
+          if (axis === 'z') {
+            const cz = z + dir * (-length / 2 + rSegL * (i + 0.5));
+            const rx = x + side * (width / 2 - railT / 2);
+            COLLIDERS.push({ minX: rx - railT / 2, maxX: rx + railT / 2, minY: segY, maxY: segY + 1.15, minZ: cz - rSegL / 2, maxZ: cz + rSegL / 2 });
+            if (i % 2 === 0 || i === railSteps - 1) {
+              const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.12, 0.10), postMat);
+              post.position.set(x + side * (width / 2 - 0.10), segY + 0.56, cz);
+              mapGroup.add(post);
+            }
+          } else {
+            const cx = x + dir * (-length / 2 + rSegL * (i + 0.5));
+            const rz = z + side * (width / 2 - railT / 2);
+            COLLIDERS.push({ minX: cx - rSegL / 2, maxX: cx + rSegL / 2, minY: segY, maxY: segY + 1.15, minZ: rz - railT / 2, maxZ: rz + railT / 2 });
+            if (i % 2 === 0 || i === railSteps - 1) {
+              const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.12, 0.10), postMat);
+              post.position.set(cx, segY + 0.56, z + side * (width / 2 - 0.10));
+              mapGroup.add(post);
+            }
+          }
+        }
       }
 
       if (axis === 'z') {
@@ -4135,9 +4179,108 @@
       for (const st of layout.stairs) {
         addStaircase(st.x, st.z, st.width, st.length, st.yBottom, st.yTop, st.axis, st.dir, st.railColor);
       }
+      buildPlatformRailings(layout.boxes);
       buildBaseCores(layout.bases);
       buildChests();
       updateBaseHUD();
+    }
+
+    function buildPlatformRailings(boxes) {
+      const RAIL_H = 1.15;
+      const RAIL_T = 0.24;
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x161b24, metalness: 0.7, roughness: 0.35 });
+      const floorSlabs = boxes.filter(b => b.isFloor && (b.y + b.h / 2) > 2.0);
+
+      const isBlockedEdgePt = (slab, px, pz, floorTop) => {
+        for (const r of RAMPS) {
+          if (Math.abs(r.endY - floorTop) > 1.2 && Math.abs(r.startY - floorTop) > 1.2) continue;
+          if (px >= r.minX - 1.6 && px <= r.maxX + 1.6 && pz >= r.minZ - 1.6 && pz <= r.maxZ + 1.6) return true;
+        }
+        for (const o of boxes) {
+          if (o === slab) continue;
+          const oTop = o.y + o.h / 2;
+          const oBot = o.y - o.h / 2;
+          if (o.isFloor) {
+            if (Math.abs(oTop - floorTop) < 0.9 &&
+                px >= o.x - o.w / 2 - 0.6 && px <= o.x + o.w / 2 + 0.6 &&
+                pz >= o.z - o.d / 2 - 0.6 && pz <= o.z + o.d / 2 + 0.6) return true;
+          } else if (oTop > floorTop + 0.4 && oBot < floorTop + 0.6) {
+            if (px >= o.x - o.w / 2 - 0.4 && px <= o.x + o.w / 2 + 0.4 &&
+                pz >= o.z - o.d / 2 - 0.4 && pz <= o.z + o.d / 2 + 0.4) return true;
+          }
+        }
+        return false;
+      };
+
+      for (const slab of floorSlabs) {
+        const floorTop = slab.y + slab.h / 2;
+        const railCol = slab.neonColor !== null && slab.neonColor !== undefined ? slab.neonColor : 0x00ffff;
+        const railNeonMat = new THREE.MeshBasicMaterial({ color: railCol });
+        const minX = slab.x - slab.w / 2, maxX = slab.x + slab.w / 2;
+        const minZ = slab.z - slab.d / 2, maxZ = slab.z + slab.d / 2;
+        const edges = [
+          { axis: 'x', fixed: minZ + RAIL_T / 2, from: minX, to: maxX, outZ: -0.7, outX: 0 },
+          { axis: 'x', fixed: maxZ - RAIL_T / 2, from: minX, to: maxX, outZ:  0.7, outX: 0 },
+          { axis: 'z', fixed: minX + RAIL_T / 2, from: minZ, to: maxZ, outX: -0.7, outZ: 0 },
+          { axis: 'z', fixed: maxX - RAIL_T / 2, from: minZ, to: maxZ, outX:  0.7, outZ: 0 }
+        ];
+
+        for (const e of edges) {
+          const len = e.to - e.from;
+          const steps = Math.max(1, Math.round(len / 2.0));
+          const stepSize = len / steps;
+          let runStart = null;
+
+          const flushRun = (runEnd) => {
+            if (runStart === null || runEnd - runStart < 0.8) { runStart = null; return; }
+            const segLen = runEnd - runStart;
+            const segMid = (runStart + runEnd) * 0.5;
+            if (e.axis === 'x') {
+              COLLIDERS.push({ minX: runStart, maxX: runEnd, minY: floorTop, maxY: floorTop + RAIL_H, minZ: e.fixed - RAIL_T / 2, maxZ: e.fixed + RAIL_T / 2 });
+              const topBar = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.08, 0.09), railNeonMat);
+              topBar.position.set(segMid, floorTop + RAIL_H - 0.04, e.fixed);
+              const midBar = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.05, 0.06), postMat);
+              midBar.position.set(segMid, floorTop + RAIL_H * 0.52, e.fixed);
+              mapGroup.add(topBar, midBar);
+              const postCount = Math.max(2, Math.round(segLen / 3.2) + 1);
+              for (let k = 0; k < postCount; k++) {
+                const px = runStart + (k / (postCount - 1)) * segLen;
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, RAIL_H, 0.10), postMat);
+                post.position.set(px, floorTop + RAIL_H * 0.5, e.fixed);
+                mapGroup.add(post);
+              }
+            } else {
+              COLLIDERS.push({ minX: e.fixed - RAIL_T / 2, maxX: e.fixed + RAIL_T / 2, minY: floorTop, maxY: floorTop + RAIL_H, minZ: runStart, maxZ: runEnd });
+              const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, segLen), railNeonMat);
+              topBar.position.set(e.fixed, floorTop + RAIL_H - 0.04, segMid);
+              const midBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, segLen), postMat);
+              midBar.position.set(e.fixed, floorTop + RAIL_H * 0.52, segMid);
+              mapGroup.add(topBar, midBar);
+              const postCount = Math.max(2, Math.round(segLen / 3.2) + 1);
+              for (let k = 0; k < postCount; k++) {
+                const pz = runStart + (k / (postCount - 1)) * segLen;
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, RAIL_H, 0.10), postMat);
+                post.position.set(e.fixed, floorTop + RAIL_H * 0.5, pz);
+                mapGroup.add(post);
+              }
+            }
+            runStart = null;
+          };
+
+          for (let i = 0; i < steps; i++) {
+            const s0 = e.from + i * stepSize;
+            const sm = s0 + stepSize * 0.5;
+            const px = e.axis === 'x' ? sm : e.fixed + e.outX;
+            const pz = e.axis === 'z' ? sm : e.fixed + e.outZ;
+            if (isBlockedEdgePt(slab, px, pz, floorTop)) {
+              flushRun(s0);
+            } else if (runStart === null) {
+              runStart = s0;
+            }
+          }
+          flushRun(e.to);
+        }
+      }
     }
     rebuildMap(Math.floor(Math.random() * 2147483646) + 1, { mode: 'ffa', mapSize: 'medium' });
 
@@ -4181,7 +4324,10 @@
 
     function addDroppedWeaponVisual(drop, originPos = null) {
       if (droppedWeapons[drop.id]) return droppedWeapons[drop.id];
-      const w = WEAPONS[drop.weaponIdx] || WEAPONS[0];
+      const isHeart = drop.weaponIdx === -1;
+      const w = isHeart
+        ? { idx: -1, name: '+50 HP HEART', rarity: 'HEAL', rarityColor: '#ff3377' }
+        : (WEAPONS[drop.weaponIdx] || WEAPONS[0]);
       const rarityCol = new THREE.Color(w.rarityColor);
 
       const group = new THREE.Group();
@@ -4196,26 +4342,51 @@
       ring.position.y = 0.05;
       group.add(ring);
 
-      // Rotating 3D gun mesh
       const gunPivot = new THREE.Group();
-      gunPivot.position.y = 0.62;
+      gunPivot.position.y = 0.68;
 
-      const darkMat = new THREE.MeshStandardMaterial({ color: 0x12151c, metalness: 0.65, roughness: 0.35 });
-      const glowMat = new THREE.MeshBasicMaterial({ color: rarityCol });
-
-      const bodyLen = (w.idx === 4 || w.idx === 6) ? 1.15 : (w.idx === 9 ? 0.56 : ((w.idx === 2 || w.idx === 7 || w.idx === 8) ? 0.90 : 0.78));
-      const bodyW = (w.idx === 2 || w.idx === 7 || w.idx === 8) ? 0.22 : (w.idx === 9 ? 0.12 : 0.15);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, 0.18, bodyLen), darkMat);
-      const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, bodyLen * 0.55), darkMat);
-      barrel.position.set(0, 0.04, -bodyLen * 0.62);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.02, 0.04, bodyLen * 0.85), glowMat);
-      stripe.position.set(0, 0.05, 0);
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.07), glowMat);
-      tip.position.set(0, 0.04, -bodyLen * 0.9);
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, 0.14), darkMat);
-      grip.position.set(0, -0.16, bodyLen * 0.22);
-
-      gunPivot.add(body, barrel, stripe, tip, grip);
+      if (isHeart) {
+        // Vivid rotating 3D Red Healing Heart (+50 HP)
+        const heartMat = new THREE.MeshStandardMaterial({
+          color: 0xff1122,
+          emissive: 0xcc0014,
+          emissiveIntensity: 0.85,
+          roughness: 0.22,
+          metalness: 0.15
+        });
+        const hs = new THREE.Shape();
+        hs.moveTo(0, -0.34);
+        hs.bezierCurveTo(0.44, -0.02, 0.48, 0.38, 0.21, 0.38);
+        hs.bezierCurveTo(0.07, 0.38, 0, 0.25, 0, 0.18);
+        hs.bezierCurveTo(0, 0.25, -0.07, 0.38, -0.21, 0.38);
+        hs.bezierCurveTo(-0.48, 0.38, -0.44, -0.02, 0, -0.34);
+        const heartGeo = new THREE.ExtrudeGeometry(hs, {
+          depth: 0.22,
+          bevelEnabled: true,
+          bevelSegments: 3,
+          steps: 1,
+          bevelSize: 0.05,
+          bevelThickness: 0.05
+        });
+        heartGeo.center();
+        const heartMesh = new THREE.Mesh(heartGeo, heartMat);
+        gunPivot.add(heartMesh);
+      } else {
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x12151c, metalness: 0.65, roughness: 0.35 });
+        const glowMat = new THREE.MeshBasicMaterial({ color: rarityCol });
+        const bodyLen = (w.idx === 4 || w.idx === 6) ? 1.15 : (w.idx === 9 ? 0.56 : ((w.idx === 2 || w.idx === 8) ? 0.90 : 0.78));
+        const bodyW = (w.idx === 2 || w.idx === 8) ? 0.22 : (w.idx === 9 ? 0.12 : 0.15);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, 0.18, bodyLen), darkMat);
+        const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, bodyLen * 0.55), darkMat);
+        barrel.position.set(0, 0.04, -bodyLen * 0.62);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.02, 0.04, bodyLen * 0.85), glowMat);
+        stripe.position.set(0, 0.05, 0);
+        const tip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.07), glowMat);
+        tip.position.set(0, 0.04, -bodyLen * 0.9);
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, 0.14), darkMat);
+        grip.position.set(0, -0.16, bodyLen * 0.22);
+        gunPivot.add(body, barrel, stripe, tip, grip);
+      }
       group.add(gunPivot);
 
       const labelSprite = createWeaponLabelSprite(w);
@@ -4246,9 +4417,10 @@
       const clampedX = Math.max(-57.5, Math.min(57.5, x));
       const clampedZ = Math.max(-57.5, Math.min(57.5, z));
       const groundY = getGroundHeight(clampedX, y + 0.6, clampedZ);
+      const safeIdx = Number(weaponIdx) === -1 ? -1 : Math.max(0, Math.min(WEAPONS.length - 1, Number(weaponIdx) || 0));
       const drop = {
         id: `offline_drop_${offlineDropSeq++}`,
-        weaponIdx: Math.max(0, Math.min(WEAPONS.length - 1, weaponIdx || 0)),
+        weaponIdx: safeIdx,
         x: clampedX,
         y: groundY,
         z: clampedZ,
@@ -4344,20 +4516,15 @@
         addBox(0.145, 0.03, 0.42, gunRarityMat, 0, 0.03, -0.10);
         addBox(0.07, 0.07, 0.05, gunAccentMat, 0, 0.035, -0.84);
       } else if (wIdx === 7) {
-        // Plasma Minigun: heavy 6-barrel rotating Gatling cannon + ammo drum + gold plasma core
-        gunTip.position.set(0, 0.01, -0.80);
-        addBox(0.22, 0.20, 0.46, gunBodyMat, 0, -0.02, 0.06);
-        addCyl(0.10, 0.10, 0.22, 12, gunDarkMat, 0, -0.14, -0.02);
-        addBox(0.24, 0.035, 0.36, gunRarityMat, 0, 0.09, 0.04);
-        gunSpinCluster = new THREE.Group();
-        gunSpinCluster.position.set(0, 0.01, -0.48);
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2;
-          addCyl(0.018, 0.018, 0.62, 6, gunDarkMat, Math.cos(a) * 0.058, Math.sin(a) * 0.058, 0, gunSpinCluster);
-        }
-        addCyl(0.082, 0.082, 0.05, 12, gunRarityMat, 0, 0, -0.18, gunSpinCluster);
-        addCyl(0.082, 0.082, 0.05, 12, gunAccentMat, 0, 0, -0.30, gunSpinCluster);
-        gunModelRoot.add(gunSpinCluster);
+        // Neon Knife: sleek cybernetic energy blade + tactical hilt + guard
+        gunTip.position.set(0, 0.02, -0.45);
+        addBox(0.042, 0.048, 0.20, gunDarkMat, 0, -0.04, 0.12);
+        addBox(0.11, 0.032, 0.035, gunBodyMat, 0, -0.02, 0.01);
+        addBox(0.018, 0.068, 0.36, gunBodyMat, 0, 0.01, -0.18);
+        addBox(0.022, 0.020, 0.38, gunRarityMat, 0, 0.044, -0.19);
+        addBox(0.022, 0.016, 0.34, gunAccentMat, 0, -0.022, -0.17);
+        const tipBlade = addBox(0.018, 0.048, 0.10, gunRarityMat, 0, 0.018, -0.40);
+        tipBlade.rotation.x = 0.25;
       } else if (wIdx === 8) {
         // Arc Shredder: bulky wide shock-cannon with twin arc prongs & side plasma cells
         gunTip.position.set(0, 0.02, -0.68);
@@ -5024,6 +5191,7 @@
     function startReload() {
       if (localPlayer.dead || !isPlaying || isPaused || localPlayer.reloading) return;
       const w = localPlayer.weapon;
+      if (w.isMelee) return;
       const curAmmo = localPlayer.ammoByWeapon[w.idx] ?? w.magSize;
       if (curAmmo >= w.magSize) return;
       clearBurstTimers();
@@ -5038,7 +5206,7 @@
       updateHUD();
     }
 
-    const WEAPON_POWER = [10, 25, 55, 35, 80, 40, 60, 90, 85, 20];
+    const WEAPON_POWER = [10, 25, 55, 35, 80, 40, 60, 5, 85, 20];
     function pickBestWeapon(inv) {
       if (!Array.isArray(inv) || inv.length === 0) return 0;
       let best = inv[0], bestPow = WEAPON_POWER[best] || 0;
@@ -5057,6 +5225,7 @@
         localPlayer.inventory = inv.slice();
       }
       if (!localPlayer.inventory.includes(0)) localPlayer.inventory.unshift(0);
+      if (!localPlayer.inventory.includes(7)) localPlayer.inventory.splice(1, 0, 7);
       const safeIdx = Math.max(0, Math.min(WEAPONS.length - 1, idx || 0));
       if (!localPlayer.inventory.includes(safeIdx)) localPlayer.inventory.push(safeIdx);
       for (const wId of localPlayer.inventory) {
@@ -5577,14 +5746,20 @@
 
       const ammoEl = document.getElementById('ammo-text');
       const hintEl = document.getElementById('reload-hint');
-      ammoEl.textContent = `${curAmmo} / ${w.magSize}`;
-      ammoEl.classList.toggle('low', curAmmo <= Math.max(1, Math.floor(w.magSize * 0.25)));
-      if (localPlayer.reloading) {
-        hintEl.textContent = 'RELOADING...';
-      } else if (curAmmo < w.magSize && curAmmo <= Math.max(2, Math.floor(w.magSize * 0.3))) {
-        hintEl.textContent = '[R] RELOAD';
+      if (w.isMelee) {
+        ammoEl.textContent = 'MELEE';
+        ammoEl.classList.remove('low');
+        hintEl.textContent = 'SLASH';
       } else {
-        hintEl.textContent = `${(w.reloadMs / 1000).toFixed(1)}s RLD`;
+        ammoEl.textContent = `${curAmmo} / ${w.magSize}`;
+        ammoEl.classList.toggle('low', curAmmo <= Math.max(1, Math.floor(w.magSize * 0.25)));
+        if (localPlayer.reloading) {
+          hintEl.textContent = 'RELOADING...';
+        } else if (curAmmo < w.magSize && curAmmo <= Math.max(2, Math.floor(w.magSize * 0.3))) {
+          hintEl.textContent = '[R] RELOAD';
+        } else {
+          hintEl.textContent = `${(w.reloadMs / 1000).toFixed(1)}s RLD`;
+        }
       }
 
       // Multi-weapon inventory hotbar
@@ -5648,24 +5823,24 @@
     }
 
     function rollOfflineChestWeapon(highTier) {
+      // Chance to spawn a +50 HP Healing Heart (-1) instead of a gun
+      if (Math.random() < (highTier ? 0.18 : 0.25)) return -1;
       if (highTier) {
         const r = Math.random();
-        if (r < 0.22) return 6; // Solar DMR (Epic)
-        if (r < 0.44) return 2; // Nova Scatter (Epic)
-        if (r < 0.64) return 4; // Hyper Railgun (Legendary)
-        if (r < 0.84) return 8; // Arc Shredder (Legendary)
-        return 7;               // Plasma Minigun (Legendary - 16%)
+        if (r < 0.27) return 6; // Solar DMR (Epic)
+        if (r < 0.54) return 2; // Nova Scatter (Epic)
+        if (r < 0.77) return 4; // Hyper Railgun (Legendary)
+        return 8;               // Arc Shredder (Legendary)
       }
       const r = Math.random();
-      if (r < 0.16) return 9; // Ion Pistol (Uncommon)
-      if (r < 0.32) return 1; // Twin Striker (Uncommon)
-      if (r < 0.48) return 3; // Vortex SMG (Rare)
-      if (r < 0.64) return 5; // Triple Pulse (Rare)
-      if (r < 0.76) return 2; // Nova Scatter (Epic)
-      if (r < 0.87) return 6; // Solar DMR (Epic)
-      if (r < 0.92) return 4; // Hyper Railgun (Legendary - 5%)
-      if (r < 0.96) return 8; // Arc Shredder (Legendary - 4%)
-      return 7;               // Plasma Minigun (Legendary - 4%)
+      if (r < 0.17) return 9; // Ion Pistol (Uncommon)
+      if (r < 0.34) return 1; // Twin Striker (Rare)
+      if (r < 0.51) return 3; // Vortex SMG (Rare)
+      if (r < 0.67) return 5; // Triple Pulse (Rare)
+      if (r < 0.79) return 2; // Nova Scatter (Epic)
+      if (r < 0.90) return 6; // Solar DMR (Epic)
+      if (r < 0.95) return 4; // Hyper Railgun (Legendary - 5%)
+      return 8;               // Arc Shredder (Legendary - 5%)
     }
 
     function triggerOpenChest(ch) {
@@ -5679,10 +5854,9 @@
 
       if (mode === 'online' && socket) {
         socket.emit('oc', ch.data.id);
-        showBanner('CHEST OPENED! Walk over the dropped weapon to collect', '#ffdd44');
+        showBanner('CHEST OPENED! Walk over the drop to collect', '#ffdd44');
       } else {
         const rolledIdx = rollOfflineChestWeapon(ch.data.highTier);
-        const chosen = WEAPONS[rolledIdx];
         spawnOfflineDroppedWeapon(
           rolledIdx,
           ch.data.dropX,
@@ -5690,7 +5864,12 @@
           ch.data.dropZ,
           { x: ch.data.x, y: ch.data.y + 0.9, z: ch.data.z }
         );
-        showBanner(`CHEST DROPPED: ${chosen.name} (${chosen.rarity})`, chosen.rarityColor);
+        if (rolledIdx === -1) {
+          showBanner('CHEST DROPPED: +50 HP HEALING HEART', '#ff3377');
+        } else {
+          const chosen = WEAPONS[rolledIdx];
+          showBanner(`CHEST DROPPED: ${chosen.name} (${chosen.rarity})`, chosen.rarityColor);
+        }
       }
     }
 
@@ -5698,7 +5877,12 @@
 
     function collectDroppedWeapon(dropData) {
       if (!dropData || localPlayer.dead) return false;
-      if (localPlayer.inventory.includes(dropData.weaponIdx)) return false;
+      const isHeart = dropData.weaponIdx === -1;
+      if (isHeart) {
+        if (localPlayer.hp >= localPlayer.maxHp) return false;
+      } else if (localPlayer.inventory.includes(dropData.weaponIdx)) {
+        return false;
+      }
 
       if (mode === 'online' && socket) {
         const now = performance.now();
@@ -5709,9 +5893,22 @@
         return true;
       }
 
-      const newIdx = dropData.weaponIdx;
       const dx = dropData.x, dy = dropData.y, dz = dropData.z;
       removeDroppedWeaponVisual(dropData.id);
+      if (isHeart) {
+        const before = localPlayer.hp;
+        localPlayer.hp = Math.min(localPlayer.maxHp, localPlayer.hp + 50);
+        const gained = Math.round(localPlayer.hp - before);
+        spawnSparkBurst(dx, dy + 0.7, dz, '#ff3377', 16, 3.4, 4.0, 0.08, 0.45, 1.6);
+        spawnShockwaveRing(dx, dy + 0.15, dz, '#ff3377', 0.25, 2.0, 0.32, true);
+        SFX.pickup();
+        triggerFlash('#ff3377', 0.24);
+        showBanner(`+${gained} HP HEALED!`, '#ff4488');
+        updateHUD();
+        return true;
+      }
+
+      const newIdx = dropData.weaponIdx;
       localPlayer.inventory.push(newIdx);
       const bestIdx = pickBestWeapon(localPlayer.inventory);
       setLocalWeapon(bestIdx);
@@ -5811,19 +6008,23 @@
 
     function fireSingleVolley(w) {
       if (localPlayer.dead || isPaused || !isPlaying || localPlayer.weaponIdx !== w.idx) return;
-      const curAmmo = localPlayer.ammoByWeapon[w.idx] ?? w.magSize;
-      if (curAmmo <= 0) {
-        startReload();
-        return;
+      if (!w.isMelee) {
+        const curAmmo = localPlayer.ammoByWeapon[w.idx] ?? w.magSize;
+        if (curAmmo <= 0) {
+          startReload();
+          return;
+        }
+        localPlayer.ammoByWeapon[w.idx] = curAmmo - 1;
+        updateHUD();
       }
-      localPlayer.ammoByWeapon[w.idx] = curAmmo - 1;
-      updateHUD();
 
-      gunRecoil = Math.min(0.22, gunRecoil + 0.12);
+      gunRecoil = w.isMelee ? 0.32 : Math.min(0.22, gunRecoil + 0.12);
       shakeIntensity = Math.max(shakeIntensity, w.shake);
       SFX.shoot(w.idx);
-      triggerLocalMuzzleFlash(w.idx, localPlayer.color);
-      triggerFlash(localPlayer.color, 0.08);
+      if (!w.isMelee) {
+        triggerLocalMuzzleFlash(w.idx, localPlayer.color);
+        triggerFlash(localPlayer.color, 0.08);
+      }
 
       const muzzlePos = new THREE.Vector3();
       gunTip.getWorldPosition(muzzlePos);
@@ -5917,14 +6118,16 @@
           }
         }
 
-        spawnLaserBeam(muzzlePos, endPoint, localPlayer.color, true);
-        if (mode === 'online' && socket) {
-          onlineEndpoints.push(endPoint);
+        if (!w.isMelee) {
+          spawnLaserBeam(muzzlePos, endPoint, localPlayer.color, true);
+          if (mode === 'online' && socket) {
+            onlineEndpoints.push(endPoint);
+          }
         }
       }
 
       // Send ALL pellets in ONE compact binary packet (0.1u precision)
-      if (mode === 'online' && socket && onlineEndpoints.length > 0) {
+      if (!w.isMelee && mode === 'online' && socket && onlineEndpoints.length > 0) {
         const arr = new Int16Array(3 + onlineEndpoints.length * 3);
         arr[0] = Math.round(muzzlePos.x * 10);
         arr[1] = Math.round(muzzlePos.y * 10);
@@ -5938,8 +6141,8 @@
         socket.emit('b', arr.buffer);
       }
 
-      // Auto-reload when magazine hits 0
-      if ((localPlayer.ammoByWeapon[w.idx] ?? 0) <= 0) {
+      // Auto-reload when magazine hits 0 (skip for melee knife)
+      if (!w.isMelee && (localPlayer.ammoByWeapon[w.idx] ?? 0) <= 0) {
         startReload();
       }
     }
@@ -6052,6 +6255,21 @@
 
     const TURN_SPEED = 2.4;
     const stanceBadgeEl = document.getElementById('stance-badge');
+
+    // Sub-stepped swept horizontal movement so high-speed knockback can NEVER tunnel through walls
+    function moveWithCollision(fromX, y, fromZ, toX, toZ, r = 0.55, height = 1.8) {
+      const dx = toX - fromX;
+      const dz = toZ - fromZ;
+      const dist = Math.hypot(dx, dz);
+      const steps = Math.max(1, Math.ceil(dist / 0.25));
+      let cx = fromX, cz = fromZ;
+      for (let i = 0; i < steps; i++) {
+        const res = resolveHorizontalCollision(cx + dx / steps, y, cz + dz / steps, r, height);
+        cx = res.x;
+        cz = res.z;
+      }
+      return { x: cx, z: cz };
+    }
 
     function updateLocalPhysics(dt) {
       if (localPlayer.dead) return;
@@ -6179,14 +6397,14 @@
       // Gravity
       localPlayer.vy -= 26 * dt;
 
-      // Smooth circle-vs-AABB depenetration (smaller hitbox when crouching/rolling)
+      // Sub-stepped circle-vs-AABB depenetration (prevents knockback/roll wall tunneling!)
       const colRadius = localPlayer.crouching ? 0.46 : 0.55;
       const colHeight = localPlayer.crouching ? 1.15 : 1.8;
       const rawX = localPlayer.x + localPlayer.vx * dt;
       const rawZ = localPlayer.z + localPlayer.vz * dt;
-      const res = resolveHorizontalCollision(rawX, localPlayer.y, rawZ, colRadius, colHeight);
-      if (Math.abs(res.x - rawX) > 0.02) localPlayer.vx *= 0.2;
-      if (Math.abs(res.z - rawZ) > 0.02) localPlayer.vz *= 0.2;
+      const res = moveWithCollision(localPlayer.x, localPlayer.y, localPlayer.z, rawX, rawZ, colRadius, colHeight);
+      if (Math.abs(res.x - rawX) > 0.02) localPlayer.vx = 0;
+      if (Math.abs(res.z - rawZ) > 0.02) localPlayer.vz = 0;
       localPlayer.x = res.x;
       localPlayer.z = res.z;
 
@@ -6247,9 +6465,14 @@
       SFX.hitUser(isHead);
 
       if (knockback) {
-        localPlayer.vx += knockback.x * 20;
-        localPlayer.vy += (knockback.y || 0.25) * 10;
-        localPlayer.vz += knockback.z * 20;
+        localPlayer.vx += knockback.x * 16;
+        localPlayer.vy += (knockback.y || 0.25) * 9;
+        localPlayer.vz += knockback.z * 16;
+        const hSpd = Math.hypot(localPlayer.vx, localPlayer.vz);
+        if (hSpd > 22) {
+          localPlayer.vx = (localPlayer.vx / hSpd) * 22;
+          localPlayer.vz = (localPlayer.vz / hSpd) * 22;
+        }
       }
 
       if (isFall) showBanner(`FALL DAMAGE -${dmg}`, '#ff4444');
@@ -6453,10 +6676,10 @@
       const armR = makeArm(1);
       bodyPivot.add(armL, armR);
 
-      // Left & Right Leg hip pivots
+      // Left & Right Leg hip pivots — parented directly to bodyPivot so legs NEVER detach from torso!
       function makeLeg(side) {
         const pivot = new THREE.Group();
-        pivot.position.set(side * 0.24, 0.85, 0);
+        pivot.position.set(side * 0.24, 0, 0);
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.85, 0.35), armorMat);
         leg.position.y = -0.425;
         const shinGlow = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.37), neonMat);
@@ -6466,7 +6689,7 @@
       }
       const legL = makeLeg(-1);
       const legR = makeLeg(1);
-      root.add(legL, legR);
+      bodyPivot.add(legL, legR);
 
       // Floating celebratory neon sparks orbiting the podium
       const sparks = [];
@@ -6793,7 +7016,7 @@
         takeLocalDamage(dmg, knockback, false, headshot);
       } else {
         if (knockback) {
-          const pushed = resolveHorizontalCollision(victim.x + knockback.x * 2.8, victim.y, victim.z + knockback.z * 2.8, 0.55);
+          const pushed = moveWithCollision(victim.x, victim.y, victim.z, victim.x + knockback.x * 2.8, victim.z + knockback.z * 2.8, 0.55);
           victim.x = pushed.x;
           victim.z = pushed.z;
         }
@@ -6811,8 +7034,8 @@
       if (attacker) { attacker.score += 100; attacker.kos += 1; }
       SFX.ko();
 
-      // KO drops ALL collected weapons EXCEPT the basic weapon (idx 0)
-      const extraWeapons = (victim.inventory || []).filter(w => w !== 0);
+      // KO drops ALL collected weapons EXCEPT basic gun (0) and melee knife (7)
+      const extraWeapons = (victim.inventory || []).filter(w => w !== 0 && w !== 7);
       extraWeapons.forEach((wIdx, idx) => {
         const spreadAng = (idx / Math.max(1, extraWeapons.length)) * Math.PI * 2;
         const rad = extraWeapons.length > 1 ? 1.1 : 0;
@@ -6824,7 +7047,7 @@
           { x: victim.x, y: victim.y + 1.1, z: victim.z }
         );
       });
-      victim.inventory = [0];
+      victim.inventory = [0, 7];
       victim.weaponIdx = 0;
 
       addKillFeed(`${attacker ? attacker.name : 'GRAVITY'} KO'd ${victim.name}${headshot ? ' [HEADSHOT]' : ''}`);
@@ -6873,12 +7096,12 @@
         victim.x = sp.x; victim.y = sp.y; victim.z = sp.z;
         victim.hp = victim.maxHp; victim.dead = false;
         victim.weaponIdx = 0;
-        victim.inventory = [0];
+        victim.inventory = [0, 7];
         if (victim.id === localPlayer.id) {
           localPlayer.vx = localPlayer.vy = localPlayer.vz = 0;
           localPlayer.peakY = sp.y;
           endLocalKO();
-          setLocalWeapon(0, [0], true);
+          setLocalWeapon(0, [0, 7], true);
         } else if (entities[victim.id]) {
           entities[victim.id].group.position.set(sp.x, sp.y, sp.z);
           resetEntityVisual(entities[victim.id]);
@@ -7086,8 +7309,18 @@
           if (!Array.isArray(bot.inventory)) bot.inventory = [0];
           for (const dropId of Object.keys(droppedWeapons)) {
             const d = droppedWeapons[dropId].data;
+            if (d.weaponIdx === -1) {
+              if (bot.hp < bot.maxHp * 0.85) {
+                const dist3 = Math.hypot(d.x - bot.x, d.y - bot.y, d.z - bot.z);
+                if (dist3 < 24) {
+                  const sc = (bot.maxHp - bot.hp) * 1.6 - dist3;
+                  if (sc > bestLootScore) { bestLootScore = sc; lootDrop = d; }
+                }
+              }
+              continue;
+            }
             const pow = WEAPON_POWER[d.weaponIdx] || 0;
-            if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && pow > botWPow) {
+            if (d.weaponIdx !== 0 && d.weaponIdx !== 7 && !bot.inventory.includes(d.weaponIdx) && pow > botWPow) {
               const dist3 = Math.hypot(d.x - bot.x, d.y - bot.y, d.z - bot.z);
               if (dist3 < (isBaseMode ? 22 : 30)) {
                 const sc = pow * 1.4 - dist3;
@@ -7209,8 +7442,18 @@
         }
         for (const dropId of Object.keys(droppedWeapons)) {
           const d = droppedWeapons[dropId].data;
-          if (!Array.isArray(bot.inventory)) bot.inventory = [0];
-          if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.4) {
+          if (!Array.isArray(bot.inventory)) bot.inventory = [0, 7];
+          if (Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) >= 2.4) continue;
+          if (d.weaponIdx === -1) {
+            if (bot.hp < bot.maxHp) {
+              bot.hp = Math.min(bot.maxHp, bot.hp + 50);
+              removeDroppedWeaponVisual(dropId);
+              drawEntityHP(entities[id]);
+              break;
+            }
+            continue;
+          }
+          if (d.weaponIdx !== 0 && d.weaponIdx !== 7 && !bot.inventory.includes(d.weaponIdx)) {
             bot.inventory.push(d.weaponIdx);
             bot.weaponIdx = pickBestWeapon(bot.inventory);
             removeDroppedWeaponVisual(dropId);
@@ -7849,6 +8092,18 @@
         removeDroppedWeaponVisual(dropId);
       });
 
+      socket.on('he', (newHp) => {
+        const before = localPlayer.hp;
+        localPlayer.hp = Math.min(localPlayer.maxHp, Number(newHp) || localPlayer.hp);
+        const gained = Math.max(0, Math.round(localPlayer.hp - before));
+        spawnSparkBurst(localPlayer.x, localPlayer.y + 0.8, localPlayer.z, '#ff3377', 16, 3.4, 4.0, 0.08, 0.45, 1.6);
+        spawnShockwaveRing(localPlayer.x, localPlayer.y + 0.15, localPlayer.z, '#ff3377', 0.25, 2.0, 0.32, true);
+        SFX.pickup();
+        triggerFlash('#ff3377', 0.24);
+        showBanner(`+${gained} HP HEALED!`, '#ff4488');
+        updateHUD();
+      });
+
       socket.on('we', (info) => {
         const equipIdx = info[0];
         const inv = Array.isArray(info[1]) ? info[1] : [0, equipIdx];
@@ -8116,121 +8371,128 @@
         aL.rotation.set(0, 0, 0); aR.rotation.set(0, 0, 0);
         lL.rotation.set(0, 0, 0); lR.rotation.set(0, 0, 0);
 
+        // Note on rig axes: Left limbs (x < 0) swing OUTWARD with NEGATIVE z; Right limbs (x > 0) swing OUTWARD with POSITIVE z.
         if (activePose === 'cyber_shuffle') {
-          const beat = Math.sin(p * 5.2);
-          const hop = Math.abs(Math.sin(p * 5.2));
-          bp.position.set(Math.sin(p * 2.6) * 0.28, 0.85 + hop * 0.14, 0);
-          bp.rotation.y = beat * 0.35;
-          bp.rotation.z = beat * 0.1;
-          hp.rotation.y = -beat * 0.25;
-          hp.rotation.x = Math.sin(p * 10.4) * 0.08;
-          aL.rotation.x = -0.9 + beat * 0.7; aL.rotation.z = 0.45;
-          aR.rotation.x = -0.9 - beat * 0.7; aR.rotation.z = -0.45;
-          lL.rotation.x = beat * 0.55; lR.rotation.x = -beat * 0.55;
+          const beat = Math.sin(p * 4.8);
+          const bounce = Math.abs(Math.sin(p * 4.8));
+          bp.position.set(Math.sin(p * 2.4) * 0.22, 0.85 + bounce * 0.08, 0);
+          bp.rotation.y = beat * 0.24;
+          bp.rotation.z = -beat * 0.06;
+          hp.rotation.y = -beat * 0.18;
+          hp.rotation.x = Math.sin(p * 9.6) * 0.06;
+          aL.rotation.x = -0.55 + beat * 0.45; aL.rotation.z = -0.22;
+          aR.rotation.x = -0.55 - beat * 0.45; aR.rotation.z = 0.22;
+          lL.rotation.x = beat * 0.38; lL.rotation.z = -0.08;
+          lR.rotation.x = -beat * 0.38; lR.rotation.z = 0.08;
         } else if (activePose === 'victory_wave') {
-          const pump = Math.sin(p * 6.0);
-          bp.position.y = 0.85 + Math.abs(Math.sin(p * 3.0)) * 0.1;
-          bp.rotation.y = 0.18 + Math.sin(p * 1.5) * 0.12;
-          hp.rotation.x = -0.08 + Math.sin(p * 6.0) * 0.07;
-          aL.rotation.x = -2.45 + pump * 0.35; aL.rotation.z = 0.35 + pump * 0.22;
-          aR.rotation.x = -1.55 + Math.sin(p * 3.0) * 0.12; aR.rotation.z = -0.25;
-          lL.rotation.x = -0.14; lL.rotation.z = 0.14;
-          lR.rotation.x = 0.14; lR.rotation.z = -0.14;
+          const wave = Math.sin(p * 5.2);
+          bp.position.y = 0.85 + Math.abs(Math.sin(p * 2.6)) * 0.06;
+          bp.rotation.y = 0.16 + Math.sin(p * 1.3) * 0.08;
+          hp.rotation.x = -0.06 + Math.sin(p * 2.6) * 0.04;
+          aL.rotation.x = -2.45 + wave * 0.16; aL.rotation.z = -0.35 + wave * 0.18;
+          aR.rotation.x = -1.35 + breath * 0.05; aR.rotation.z = 0.18;
+          lL.rotation.x = -0.10; lL.rotation.z = -0.10;
+          lR.rotation.x = 0.10; lR.rotation.z = 0.10;
         } else if (activePose === 'backflip_spin') {
-          const cyc = (p % 2.2) / 2.2;
-          if (cyc < 0.55) {
-            const u = cyc / 0.55;
+          const cyc = (p % 2.4) / 2.4;
+          if (cyc < 0.50) {
+            const u = cyc / 0.50;
             const arc = Math.sin(u * Math.PI);
-            bp.position.y = 0.85 + arc * 1.05;
+            bp.position.y = 0.85 + arc * 0.95;
             bp.rotation.x = -u * Math.PI * 2;
-            bp.rotation.y = u * Math.PI * 2;
-            aL.rotation.x = -1.6; aL.rotation.z = 0.6;
-            aR.rotation.x = -1.6; aR.rotation.z = -0.6;
-            lL.rotation.x = 0.65; lR.rotation.x = 0.65;
+            aL.rotation.x = -1.25; aL.rotation.z = -0.38;
+            aR.rotation.x = -1.25; aR.rotation.z = 0.38;
+            lL.rotation.x = 0.45; lL.rotation.z = -0.08;
+            lR.rotation.x = 0.45; lR.rotation.z = 0.08;
           } else {
-            bp.position.y = 0.85 + Math.sin(p * 4) * 0.04;
-            bp.rotation.y = 0.25;
-            aL.rotation.x = -2.1; aL.rotation.z = 0.5;
-            aR.rotation.x = -1.7; aR.rotation.z = -0.3;
-            lL.rotation.z = 0.18; lR.rotation.z = -0.18;
+            // Clean superhero landing & recovery stance
+            const settle = Math.sin(Math.min(1, (cyc - 0.50) / 0.25) * Math.PI);
+            bp.position.y = 0.85 - settle * 0.12 + breath * 0.015;
+            bp.rotation.y = 0.24;
+            bp.rotation.x = settle * 0.12;
+            aL.rotation.x = -0.35; aL.rotation.z = -0.28;
+            aR.rotation.x = -1.55; aR.rotation.z = 0.20;
+            lL.rotation.x = -0.18; lL.rotation.z = -0.14;
+            lR.rotation.x = 0.16; lR.rotation.z = 0.14;
           }
         } else if (activePose === 'neon_breakdance') {
-          bp.position.set(Math.cos(p * 3.4) * 0.22, 0.82 + Math.abs(Math.sin(p * 6.8)) * 0.24, Math.sin(p * 3.4) * 0.15);
-          bp.rotation.y = p * 3.8;
-          bp.rotation.x = Math.sin(p * 3.4) * 0.35;
-          bp.rotation.z = Math.cos(p * 3.4) * 0.28;
-          aL.rotation.x = -2.2 + Math.sin(p * 7.6) * 0.8; aL.rotation.z = 0.9;
-          aR.rotation.x = -1.8 + Math.cos(p * 7.6) * 0.8; aR.rotation.z = -0.9;
-          lL.rotation.x = Math.sin(p * 7.6) * 0.85; lL.rotation.z = 0.35;
-          lR.rotation.x = -Math.sin(p * 7.6) * 0.85; lR.rotation.z = -0.35;
+          const hop = Math.abs(Math.sin(p * 4.5));
+          bp.position.set(Math.cos(p * 2.25) * 0.16, 0.85 + hop * 0.16, Math.sin(p * 2.25) * 0.12);
+          bp.rotation.y = p * 2.8;
+          bp.rotation.x = 0.14 * Math.sin(p * 2.25);
+          aL.rotation.x = -1.4 + Math.sin(p * 5.6) * 0.55; aL.rotation.z = -0.55;
+          aR.rotation.x = -1.4 + Math.cos(p * 5.6) * 0.55; aR.rotation.z = 0.55;
+          lL.rotation.x = Math.sin(p * 5.6) * 0.48; lL.rotation.z = -0.16;
+          lR.rotation.x = -Math.sin(p * 5.6) * 0.48; lR.rotation.z = 0.16;
         } else if (activePose === 'laser_salute') {
-          bp.position.y = 0.85 + breath * 0.015;
-          bp.rotation.y = -0.22 + Math.sin(p * 0.9) * 0.06;
-          hp.rotation.y = 0.2;
-          hp.rotation.x = -0.05;
-          aL.rotation.x = -2.05; aL.rotation.z = -0.35; aL.rotation.y = 0.4;
-          aR.rotation.x = -1.05 + Math.sin(p * 1.8) * 0.06; aR.rotation.z = -0.1; aR.rotation.y = 0.35;
-          lL.rotation.x = -0.1; lL.rotation.z = 0.1;
-          lR.rotation.x = 0.1; lR.rotation.z = -0.1;
+          bp.position.y = 0.85 + breath * 0.014;
+          bp.rotation.y = -0.18 + Math.sin(p * 0.8) * 0.05;
+          hp.rotation.y = 0.16;
+          hp.rotation.x = -0.04;
+          aL.rotation.x = -2.15; aL.rotation.z = -0.26; aL.rotation.y = -0.28;
+          aR.rotation.x = -1.15 + breath * 0.03; aR.rotation.z = 0.18; aR.rotation.y = -0.18;
+          lL.rotation.x = -0.08; lL.rotation.z = -0.08;
+          lR.rotation.x = 0.08; lR.rotation.z = 0.08;
         } else if (activePose === 'levitation_nova') {
-          bp.position.y = 1.42 + Math.sin(p * 2.4) * 0.22;
-          bp.rotation.y = p * 0.95;
-          bp.rotation.x = -0.14 + Math.sin(p * 2.4) * 0.06;
-          hp.rotation.x = -0.12;
-          aL.rotation.x = -0.5; aL.rotation.z = 1.15 + Math.sin(p * 3.0) * 0.15;
-          aR.rotation.x = -0.7; aR.rotation.z = -1.15 - Math.sin(p * 3.0) * 0.15;
-          lL.rotation.x = 0.28 + Math.sin(p * 2.4) * 0.08; lL.rotation.z = 0.12;
-          lR.rotation.x = -0.15 - Math.sin(p * 2.4) * 0.08; lR.rotation.z = -0.12;
+          bp.position.y = 1.32 + Math.sin(p * 2.2) * 0.18;
+          bp.rotation.y = p * 0.75;
+          bp.rotation.x = -0.10 + Math.sin(p * 2.2) * 0.04;
+          hp.rotation.x = -0.08;
+          aL.rotation.x = -0.35; aL.rotation.z = -0.78 - Math.sin(p * 2.8) * 0.10;
+          aR.rotation.x = -0.50; aR.rotation.z = 0.78 + Math.sin(p * 2.8) * 0.10;
+          lL.rotation.x = 0.22 + Math.sin(p * 2.2) * 0.06; lL.rotation.z = -0.10;
+          lR.rotation.x = -0.10 - Math.sin(p * 2.2) * 0.06; lR.rotation.z = 0.10;
         } else if (activePose === 'shadow_kneel') {
-          bp.position.y = 0.52 + breath * 0.015;
-          bp.rotation.y = 0.42;
-          bp.rotation.x = 0.22;
-          hp.rotation.y = -0.35 + Math.sin(p * 1.1) * 0.22;
-          hp.rotation.x = -0.16;
-          aL.rotation.x = -0.85; aL.rotation.z = 0.35;
-          aR.rotation.x = -1.35 + breath * 0.03; aR.rotation.z = -0.25;
-          lL.rotation.x = -1.05; lL.rotation.z = 0.15;
-          lR.rotation.x = 0.95; lR.rotation.z = -0.15;
+          bp.position.y = 0.68 + breath * 0.012;
+          bp.rotation.y = 0.36;
+          bp.rotation.x = 0.14;
+          hp.rotation.y = -0.28 + Math.sin(p * 0.9) * 0.18;
+          hp.rotation.x = -0.10;
+          aL.rotation.x = -0.55; aL.rotation.z = -0.24;
+          aR.rotation.x = -1.25 + breath * 0.02; aR.rotation.z = 0.18;
+          lL.rotation.x = -0.55; lL.rotation.z = -0.14;
+          lR.rotation.x = 0.48; lR.rotation.z = 0.14;
         } else if (activePose === 'starlight_spin') {
-          bp.position.y = 1.52 + Math.sin(p * 3.2) * 0.26;
-          bp.rotation.y = p * 2.6;
-          bp.rotation.z = Math.sin(p * 2.2) * 0.16;
-          hp.rotation.x = -0.18;
-          aL.rotation.x = -2.35; aL.rotation.z = 0.85 + Math.sin(p * 4.0) * 0.2;
-          aR.rotation.x = -2.35; aR.rotation.z = -0.85 - Math.sin(p * 4.0) * 0.2;
-          lL.rotation.x = 0.22; lL.rotation.z = 0.22;
-          lR.rotation.x = -0.22; lR.rotation.z = -0.22;
+          bp.position.y = 1.38 + Math.sin(p * 2.8) * 0.18;
+          bp.rotation.y = p * 2.1;
+          bp.rotation.z = Math.sin(p * 2.0) * 0.10;
+          hp.rotation.x = -0.12;
+          aL.rotation.x = -2.25; aL.rotation.z = -0.68 - Math.sin(p * 3.4) * 0.14;
+          aR.rotation.x = -2.25; aR.rotation.z = 0.68 + Math.sin(p * 3.4) * 0.14;
+          lL.rotation.x = 0.16; lL.rotation.z = -0.14;
+          lR.rotation.x = -0.16; lR.rotation.z = 0.14;
         } else if (activePose === 'phantom_hover') {
-          const burst = (p % 2.4) < 0.6 ? Math.pow(((p % 2.4) / 0.6), 2) * Math.PI * 2 : 0;
-          bp.position.y = 1.38 + Math.sin(p * 3.8) * 0.18;
-          bp.rotation.y = 0.3 + burst;
-          bp.rotation.x = 0.18 * Math.sin(p * 2.1);
-          hp.rotation.y = -0.25;
-          aL.rotation.x = -1.25; aL.rotation.z = 0.72 + Math.sin(p * 5.0) * 0.18;
-          aR.rotation.x = -1.55; aR.rotation.z = -0.72 - Math.sin(p * 5.0) * 0.18;
-          lL.rotation.x = -0.65; lL.rotation.z = 0.25;
-          lR.rotation.x = 0.45; lR.rotation.z = -0.18;
+          const cyc = p % 2.6;
+          const burst = cyc < 0.65 ? Math.pow(cyc / 0.65, 2) * Math.PI * 2 : 0;
+          bp.position.y = 1.28 + Math.sin(p * 3.2) * 0.14;
+          bp.rotation.y = 0.28 + burst;
+          bp.rotation.x = 0.10 * Math.sin(p * 2.0);
+          hp.rotation.y = -0.20;
+          aL.rotation.x = -0.95; aL.rotation.z = -0.48 - Math.sin(p * 4.0) * 0.12;
+          aR.rotation.x = -1.25; aR.rotation.z = 0.48 + Math.sin(p * 4.0) * 0.12;
+          lL.rotation.x = -0.32; lL.rotation.z = -0.14;
+          lR.rotation.x = 0.24; lR.rotation.z = 0.14;
         } else if (activePose === 'supernova_ascension') {
-          bp.position.y = 1.68 + Math.sin(p * 2.2) * 0.28;
-          bp.rotation.y = p * 1.45;
-          bp.rotation.x = -0.24 + Math.sin(p * 2.2) * 0.08;
-          hp.rotation.x = -0.32;
-          aL.rotation.x = -2.65 + Math.sin(p * 3.6) * 0.25; aL.rotation.z = 1.05 + Math.sin(p * 3.6) * 0.2;
-          aR.rotation.x = -2.65 + Math.sin(p * 3.6) * 0.25; aR.rotation.z = -1.05 - Math.sin(p * 3.6) * 0.2;
-          lL.rotation.x = 0.18; lL.rotation.z = 0.14;
-          lR.rotation.x = -0.18; lR.rotation.z = -0.14;
+          bp.position.y = 1.48 + Math.sin(p * 2.0) * 0.20;
+          bp.rotation.y = p * 1.15;
+          bp.rotation.x = -0.16 + Math.sin(p * 2.0) * 0.06;
+          hp.rotation.x = -0.20;
+          aL.rotation.x = -2.35 + Math.sin(p * 3.0) * 0.15; aL.rotation.z = -0.78 - Math.sin(p * 3.0) * 0.14;
+          aR.rotation.x = -2.35 + Math.sin(p * 3.0) * 0.15; aR.rotation.z = 0.78 + Math.sin(p * 3.0) * 0.14;
+          lL.rotation.x = 0.16; lL.rotation.z = -0.12;
+          lR.rotation.x = -0.14; lR.rotation.z = 0.12;
         } else {
-          bp.position.y = 0.85 + breath * 0.018;
-          bp.rotation.y = 0.34;
-          bp.rotation.z = -0.04;
-          bp.rotation.x = -0.04 + breath * 0.012;
-          hp.rotation.y = -0.28 + Math.sin(p * 0.7) * 0.05;
-          hp.rotation.x = 0.07 + breath * 0.015;
-          hp.rotation.z = 0.04;
-          aR.rotation.x = -1.65 + breath * 0.02; aR.rotation.z = -0.22; aR.rotation.y = 0.18;
-          aL.rotation.x = 0.18; aL.rotation.z = 0.32 + breath * 0.015; aL.rotation.y = -0.12;
-          lL.rotation.x = -0.16; lL.rotation.z = 0.12;
-          lR.rotation.x = 0.14; lR.rotation.z = -0.14;
+          // Default FREE pose: Hero Stance (anatomically grounded, outward limb clearance)
+          bp.position.y = 0.85 + breath * 0.014;
+          bp.rotation.y = 0.30;
+          bp.rotation.z = -0.02;
+          bp.rotation.x = -0.03 + breath * 0.010;
+          hp.rotation.y = -0.24 + Math.sin(p * 0.7) * 0.05;
+          hp.rotation.x = 0.05 + breath * 0.012;
+          aR.rotation.x = -1.55 + breath * 0.02; aR.rotation.z = 0.18; aR.rotation.y = -0.12;
+          aL.rotation.x = 0.14; aL.rotation.z = -0.24 - breath * 0.012; aL.rotation.y = 0.10;
+          lL.rotation.x = -0.14; lL.rotation.z = -0.10;
+          lR.rotation.x = 0.12; lR.rotation.z = 0.10;
         }
 
         // Rotate neon podium ring & rise slow embers
@@ -8448,8 +8710,8 @@
           }
         }
 
-        // Smooth Right-Click ADS Zoom (FOV + centered gun viewmodel; cancels during roll/reload)
-        const wantAds = adsDown && pointerLocked && !isPaused && !localPlayer.dead && !localPlayer.reloading && localPlayer.rollTimer <= 0;
+        // Smooth Right-Click ADS Zoom (FOV + centered gun viewmodel + crosshair zoom; disabled for melee/roll/reload)
+        const wantAds = adsDown && pointerLocked && !isPaused && !localPlayer.dead && !localPlayer.reloading && localPlayer.rollTimer <= 0 && !localPlayer.weapon.isMelee;
         adsAmt += ((wantAds ? 1 : 0) - adsAmt) * Math.min(1, dt * 13);
         const zoomFov = localPlayer.weaponIdx === 4 ? 34 : (localPlayer.weaponIdx === 6 ? 42 : 50);
         const targetFov = 75 - (75 - zoomFov) * adsAmt;
@@ -8457,8 +8719,10 @@
           camera.fov = targetFov;
           camera.updateProjectionMatrix();
         }
+        const chScale = 1 - adsAmt * 0.42;
+        crosshairEl.style.transform = `translate(-50%, -50%) scale(${chScale.toFixed(3)})`;
 
-        gunRecoil = Math.max(0, gunRecoil - dt * 1.45);
+        gunRecoil = Math.max(0, gunRecoil - dt * (localPlayer.weapon.isMelee ? 1.8 : 1.45));
         const swayDecay = Math.min(1, dt * 10);
         swayX += (0 - swayX) * swayDecay;
         swayY += (0 - swayY) * swayDecay;
@@ -8470,13 +8734,16 @@
         const gx = 0.32 - adsAmt * 0.24;
         const gy = -0.28 + adsAmt * 0.08;
         const gz = -0.55 + adsAmt * 0.09;
-        gunGroup.position.set(gx + swayX * adsDamp + bobX, gy + swayY * adsDamp + bobY + gunRecoil * 0.12 + reloadDrop, gz + gunRecoil);
-        gunGroup.rotation.x = gunRecoil * 0.45 + reloadTilt;
-        gunGroup.rotation.y = swayX * 1.4;
-        if (gunSpinCluster) {
-          gunSpinCluster.rotation.z += dt * (mouseDown && !localPlayer.reloading ? 18.0 : 2.2);
+        if (localPlayer.weapon.isMelee) {
+          const slash = Math.sin(Math.min(1, gunRecoil / 0.32) * Math.PI);
+          gunGroup.position.set(gx - slash * 0.28 + swayX + bobX, gy - slash * 0.08 + swayY + bobY, gz - slash * 0.22);
+          gunGroup.rotation.set(-slash * 0.95, swayX * 1.4 + slash * 0.65, slash * 0.85);
+        } else {
+          gunGroup.position.set(gx + swayX * adsDamp + bobX, gy + swayY * adsDamp + bobY + gunRecoil * 0.12 + reloadDrop, gz + gunRecoil);
+          gunGroup.rotation.x = gunRecoil * 0.45 + reloadTilt;
+          gunGroup.rotation.y = swayX * 1.4;
+          gunGroup.rotation.z = reloadTilt * 0.45;
         }
-        gunGroup.rotation.z = reloadTilt * 0.45;
 
         // Animate first-person muzzle flash & barrel light decay
         if (muzzleFlashLife > 0) {

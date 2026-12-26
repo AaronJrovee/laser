@@ -69,7 +69,7 @@ const BOT_NAMES = [
   'ORION', 'PULSE', 'CIPHER', 'ECHO-4', 'NEXUS'
 ];
 
-const WEAPON_RANGES = [48, 44, 26, 34, 92, 58, 78, 40, 22, 46];
+const WEAPON_RANGES = [48, 44, 26, 34, 92, 58, 78, 4.2, 22, 46];
 
 function getMinPlayersForMode() {
   return 2;
@@ -183,6 +183,26 @@ function generateMapLayout(seed, opts = {}) {
         minZ: p.z - width / 2, maxZ: p.z + width / 2,
         axis: 'x', startVal: startX, endVal: endX, startY: yBottom, endY: yTop
       });
+    }
+
+    // Solid 1.15m side railing colliders along staircase edges (blocks walking off, jumpable)
+    const railSteps = 7;
+    const rSegL = length / railSteps;
+    const rStepH = (yTop - yBottom) / railSteps;
+    const railT = 0.24;
+    for (let i = 0; i < railSteps; i++) {
+      const segY = yBottom + rStepH * (i + 0.5);
+      for (const side of [-1, 1]) {
+        if (rAxis === 'z') {
+          const cz = p.z + rDir * (-length / 2 + rSegL * (i + 0.5));
+          const rx = p.x + side * (width / 2 - railT / 2);
+          aabbs.push({ minX: rx - railT / 2, maxX: rx + railT / 2, minY: segY, maxY: segY + 1.15, minZ: cz - rSegL / 2, maxZ: cz + rSegL / 2 });
+        } else {
+          const cx = p.x + rDir * (-length / 2 + rSegL * (i + 0.5));
+          const rz = p.z + side * (width / 2 - railT / 2);
+          aabbs.push({ minX: cx - rSegL / 2, maxX: cx + rSegL / 2, minY: segY, maxY: segY + 1.15, minZ: rz - railT / 2, maxZ: rz + railT / 2 });
+        }
+      }
     }
 
     if (axis === 'z') {
@@ -351,6 +371,7 @@ function generateMapLayout(seed, opts = {}) {
       clearZones.push({ minX: cx - w / 2 - 2.5, maxX: cx + w / 2 + 2.5, minZ: cz - d / 2 - 2.5, maxZ: cz + d / 2 + 2.5 });
     }
 
+    addServerPlatformRailings(boxes, aabbs, ramps);
     return { seed, mode, mapSize, halfSize, fullSize, rot, theme, boxes, aabbs, platforms, ramps, stairs, chests, spawns, teamSpawns, bases };
   }
 
@@ -527,7 +548,87 @@ function generateMapLayout(seed, opts = {}) {
     }
   }
 
+  addServerPlatformRailings(boxes, aabbs, ramps);
   return { seed, mode, mapSize, halfSize, fullSize, rot, theme, boxes, aabbs, platforms, ramps, stairs, chests, spawns, teamSpawns, bases };
+}
+
+function addServerPlatformRailings(boxes, aabbs, ramps) {
+  const RAIL_H = 1.15;
+  const RAIL_T = 0.24;
+  const floorSlabs = boxes.filter(b => b.isFloor && (b.y + b.h / 2) > 2.0);
+  const isBlockedEdgePt = (slab, px, pz, floorTop) => {
+    for (const r of ramps) {
+      if (Math.abs(r.endY - floorTop) > 1.2 && Math.abs(r.startY - floorTop) > 1.2) continue;
+      if (px >= r.minX - 1.6 && px <= r.maxX + 1.6 && pz >= r.minZ - 1.6 && pz <= r.maxZ + 1.6) return true;
+    }
+    for (const o of boxes) {
+      if (o === slab) continue;
+      const oTop = o.y + o.h / 2;
+      const oBot = o.y - o.h / 2;
+      if (o.isFloor) {
+        if (Math.abs(oTop - floorTop) < 0.9 &&
+            px >= o.x - o.w / 2 - 0.6 && px <= o.x + o.w / 2 + 0.6 &&
+            pz >= o.z - o.d / 2 - 0.6 && pz <= o.z + o.d / 2 + 0.6) return true;
+      } else if (oTop > floorTop + 0.4 && oBot < floorTop + 0.6) {
+        if (px >= o.x - o.w / 2 - 0.4 && px <= o.x + o.w / 2 + 0.4 &&
+            pz >= o.z - o.d / 2 - 0.4 && pz <= o.z + o.d / 2 + 0.4) return true;
+      }
+    }
+    return false;
+  };
+
+  for (const slab of floorSlabs) {
+    const floorTop = slab.y + slab.h / 2;
+    const minX = slab.x - slab.w / 2, maxX = slab.x + slab.w / 2;
+    const minZ = slab.z - slab.d / 2, maxZ = slab.z + slab.d / 2;
+    const edges = [
+      { axis: 'x', fixed: minZ + RAIL_T / 2, from: minX, to: maxX, outZ: -0.7, outX: 0 },
+      { axis: 'x', fixed: maxZ - RAIL_T / 2, from: minX, to: maxX, outZ:  0.7, outX: 0 },
+      { axis: 'z', fixed: minX + RAIL_T / 2, from: minZ, to: maxZ, outX: -0.7, outZ: 0 },
+      { axis: 'z', fixed: maxX - RAIL_T / 2, from: minZ, to: maxZ, outX:  0.7, outZ: 0 }
+    ];
+    for (const e of edges) {
+      const len = e.to - e.from;
+      const steps = Math.max(1, Math.round(len / 2.0));
+      const stepSize = len / steps;
+      let runStart = null;
+      const flushRun = (runEnd) => {
+        if (runStart === null || runEnd - runStart < 0.8) { runStart = null; return; }
+        if (e.axis === 'x') {
+          aabbs.push({ minX: runStart, maxX: runEnd, minY: floorTop, maxY: floorTop + RAIL_H, minZ: e.fixed - RAIL_T / 2, maxZ: e.fixed + RAIL_T / 2 });
+        } else {
+          aabbs.push({ minX: e.fixed - RAIL_T / 2, maxX: e.fixed + RAIL_T / 2, minY: floorTop, maxY: floorTop + RAIL_H, minZ: runStart, maxZ: runEnd });
+        }
+        runStart = null;
+      };
+      for (let i = 0; i < steps; i++) {
+        const s0 = e.from + i * stepSize;
+        const sm = s0 + stepSize * 0.5;
+        const px = e.axis === 'x' ? sm : e.fixed + e.outX;
+        const pz = e.axis === 'z' ? sm : e.fixed + e.outZ;
+        if (isBlockedEdgePt(slab, px, pz, floorTop)) {
+          flushRun(s0);
+        } else if (runStart === null) {
+          runStart = s0;
+        }
+      }
+      flushRun(e.to);
+    }
+  }
+}
+
+function moveServerWithCollision(map, fromX, y, fromZ, toX, toZ, r = 0.55) {
+  const dx = toX - fromX;
+  const dz = toZ - fromZ;
+  const dist = Math.hypot(dx, dz);
+  const steps = Math.max(1, Math.ceil(dist / 0.25));
+  let cx = fromX, cz = fromZ;
+  for (let i = 0; i < steps; i++) {
+    const res = resolveServerHorizontalCollision(map, cx + dx / steps, y, cz + dz / steps, r);
+    cx = res.x;
+    cz = res.z;
+  }
+  return { x: cx, z: cz };
 }
 
 // =========================================================
@@ -704,8 +805,8 @@ function sanitizeUsername(raw, socketId) {
   return cleaned || `PLAYER-${socketId.slice(0, 4).toUpperCase()}`;
 }
 
-// Weapon power ranking for best-gun auto-equip (Plasma Minigun is LEGENDARY)
-const WEAPON_POWER = [10, 25, 55, 35, 80, 40, 60, 90, 85, 20];
+// Weapon power ranking for best-gun auto-equip (idx 7 = Neon Knife starter melee; -1 = +50 HP Heart)
+const WEAPON_POWER = [10, 25, 55, 35, 80, 40, 60, 5, 85, 20];
 function pickBestWeapon(inv) {
   if (!Array.isArray(inv) || inv.length === 0) return 0;
   let best = inv[0];
@@ -718,24 +819,24 @@ function pickBestWeapon(inv) {
 }
 
 function rollChestWeapon(highTier) {
+  // Chance to spawn a +50 HP Healing Heart (-1) instead of a gun
+  if (Math.random() < (highTier ? 0.18 : 0.25)) return -1;
   if (highTier) {
     const r = Math.random();
-    if (r < 0.22) return 6; // Solar DMR (Epic)
-    if (r < 0.44) return 2; // Nova Scatter (Epic)
-    if (r < 0.64) return 4; // Hyper Railgun (Legendary)
-    if (r < 0.84) return 8; // Arc Shredder (Legendary)
-    return 7;               // Plasma Minigun (Legendary - 16%)
+    if (r < 0.27) return 6; // Solar DMR (Epic)
+    if (r < 0.54) return 2; // Nova Scatter (Epic)
+    if (r < 0.77) return 4; // Hyper Railgun (Legendary)
+    return 8;               // Arc Shredder (Legendary)
   }
   const r = Math.random();
-  if (r < 0.16) return 9; // Ion Pistol (Uncommon)
-  if (r < 0.32) return 1; // Twin Striker (Uncommon)
-  if (r < 0.48) return 3; // Vortex SMG (Rare)
-  if (r < 0.64) return 5; // Triple Pulse (Rare)
-  if (r < 0.76) return 2; // Nova Scatter (Epic)
-  if (r < 0.87) return 6; // Solar DMR (Epic)
-  if (r < 0.92) return 4; // Hyper Railgun (Legendary - 5%)
-  if (r < 0.96) return 8; // Arc Shredder (Legendary - 4%)
-  return 7;               // Plasma Minigun (Legendary - 4%)
+  if (r < 0.17) return 9; // Ion Pistol (Uncommon)
+  if (r < 0.34) return 1; // Twin Striker (Rare)
+  if (r < 0.51) return 3; // Vortex SMG (Rare)
+  if (r < 0.67) return 5; // Triple Pulse (Rare)
+  if (r < 0.79) return 2; // Nova Scatter (Epic)
+  if (r < 0.90) return 6; // Solar DMR (Epic)
+  if (r < 0.95) return 4; // Hyper Railgun (Legendary - 5%)
+  return 8;               // Arc Shredder (Legendary - 5%)
 }
 
 // =========================================================
@@ -1009,9 +1110,11 @@ function spawnDroppedWeapon(lobby, weaponIdx, x, y, z, fromChest = false) {
   const clampedZ = Math.max(-lim, Math.min(lim, Number(z) || 0));
   const safeY = getServerGroundHeight(lobby.map, clampedX, Math.max(0, Number(y) || 0) + 0.5, clampedZ);
 
+  const rawIdx = Number(weaponIdx);
+  const safeWIdx = rawIdx === -1 ? -1 : Math.max(0, Math.min(9, rawIdx || 0));
   const drop = {
     id,
-    weaponIdx: Math.max(0, Math.min(9, Number(weaponIdx) || 0)),
+    weaponIdx: safeWIdx,
     x: Math.round(clampedX * 10) / 10,
     y: Math.round(safeY * 10) / 10,
     z: Math.round(clampedZ * 10) / 10,
@@ -1118,7 +1221,7 @@ function startLobbyMatch(lobby) {
     p.lastDamagedAt = 0;
     p._lastHealAt = 0;
     p.weaponIdx = 0;
-    p.inventory = [0];
+    p.inventory = [0, 7];
     p._lx = quantizePos(p.x);
     p._ly = quantizePos(p.y);
     p._lz = quantizePos(p.z);
@@ -1311,8 +1414,8 @@ function handleKO(lobby, attacker, victim, headshot) {
     attacker.kos += 1;
   }
 
-  // Drop ALL collected weapons EXCEPT the basic weapon (idx 0)
-  const extraWeapons = (victim.inventory || []).filter(w => w !== 0);
+  // Drop ALL collected weapons EXCEPT basic gun (0) and melee knife (7)
+  const extraWeapons = (victim.inventory || []).filter(w => w !== 0 && w !== 7);
   extraWeapons.forEach((wIdx, idx) => {
     const spreadAng = (idx / Math.max(1, extraWeapons.length)) * Math.PI * 2;
     const rad = extraWeapons.length > 1 ? 1.1 : 0;
@@ -1325,7 +1428,7 @@ function handleKO(lobby, attacker, victim, headshot) {
       false
     );
   });
-  victim.inventory = [0];
+  victim.inventory = [0, 7];
   victim.weaponIdx = 0;
 
   // Escalating respawn time after each death (+1.5s per death, capped at 10s)
@@ -1353,7 +1456,7 @@ function handleKO(lobby, attacker, victim, headshot) {
     victim.lastDamagedAt = 0;
     victim.lastAttackerId = null;
     victim.weaponIdx = 0;
-    victim.inventory = [0];
+    victim.inventory = [0, 7];
     victim._lx = quantizePos(victim.x);
     victim._ly = quantizePos(victim.y);
     victim._lz = quantizePos(victim.z);
@@ -1590,8 +1693,8 @@ io.on('connection', (socket) => {
         kb ? Math.round(kb.z * 100) : 0
       ]);
     } else if (kb) {
-      // Anti-stuck collision resolution on bot knockback so bots never get pushed into walls
-      const pushed = resolveServerHorizontalCollision(lobby.map, victim.x + kb.x * 2.6, victim.y, victim.z + kb.z * 2.6, 0.55);
+      // Sub-stepped anti-tunneling collision on bot knockback so bots never get pushed through walls
+      const pushed = moveServerWithCollision(lobby.map, victim.x, victim.y, victim.z, victim.x + kb.x * 2.6, victim.z + kb.z * 2.6, 0.55);
       victim.x = pushed.x;
       victim.z = pushed.z;
     }
@@ -1668,7 +1771,17 @@ io.on('connection', (socket) => {
     const dist = Math.hypot(p.x - drop.x, p.y - drop.y, p.z - drop.z);
     if (dist > 4.5) return;
 
-    if (!Array.isArray(p.inventory)) p.inventory = [0];
+    // +50 HP Healing Heart pickup (only collectible if not at full HP)
+    if (drop.weaponIdx === -1) {
+      if (p.hp >= p.maxHp) return;
+      removeDroppedWeapon(lobby, dropId);
+      p.hp = Math.min(p.maxHp, p.hp + 50);
+      socket.emit('he', p.hp);
+      emitVitals(lobby, [p]);
+      return;
+    }
+
+    if (!Array.isArray(p.inventory)) p.inventory = [0, 7];
     if (p.inventory.includes(drop.weaponIdx)) return;
 
     removeDroppedWeapon(lobby, dropId);
@@ -1943,8 +2056,18 @@ const serverTickInterval = setInterval(() => {
         if (!Array.isArray(bot.inventory)) bot.inventory = [0];
         for (const dropId of Object.keys(lobby.droppedWeapons)) {
           const d = lobby.droppedWeapons[dropId];
+          if (d.weaponIdx === -1) {
+            if (bot.hp < bot.maxHp * 0.85) {
+              const dist3 = Math.hypot(d.x - bot.x, d.y - bot.y, d.z - bot.z);
+              if (dist3 < 24) {
+                const sc = (bot.maxHp - bot.hp) * 1.6 - dist3;
+                if (sc > bestLootScore) { bestLootScore = sc; lootDrop = d; }
+              }
+            }
+            continue;
+          }
           const pow = WEAPON_POWER[d.weaponIdx] || 0;
-          if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && pow > botWPow) {
+          if (d.weaponIdx !== 0 && d.weaponIdx !== 7 && !bot.inventory.includes(d.weaponIdx) && pow > botWPow) {
             const dist3 = Math.hypot(d.x - bot.x, d.y - bot.y, d.z - bot.z);
             if (dist3 < (isBaseMode ? 22 : 30)) {
               const sc = pow * 1.4 - dist3;
@@ -2059,8 +2182,18 @@ const serverTickInterval = setInterval(() => {
       botOpenChestIfNear(lobby, bot, now);
       for (const dropId of Object.keys(lobby.droppedWeapons)) {
         const d = lobby.droppedWeapons[dropId];
-        if (!Array.isArray(bot.inventory)) bot.inventory = [0];
-        if (d.weaponIdx !== 0 && !bot.inventory.includes(d.weaponIdx) && Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) < 2.4) {
+        if (!Array.isArray(bot.inventory)) bot.inventory = [0, 7];
+        if (Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) >= 2.4) continue;
+        if (d.weaponIdx === -1) {
+          if (bot.hp < bot.maxHp) {
+            bot.hp = Math.min(bot.maxHp, bot.hp + 50);
+            removeDroppedWeapon(lobby, dropId);
+            emitVitals(lobby, [bot]);
+            break;
+          }
+          continue;
+        }
+        if (d.weaponIdx !== 0 && d.weaponIdx !== 7 && !bot.inventory.includes(d.weaponIdx)) {
           bot.inventory.push(d.weaponIdx);
           bot.weaponIdx = pickBestWeapon(bot.inventory);
           removeDroppedWeapon(lobby, dropId);
@@ -2117,7 +2250,7 @@ const serverTickInterval = setInterval(() => {
               Math.round(kb.z * 100)
             ]);
           } else {
-            const pushed = resolveServerHorizontalCollision(lobby.map, bestTarget.x + kb.x * 2.2, bestTarget.y, bestTarget.z + kb.z * 2.2, 0.55);
+            const pushed = moveServerWithCollision(lobby.map, bestTarget.x, bestTarget.y, bestTarget.z, bestTarget.x + kb.x * 2.2, bestTarget.z + kb.z * 2.2, 0.55);
             bestTarget.x = pushed.x;
             bestTarget.z = pushed.z;
           }
