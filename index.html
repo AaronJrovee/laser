@@ -6938,26 +6938,32 @@
       headPivot.add(helmet, visor);
       bodyPivot.add(headPivot);
 
-      // Left & Right Arm shoulder pivots (right hand carries sleek neon laser rifle for cool hero pose)
+      // Left & Right Arm shoulder + elbow pivots (right hand carries sleek neon laser rifle for cool hero pose)
       function makeArm(side) {
         const pivot = new THREE.Group();
         pivot.position.set(side * 0.62, 0.86, 0);
         const shoulder = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.52), neonMat);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.78, 0.28), armorMat);
-        arm.position.y = -0.36;
-        const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.3), neonMat);
-        cuff.position.y = -0.68;
-        pivot.add(shoulder, arm, cuff);
+        const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.40, 0.28), armorMat);
+        upperArm.position.y = -0.18;
+        const forearmPivot = new THREE.Group();
+        forearmPivot.position.set(0, -0.38, 0);
+        const lowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.40, 0.26), armorMat);
+        lowerArm.position.y = -0.19;
+        const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.1, 0.29), neonMat);
+        cuff.position.y = -0.30;
+        forearmPivot.add(lowerArm, cuff);
+        pivot.add(shoulder, upperArm, forearmPivot);
         if (side === 1) {
           // Cool glowing laser rifle held by the winner
           const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 1.18), new THREE.MeshStandardMaterial({ color: 0x0d1016, metalness: 0.75, roughness: 0.25 }));
-          gunBody.position.set(0.05, -0.72, 0.34);
+          gunBody.position.set(0.05, -0.34, 0.34);
           const gunRail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 1.05), neonMat);
-          gunRail.position.set(0.05, -0.61, 0.36);
+          gunRail.position.set(0.05, -0.23, 0.36);
           const gunTipGlow = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-          gunTipGlow.position.set(0.05, -0.72, 0.94);
-          pivot.add(gunBody, gunRail, gunTipGlow);
+          gunTipGlow.position.set(0.05, -0.34, 0.94);
+          forearmPivot.add(gunBody, gunRail, gunTipGlow);
         }
+        pivot.userData.forearm = forearmPivot;
         return pivot;
       }
       const armL = makeArm(-1);
@@ -8712,6 +8718,8 @@
         bp.rotation.set(0, 0, 0);
         hp.rotation.set(0, 0, 0);
         aL.rotation.set(0, 0, 0); aR.rotation.set(0, 0, 0);
+        if (aL.userData.forearm) aL.userData.forearm.rotation.set(0, 0, 0);
+        if (aR.userData.forearm) aR.userData.forearm.rotation.set(0, 0, 0);
         lL.rotation.set(0, 0, 0); lR.rotation.set(0, 0, 0);
         if (winnerStage.wingL && winnerStage.wingR) {
           winnerStage.wingL.visible = false;
@@ -8773,10 +8781,12 @@
           lR.rotation.x = -Math.sin(p * 5.6) * 0.48; lR.rotation.z = 0.16;
         } else if (activePose === 'laser_salute') {
           bp.position.y = 0.85 + breath * 0.014;
-          bp.rotation.y = -0.18 + Math.sin(p * 0.8) * 0.05;
-          hp.rotation.y = 0.16;
+          bp.rotation.y = -0.14 + Math.sin(p * 0.8) * 0.05;
+          hp.rotation.y = 0.12;
           hp.rotation.x = -0.04;
-          aL.rotation.x = -2.15; aL.rotation.z = -0.26; aL.rotation.y = -0.28;
+          // Character's right arm (aL, facing +Z) bent cleanly at the elbow to salute the forehead brow
+          aL.rotation.set(-2.70, -0.60, -0.10);
+          if (aL.userData.forearm) aL.userData.forearm.rotation.set(0.80, 0, 0.80);
           aR.rotation.x = -1.15 + breath * 0.03; aR.rotation.z = 0.18; aR.rotation.y = -0.18;
           lL.rotation.x = -0.08; lL.rotation.z = -0.08;
           lR.rotation.x = 0.08; lR.rotation.z = 0.08;
