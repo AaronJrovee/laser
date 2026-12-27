@@ -2162,8 +2162,8 @@
     }
     body.is-mobile #leaderboard {
       top: 8px;
-      right: calc(var(--mob-pause-sz) + 16px);
-      transform: scale(var(--mob-hud-scale));
+      right: calc(var(--mob-pause-sz) + 14px);
+      transform: scale(var(--mob-lb-scale, 0.56));
       transform-origin: top right;
       max-height: var(--mob-lb-maxh);
       overflow: hidden;
@@ -2422,14 +2422,14 @@
     }
     .mob-w-slot {
       width: 100%;
-      padding: 7px 4px;
+      padding: 9px 4px;
       border-radius: 7px;
       background: rgba(155, 168, 184, 0.16);
       border: 1px solid rgba(215, 226, 240, 0.24);
       border-left-width: 3px;
       color: rgba(232, 240, 248, 0.85);
       font-family: 'Orbitron', sans-serif;
-      font-size: 8.5px;
+      font-size: 9.5px;
       font-weight: 800;
       letter-spacing: 0.4px;
       text-align: center;
@@ -6716,24 +6716,26 @@
         const vh = Math.max(300, window.innerHeight || 667);
         const edge = 10;
         const gap = 8;
-        const pauseSz = 40;
+        const pauseSz = 46;
 
-        // Keep controls comfortable & full-sized (only gentle clamp on ultra-narrow <350px screens)
-        const joySz = vw < 350 ? 96 : 114;
-        const padSz = vw < 350 ? 112 : 132;
-        const wBarW = vw < 350 ? 50 : 58;
-        const btnH = 38;
+        // Larger, comfortable thumb-friendly controls (auto-adapting HUD above them so nothing overlaps)
+        const joySz = vw < 360 ? 118 : 144;
+        const padSz = vw < 360 ? 126 : 156;
+        const wBarW = vw < 360 ? 54 : 66;
+        const btnH = 46;
         const knobSz = Math.round(joySz * 0.39);
         const rightOffset = 6 + wBarW + gap;
-        JOY_MAX_R = Math.max(24, Math.round((joySz - knobSz) * 0.5));
+        JOY_MAX_R = Math.max(26, Math.round((joySz - knobSz) * 0.5));
 
-        // Shrink top HUD (HP bar + Timer + Leaderboard) strictly to fit available width without colliding
+        // Shrink top HUD (HP bar + Timer) strictly to fit available width without colliding
         const hudScale = Math.max(0.42, Math.min(0.76, (vw - pauseSz - 32) / 620));
 
-        // Bound leaderboard & killfeed max heights strictly ABOVE the full-sized bottom controls
+        // Scale leaderboard down further so the whole list fits cleanly above the right controls
         const leftClusterH = edge + joySz + gap + btnH;
         const rightClusterH = edge + padSz + gap + btnH;
-        const lbMaxH = Math.max(46, Math.round((vh - rightClusterH - 22) / hudScale));
+        const availLbH = Math.max(46, vh - rightClusterH - 20);
+        const lbScale = Math.max(0.36, Math.min(hudScale * 0.78, availLbH / 235));
+        const lbMaxH = Math.max(80, Math.round(availLbH / lbScale));
         const kfMaxH = Math.max(40, Math.round((vh - leftClusterH - 18 - 72 * hudScale) / hudScale));
         const wbarMaxH = Math.max(100, Math.round(vh - pauseSz - 24));
 
@@ -6759,6 +6761,7 @@
         rs.setProperty('--mob-edge', edge + 'px');
         rs.setProperty('--mob-right-offset', rightOffset + 'px');
         rs.setProperty('--mob-hud-scale', hudScale.toFixed(3));
+        rs.setProperty('--mob-lb-scale', lbScale.toFixed(3));
         rs.setProperty('--mob-wbox-scale', wboxScale.toFixed(3));
         rs.setProperty('--mob-wbox-bottom', wboxBottom + 'px');
         rs.setProperty('--mob-lb-maxh', lbMaxH + 'px');
