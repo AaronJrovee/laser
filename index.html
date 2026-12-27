@@ -7311,7 +7311,7 @@
     }
 
     function tryShoot() {
-      if (localPlayer.dead || isPaused || !pointerLocked || localPlayer.reloading) return;
+      if (localPlayer.dead || isPaused || (!pointerLocked && !IS_MOBILE) || localPlayer.reloading) return;
       const now = performance.now();
       const w = localPlayer.weapon;
       if (now - localPlayer.lastShot < w.fireRate) return;
@@ -10416,7 +10416,7 @@
         updateEntityHPVisibility();
 
         // Highlight crosshair when aimed directly over a visible enemy body or head
-        if (!localPlayer.dead && !isPaused && pointerLocked) {
+        if (!localPlayer.dead && !isPaused && (pointerLocked || IS_MOBILE)) {
           const hoverPart = getCrosshairHoverPart();
           crosshairEl.classList.toggle('head-locked', hoverPart === 'head');
           crosshairEl.classList.toggle('locked', hoverPart === 'body');
