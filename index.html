@@ -2127,7 +2127,8 @@
     body.is-mobile #hud-controls,
     body.is-mobile #weapon-hotbar,
     body.is-mobile #chat-dock,
-    body.is-mobile #emote-wheel {
+    body.is-mobile #emote-wheel,
+    body.is-mobile #opt-auto-aim-row {
       display: none !important;
     }
     body.is-mobile #hp-container {
@@ -2761,6 +2762,10 @@
         <label for="opt-invert">Invert Y-Axis</label>
         <input id="opt-invert" type="checkbox" />
       </div>
+      <div class="setting-row" id="opt-auto-aim-row">
+        <label for="opt-auto-aim">Auto-Aim</label>
+        <input id="opt-auto-aim" type="checkbox" />
+      </div>
       <div class="setting-row">
         <label for="opt-ad-mode">A / D Keys</label>
         <select id="opt-ad-mode">
@@ -2895,10 +2900,10 @@
         <div id="mob-joy-base"><div id="mob-joy-knob"></div></div>
       </div>
       <div id="mob-right-cluster">
-        <div id="mob-jump-btn">JUMP</div>
+        <div id="mob-jump-btn">FIRE</div>
         <div id="mob-look-pad">
           <div class="mob-pad-reticle"></div>
-          <div class="mob-pad-hint">AIM &bull; TAP FIRE</div>
+          <div class="mob-pad-hint">AIM &bull; TAP JUMP</div>
         </div>
       </div>
       <div id="mob-weapon-bar"></div>
@@ -6080,12 +6085,14 @@
     const settings = {
       sens: Math.max(0.25, Math.min(2.5, parseFloat(localStorage.getItem('laser_sens')) || 1.0)),
       invertY: localStorage.getItem('laser_invertY') === 'true',
-      adMode: localStorage.getItem('laser_adMode_v3') === 'turn' ? 'turn' : 'strafe'
+      adMode: localStorage.getItem('laser_adMode_v3') === 'turn' ? 'turn' : 'strafe',
+      autoAim: false
     };
 
     const optSens = document.getElementById('opt-sens');
     const optSensVal = document.getElementById('opt-sens-val');
     const optInvert = document.getElementById('opt-invert');
+    const optAutoAim = document.getElementById('opt-auto-aim');
     const optAdMode = document.getElementById('opt-ad-mode');
     const optMusic = document.getElementById('opt-music');
     const optMusicVal = document.getElementById('opt-music-val');
@@ -6096,6 +6103,7 @@
       optSens.value = settings.sens;
       optSensVal.textContent = settings.sens.toFixed(2) + 'x';
       optInvert.checked = settings.invertY;
+      if (optAutoAim) optAutoAim.checked = !!settings.autoAim;
       optAdMode.value = settings.adMode;
       const mPct = MUSIC.getVolumePct();
       optMusic.value = mPct;
@@ -6105,8 +6113,8 @@
         ? 'SHIFT: Crouch / Slow in Air &bull; SHIFT+SPACE: Roll &bull; HOLD SPACE: Fly'
         : 'SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump';
       hudControlsEl.innerHTML = `${moveHint} &bull; ${airHint}<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; HOLD Z: Emotes &bull; ESC: Settings`;
-      const mobJumpEl = document.getElementById('mob-jump-btn');
-      if (mobJumpEl) mobJumpEl.textContent = currentGameMode === 'ascend' ? 'FLY' : 'JUMP';
+      const mobPadHint = document.querySelector('#mob-look-pad .mob-pad-hint');
+      if (mobPadHint) mobPadHint.textContent = currentGameMode === 'ascend' ? 'AIM • TAP FLY' : 'AIM • TAP JUMP';
     }
     settingsUIReady = true;
     syncSettingsUI();
@@ -6121,6 +6129,11 @@
       settings.invertY = optInvert.checked;
       localStorage.setItem('laser_invertY', settings.invertY);
     });
+    if (optAutoAim) {
+      optAutoAim.addEventListener('change', () => {
+        settings.autoAim = optAutoAim.checked;
+      });
+    }
     optAdMode.addEventListener('change', () => {
       settings.adMode = optAdMode.value === 'turn' ? 'turn' : 'strafe';
       localStorage.setItem('laser_adMode_v3', settings.adMode);
@@ -6863,13 +6876,16 @@
         }
       }, { passive: false });
 
+      let padJumpTimer = null;
       const endLookPad = (e) => {
         for (const t of e.changedTouches) {
           if (t.identifier !== lookTouchId) continue;
           const elapsed = performance.now() - lookStartAt;
-          // Only fire on a quick, stationary tap — never on a long press or look drag
-          if (lookTotalMove < 12 && elapsed < 220 && isPlaying && !isPaused) {
-            tryShoot();
+          // Only jump on a quick, stationary tap — never on a long press or look drag
+          if (lookTotalMove < 12 && elapsed < 220 && isPlaying && !isPaused && !localPlayer.dead) {
+            keys['Space'] = true;
+            clearTimeout(padJumpTimer);
+            padJumpTimer = setTimeout(() => { keys['Space'] = false; }, currentGameMode === 'ascend' ? 240 : 120);
             lookPad.classList.add('firing');
             clearTimeout(padFireFlash);
             padFireFlash = setTimeout(() => lookPad.classList.remove('firing'), 110);
@@ -6880,29 +6896,32 @@
       lookPad.addEventListener('touchend', endLookPad);
       lookPad.addEventListener('touchcancel', () => { lookTouchId = null; });
 
-      // Jump / Fly button above scroll pad
-      let jumpTouchId = null;
+      // Manual Fire button above scroll pad
+      let fireTouchId = null;
       jumpBtn.addEventListener('touchstart', (e) => {
         e.preventDefault();
         initAudio();
-        if (jumpTouchId !== null) return;
-        jumpTouchId = e.changedTouches[0].identifier;
-        keys['Space'] = true;
+        if (fireTouchId !== null) return;
+        fireTouchId = e.changedTouches[0].identifier;
+        if (isPlaying && !isPaused && !localPlayer.dead) {
+          mouseDown = true;
+          tryShoot();
+        }
         jumpBtn.classList.add('active');
       }, { passive: false });
-      const releaseJump = (e) => {
+      const releaseFire = (e) => {
         for (const t of e.changedTouches) {
-          if (t.identifier === jumpTouchId) {
-            jumpTouchId = null;
-            keys['Space'] = false;
+          if (t.identifier === fireTouchId) {
+            fireTouchId = null;
+            mouseDown = false;
             jumpBtn.classList.remove('active');
           }
         }
       };
-      jumpBtn.addEventListener('touchend', releaseJump);
+      jumpBtn.addEventListener('touchend', releaseFire);
       jumpBtn.addEventListener('touchcancel', () => {
-        jumpTouchId = null;
-        keys['Space'] = false;
+        fireTouchId = null;
+        mouseDown = false;
         jumpBtn.classList.remove('active');
       });
 
@@ -10611,6 +10630,52 @@
 
         // Update HP bar visibility strictly based on line-of-sight
         updateEntityHPVisibility();
+
+        // Desktop optional Auto-Aim (off by default; toggleable in Settings)
+        if (!IS_MOBILE && settings.autoAim && !localPlayer.dead && !isPaused && pointerLocked && !emoteWheelOpen) {
+          const camDir = getTrueAimDirection();
+          const maxR = Math.max(12, localPlayer.weapon.range || 48);
+          let bestAimTarget = null;
+          let bestAimScore = -Infinity;
+          let bestAimPt = null;
+          for (const id in entities) {
+            const e = entities[id];
+            if (!e || e.data.dead || !e.group.visible) continue;
+            if (currentGameMode === 'base_defense' && e.data.team === localPlayer.team) continue;
+            const aimY = e.data.crouching ? 0.86 : 1.48;
+            const tp = new THREE.Vector3(e.group.position.x, e.group.position.y + aimY, e.group.position.z);
+            const toT = tp.clone().sub(camera.position);
+            const dist = toT.length();
+            if (dist < 0.4 || dist > maxR) continue;
+            const dirN = toT.clone().divideScalar(dist);
+            const dot = camDir.dot(dirN);
+            if (dot < 0.65) continue;
+            raycaster.set(camera.position, dirN);
+            raycaster.far = dist;
+            const wallHits = raycaster.intersectObjects(WORLD_MESHES, false);
+            if (wallHits.length > 0 && wallHits[0].distance < dist - 0.18) continue;
+            const sc = dot * 100 - dist * 0.4;
+            if (sc > bestAimScore) {
+              bestAimScore = sc;
+              bestAimTarget = e;
+              bestAimPt = tp;
+            }
+          }
+          if (bestAimTarget && bestAimPt) {
+            const dx = bestAimPt.x - camera.position.x;
+            const dy = bestAimPt.y - camera.position.y;
+            const dz = bestAimPt.z - camera.position.z;
+            const hDist = Math.max(0.001, Math.hypot(dx, dz));
+            const targetYaw = Math.atan2(-dx, -dz);
+            const targetPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Math.atan2(dy, hDist)));
+            let yawDiff = targetYaw - localPlayer.yaw;
+            while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+            while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+            const blend = Math.min(1, dt * 16);
+            localPlayer.yaw += yawDiff * blend;
+            localPlayer.pitch += (targetPitch - localPlayer.pitch) * blend;
+          }
+        }
 
         // Highlight crosshair when aimed directly over a visible enemy body, head, or enemy Base Core
         if (!localPlayer.dead && !isPaused && (pointerLocked || IS_MOBILE)) {
