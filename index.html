@@ -2092,6 +2092,261 @@
       padding: 4px 8px;
     }
     #welcome-skip:hover { color: #ffffff; }
+
+    /* =========================================================
+       MOBILE TOUCH CONTROLS (TRANSLUCENT GRAY, EDGE-DOCKED, TOUCH-ONLY)
+       ========================================================= */
+    #mobile-controls {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 65;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    body.is-mobile #mobile-controls { display: block; }
+    body.is-mobile #hud-controls,
+    body.is-mobile #weapon-hotbar,
+    body.is-mobile #chat-dock,
+    body.is-mobile #emote-wheel {
+      display: none !important;
+    }
+    body.is-mobile #weapon-box {
+      right: auto;
+      left: 50%;
+      bottom: 10px;
+      transform: translateX(-50%) scale(0.84);
+      transform-origin: bottom center;
+      pointer-events: none;
+    }
+    body.is-mobile #leaderboard {
+      top: 58px;
+      right: 10px;
+      transform: scale(0.85);
+      transform-origin: top right;
+    }
+
+    /* Top-right Pause Button */
+    #mob-pause-btn {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: rgba(150, 162, 178, 0.22);
+      border: 1.5px solid rgba(220, 230, 242, 0.36);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: rgba(240, 246, 252, 0.92);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+      cursor: pointer;
+    }
+    #mob-pause-btn:active {
+      background: rgba(190, 204, 220, 0.36);
+    }
+
+    /* Bottom-left Movement Joystick + Toggle Crouch Button */
+    #mob-left-cluster {
+      position: fixed;
+      left: 14px;
+      bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+    #mob-crouch-btn {
+      width: 118px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(148, 160, 176, 0.20);
+      border: 1.5px solid rgba(215, 226, 240, 0.36);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: rgba(240, 246, 252, 0.9);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #mob-crouch-btn.active {
+      background: rgba(205, 218, 234, 0.42);
+      border-color: rgba(245, 250, 255, 0.8);
+      color: #ffffff;
+    }
+    #mob-joy-base {
+      position: relative;
+      width: 118px;
+      height: 118px;
+      border-radius: 50%;
+      background: rgba(148, 160, 176, 0.16);
+      border: 1.5px solid rgba(215, 226, 240, 0.32);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #mob-joy-base::before {
+      content: '';
+      position: absolute;
+      width: 54%;
+      height: 54%;
+      border-radius: 50%;
+      border: 1px dashed rgba(215, 226, 240, 0.2);
+      pointer-events: none;
+    }
+    #mob-joy-knob {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: rgba(210, 220, 232, 0.42);
+      border: 1.5px solid rgba(242, 248, 255, 0.65);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+      transform: translate(0px, 0px);
+      pointer-events: none;
+    }
+
+    /* Right-side Jump Button (above scroll pad) & Look/Fire Scroll Pad */
+    #mob-right-cluster {
+      position: fixed;
+      right: 78px;
+      bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+    #mob-jump-btn {
+      width: 136px;
+      height: 42px;
+      border-radius: 10px;
+      background: rgba(148, 160, 176, 0.20);
+      border: 1.5px solid rgba(215, 226, 240, 0.36);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: rgba(240, 246, 252, 0.9);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 2.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #mob-jump-btn.active {
+      background: rgba(205, 218, 234, 0.38);
+      border-color: rgba(245, 250, 255, 0.72);
+    }
+    #mob-look-pad {
+      width: 136px;
+      height: 136px;
+      border-radius: 16px;
+      background: rgba(148, 160, 176, 0.16);
+      border: 1.5px solid rgba(215, 226, 240, 0.34);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.08s, border-color 0.08s;
+    }
+    #mob-look-pad.firing {
+      background: rgba(210, 222, 236, 0.32);
+      border-color: rgba(245, 250, 255, 0.78);
+    }
+    .mob-pad-reticle {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(225, 235, 245, 0.42);
+      position: relative;
+      pointer-events: none;
+    }
+    .mob-pad-reticle::before, .mob-pad-reticle::after {
+      content: '';
+      position: absolute;
+      background: rgba(225, 235, 245, 0.42);
+    }
+    .mob-pad-reticle::before { width: 10px; height: 1.5px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+    .mob-pad-reticle::after  { height: 10px; width: 1.5px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+    .mob-pad-hint {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      color: rgba(225, 235, 245, 0.52);
+      pointer-events: none;
+    }
+
+    /* Rightmost-edge Vertical Weapon Switcher Bar */
+    #mob-weapon-bar {
+      position: fixed;
+      right: 6px;
+      bottom: 16px;
+      width: 62px;
+      max-height: 62vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 6px 4px;
+      border-radius: 12px;
+      background: rgba(140, 152, 168, 0.16);
+      border: 1.5px solid rgba(215, 226, 240, 0.30);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      pointer-events: auto;
+      touch-action: pan-y;
+    }
+    .mob-w-slot {
+      width: 100%;
+      padding: 7px 4px;
+      border-radius: 7px;
+      background: rgba(155, 168, 184, 0.16);
+      border: 1px solid rgba(215, 226, 240, 0.24);
+      border-left-width: 3px;
+      color: rgba(232, 240, 248, 0.85);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 8.5px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-align: center;
+      line-height: 1.2;
+      word-break: break-word;
+      pointer-events: auto;
+      touch-action: manipulation;
+    }
+    .mob-w-slot.active {
+      background: rgba(215, 226, 240, 0.36);
+      border-color: rgba(245, 250, 255, 0.78);
+      color: #ffffff;
+    }
   </style>
 </head>
 <body>
@@ -2534,6 +2789,23 @@
         <span id="ammo-text">18 / 18</span>
       </div>
       <div id="reload-track"><div id="reload-fill"></div></div>
+    </div>
+
+    <!-- MOBILE TOUCH CONTROLS (VISIBLE ONLY ON TOUCH DEVICES) -->
+    <div id="mobile-controls">
+      <button id="mob-pause-btn" aria-label="Pause">&#10074;&#10074;</button>
+      <div id="mob-left-cluster">
+        <div id="mob-crouch-btn">CROUCH</div>
+        <div id="mob-joy-base"><div id="mob-joy-knob"></div></div>
+      </div>
+      <div id="mob-right-cluster">
+        <div id="mob-jump-btn">JUMP</div>
+        <div id="mob-look-pad">
+          <div class="mob-pad-reticle"></div>
+          <div class="mob-pad-hint">AIM &bull; TAP FIRE</div>
+        </div>
+      </div>
+      <div id="mob-weapon-bar"></div>
     </div>
   </div>
 
@@ -3852,7 +4124,12 @@
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 260);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const IS_MOBILE = ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
+      window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (IS_MOBILE) document.body.classList.add('is-mobile');
+    let mobMoveX = 0, mobMoveZ = 0;
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.25 : 2));
     document.body.appendChild(renderer.domElement);
 
     // Lighting (moody neon laser tag arena across all 3 floors)
@@ -5731,6 +6008,8 @@
         ? 'SHIFT: Crouch / Slow in Air &bull; SHIFT+SPACE: Roll &bull; HOLD SPACE: Fly'
         : 'SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump';
       hudControlsEl.innerHTML = `${moveHint} &bull; ${airHint}<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; HOLD Z: Emotes &bull; ESC: Settings`;
+      const mobJumpEl = document.getElementById('mob-jump-btn');
+      if (mobJumpEl) mobJumpEl.textContent = currentGameMode === 'ascend' ? 'FLY' : 'JUMP';
     }
     settingsUIReady = true;
     syncSettingsUI();
@@ -5912,6 +6191,7 @@
       localPlayer.weapon = WEAPONS[safeIdx];
       gunRarityMat.color.set(localPlayer.weapon.rarityColor);
       buildViewmodelForWeapon(safeIdx);
+      if (IS_MOBILE && typeof renderMobileWeaponBar === 'function') renderMobileWeaponBar();
       updateHUD();
     }
 
@@ -5944,6 +6224,12 @@
     let mouseDown = false;
 
     function requestOptimalPointerLock() {
+      if (IS_MOBILE) {
+        isPaused = false;
+        document.getElementById('pause-overlay').style.display = 'none';
+        MUSIC.start();
+        return;
+      }
       const el = renderer.domElement;
       if (!el.requestPointerLock) return;
       try {
@@ -5960,7 +6246,7 @@
     }
 
     document.addEventListener('pointerlockchange', () => {
-      if (isUnloading) return;
+      if (isUnloading || IS_MOBILE) return;
       pointerLocked = document.pointerLockElement === renderer.domElement;
       if (pointerLocked) {
         lockAcquiredAt = performance.now();
@@ -6275,6 +6561,204 @@
       if (e.button === 2) adsDown = false;
       else if (e.button === 0) mouseDown = false;
     });
+
+    // =========================================================
+    // MOBILE TOUCH CONTROLS (JOYSTICK + LOOK/TAP-FIRE PAD + JUMP + WEAPON BAR + PAUSE)
+    // =========================================================
+    function renderMobileWeaponBar() {
+      const bar = document.getElementById('mob-weapon-bar');
+      if (!bar) return;
+      const inv = localPlayer.inventory || [0, 7];
+      bar.innerHTML = '';
+      inv.forEach((wIdx, slotIdx) => {
+        const w = WEAPONS[wIdx] || WEAPONS[0];
+        const btn = document.createElement('div');
+        btn.className = 'mob-w-slot' + (wIdx === localPlayer.weaponIdx ? ' active' : '');
+        btn.style.borderLeftColor = w.rarityColor || '#aaa';
+        const shortName = w.name.split(' ').slice(-1)[0];
+        btn.textContent = shortName;
+        btn.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          initAudio();
+          switchWeaponBySlotIndex(slotIdx);
+        }, { passive: false });
+        bar.appendChild(btn);
+      });
+    }
+
+    if (IS_MOBILE) {
+      const joyBase = document.getElementById('mob-joy-base');
+      const joyKnob = document.getElementById('mob-joy-knob');
+      const crouchBtn = document.getElementById('mob-crouch-btn');
+      const lookPad = document.getElementById('mob-look-pad');
+      const jumpBtn = document.getElementById('mob-jump-btn');
+      const pauseBtn = document.getElementById('mob-pause-btn');
+
+      let mobCrouchOn = false;
+      const setMobCrouch = (on) => {
+        mobCrouchOn = !!on;
+        keys['ShiftLeft'] = mobCrouchOn;
+        crouchBtn.classList.toggle('active', mobCrouchOn);
+        crouchBtn.textContent = mobCrouchOn ? 'STAND' : 'CROUCH';
+      };
+      crouchBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        initAudio();
+        if (!isPlaying || isPaused) return;
+        setMobCrouch(!mobCrouchOn);
+      }, { passive: false });
+
+      let joyTouchId = null;
+      let joyCenterX = 0, joyCenterY = 0;
+      const JOY_MAX_R = 38;
+
+      const resetJoy = () => {
+        joyTouchId = null;
+        mobMoveX = 0;
+        mobMoveZ = 0;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+      };
+
+      joyBase.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        initAudio();
+        if (joyTouchId !== null) return;
+        const t = e.changedTouches[0];
+        joyTouchId = t.identifier;
+        const rect = joyBase.getBoundingClientRect();
+        joyCenterX = rect.left + rect.width * 0.5;
+        joyCenterY = rect.top + rect.height * 0.5;
+        const dx = t.clientX - joyCenterX;
+        const dy = t.clientY - joyCenterY;
+        const dist = Math.hypot(dx, dy);
+        const clamped = Math.min(JOY_MAX_R, dist);
+        const ang = Math.atan2(dy, dx);
+        const cx = Math.cos(ang) * clamped;
+        const cy = Math.sin(ang) * clamped;
+        joyKnob.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px)`;
+        mobMoveX = cx / JOY_MAX_R;
+        mobMoveZ = -cy / JOY_MAX_R;
+      }, { passive: false });
+
+      joyBase.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (joyTouchId === null) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier !== joyTouchId) continue;
+          const dx = t.clientX - joyCenterX;
+          const dy = t.clientY - joyCenterY;
+          const dist = Math.hypot(dx, dy);
+          const clamped = Math.min(JOY_MAX_R, dist);
+          const ang = Math.atan2(dy, dx);
+          const cx = Math.cos(ang) * clamped;
+          const cy = Math.sin(ang) * clamped;
+          joyKnob.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px)`;
+          mobMoveX = cx / JOY_MAX_R;
+          mobMoveZ = -cy / JOY_MAX_R;
+        }
+      }, { passive: false });
+
+      joyBase.addEventListener('touchend', (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === joyTouchId) resetJoy();
+        }
+      });
+      joyBase.addEventListener('touchcancel', resetJoy);
+
+      // Right-side Scroll Pad: slide to turn view, tap/click to fire!
+      let lookTouchId = null;
+      let lookLastX = 0, lookLastY = 0;
+      let lookTotalMove = 0, lookStartAt = 0;
+      let padFireFlash = null;
+
+      lookPad.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        initAudio();
+        if (lookTouchId !== null) return;
+        const t = e.changedTouches[0];
+        lookTouchId = t.identifier;
+        lookLastX = t.clientX;
+        lookLastY = t.clientY;
+        lookTotalMove = 0;
+        lookStartAt = performance.now();
+      }, { passive: false });
+
+      lookPad.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (lookTouchId === null || !isPlaying || isPaused) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier !== lookTouchId) continue;
+          const dx = t.clientX - lookLastX;
+          const dy = t.clientY - lookLastY;
+          lookLastX = t.clientX;
+          lookLastY = t.clientY;
+          lookTotalMove += Math.hypot(dx, dy);
+          const sens = BASE_MOUSE_SENS * 2.15 * settings.sens;
+          localPlayer.yaw -= dx * sens;
+          const ySign = settings.invertY ? -1 : 1;
+          localPlayer.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, localPlayer.pitch - dy * sens * ySign));
+        }
+      }, { passive: false });
+
+      const endLookPad = (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier !== lookTouchId) continue;
+          const elapsed = performance.now() - lookStartAt;
+          // Only fire on a quick, stationary tap — never on a long press or look drag
+          if (lookTotalMove < 12 && elapsed < 220 && isPlaying && !isPaused) {
+            tryShoot();
+            lookPad.classList.add('firing');
+            clearTimeout(padFireFlash);
+            padFireFlash = setTimeout(() => lookPad.classList.remove('firing'), 110);
+          }
+          lookTouchId = null;
+        }
+      };
+      lookPad.addEventListener('touchend', endLookPad);
+      lookPad.addEventListener('touchcancel', () => { lookTouchId = null; });
+
+      // Jump / Fly button above scroll pad
+      let jumpTouchId = null;
+      jumpBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        initAudio();
+        if (jumpTouchId !== null) return;
+        jumpTouchId = e.changedTouches[0].identifier;
+        keys['Space'] = true;
+        jumpBtn.classList.add('active');
+      }, { passive: false });
+      const releaseJump = (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === jumpTouchId) {
+            jumpTouchId = null;
+            keys['Space'] = false;
+            jumpBtn.classList.remove('active');
+          }
+        }
+      };
+      jumpBtn.addEventListener('touchend', releaseJump);
+      jumpBtn.addEventListener('touchcancel', () => {
+        jumpTouchId = null;
+        keys['Space'] = false;
+        jumpBtn.classList.remove('active');
+      });
+
+      // Top-right Pause button
+      pauseBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isPlaying) return;
+        resetJoy();
+        setMobCrouch(false);
+        keys['Space'] = false;
+        isPaused = true;
+        openSettingsOverlay(true);
+      }, { passive: false });
+
+      renderMobileWeaponBar();
+    }
 
     // =========================================================
     // UI HELPERS (FLASHES, HEADSHOT TEXT, KILLFEED, HUD)
@@ -6953,7 +7437,7 @@
     function updateLocalPhysics(dt) {
       if (localPlayer.dead) return;
 
-      const fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+      let fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
       const adInput = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
       const arrowLR = (keys['ArrowRight'] ? 1 : 0) - (keys['ArrowLeft'] ? 1 : 0);
       const shiftHeld = !!(keys['ShiftLeft'] || keys['ShiftRight']);
@@ -6967,6 +7451,10 @@
       } else {
         const combinedLR = Math.max(-1, Math.min(1, adInput + arrowLR));
         turnInput = combinedLR;
+      }
+      if (IS_MOBILE && (Math.abs(mobMoveX) > 0.08 || Math.abs(mobMoveZ) > 0.08)) {
+        fwd = Math.max(-1, Math.min(1, fwd + mobMoveZ));
+        strafe = Math.max(-1, Math.min(1, strafe + mobMoveX));
       }
 
       if (turnInput !== 0) {
