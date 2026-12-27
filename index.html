@@ -2097,17 +2097,20 @@
        MOBILE TOUCH CONTROLS (DYNAMICALLY SCALED TO DEVICE DIMENSIONS — ZERO OVERLAP)
        ========================================================= */
     :root {
-      --mob-joy: 112px;
+      --mob-joy: 114px;
       --mob-knob: 44px;
-      --mob-pad: 128px;
+      --mob-pad: 132px;
       --mob-btn-h: 38px;
       --mob-wbar-w: 58px;
       --mob-wbar-maxh: 52vh;
       --mob-gap: 8px;
       --mob-edge: 10px;
       --mob-right-offset: 74px;
-      --mob-hud-scale: 0.82;
+      --mob-hud-scale: 0.68;
+      --mob-wbox-scale: 0.66;
       --mob-wbox-bottom: 10px;
+      --mob-lb-maxh: 120px;
+      --mob-kf-maxh: 90px;
       --mob-pause-sz: 40px;
     }
     #mobile-controls {
@@ -2134,7 +2137,7 @@
       transform-origin: top left;
     }
     body.is-mobile #floor-badge {
-      top: calc(8px + 48px * var(--mob-hud-scale));
+      top: calc(8px + 46px * var(--mob-hud-scale));
       left: 8px;
       transform: scale(var(--mob-hud-scale));
       transform-origin: top left;
@@ -2154,34 +2157,64 @@
       left: 8px;
       transform: scale(var(--mob-hud-scale));
       transform-origin: top left;
+      max-height: var(--mob-kf-maxh);
+      overflow: hidden;
     }
     body.is-mobile #leaderboard {
       top: 8px;
-      right: calc(var(--mob-pause-sz) + 18px);
-      transform: scale(calc(var(--mob-hud-scale) * 0.92));
+      right: calc(var(--mob-pause-sz) + 16px);
+      transform: scale(var(--mob-hud-scale));
       transform-origin: top right;
-      max-height: 36vh;
+      max-height: var(--mob-lb-maxh);
       overflow: hidden;
     }
     body.is-mobile #weapon-box {
       right: auto;
       left: 50%;
       bottom: var(--mob-wbox-bottom);
-      transform: translateX(-50%) scale(calc(var(--mob-hud-scale) * 0.92));
+      transform: translateX(-50%) scale(var(--mob-wbox-scale));
       transform-origin: bottom center;
       pointer-events: none;
     }
 
-    /* Responsive scaling for Menus, Lobby Browser, Shop & Settings on small/phone screens */
-    @media (max-width: 720px), (max-height: 500px) {
-      #menu-top-center h1 { font-size: clamp(32px, 8vw, 64px) !important; letter-spacing: 6px !important; }
-      #btn-open-hub, #btn-offline {
-        padding: 8px 12px !important;
-        font-size: 11px !important;
-        letter-spacing: 1.2px !important;
+    /* Responsive scaling for Title Screen, Menus, Lobby Browser, Shop & Settings on small/phone screens */
+    @media (max-width: 780px), (max-height: 520px) {
+      #btn-open-hub {
+        top: 10px !important;
+        left: 10px !important;
+        padding: 6px 10px !important;
+        font-size: 10px !important;
+        letter-spacing: 0.8px !important;
       }
-      #btn-online { padding: 12px 32px !important; font-size: 15px !important; }
-      #username-input { width: min(240px, 68vw) !important; padding: 8px 10px !important; font-size: 13px !important; }
+      #btn-open-hub .crystal-pill {
+        padding: 1px 5px !important;
+        font-size: 10px !important;
+        margin-left: 4px !important;
+      }
+      #btn-offline {
+        top: 10px !important;
+        right: 10px !important;
+        padding: 6px 10px !important;
+        font-size: 10px !important;
+        letter-spacing: 0.8px !important;
+      }
+      #menu-top-center {
+        top: 48px !important;
+      }
+      #menu-top-center h1 {
+        font-size: clamp(24px, 6.5vw, 44px) !important;
+        letter-spacing: 5px !important;
+      }
+      #menu-tagline {
+        font-size: 10px !important;
+        letter-spacing: 3px !important;
+      }
+      #menu-bottom-center {
+        bottom: 16px !important;
+        gap: 6px !important;
+      }
+      #btn-online { padding: 10px 28px !important; font-size: 14px !important; }
+      #username-input { width: min(220px, 64vw) !important; padding: 7px 10px !important; font-size: 12px !important; }
       .setup-card, #settings-panel, #welcome-card, #hub-modal {
         max-width: 94vw !important;
         max-height: 90vh !important;
@@ -6677,39 +6710,43 @@
       let joyCenterX = 0, joyCenterY = 0;
       let JOY_MAX_R = 36;
 
-      // Dynamically compute non-overlapping mobile control & HUD dimensions from exact viewport size
+      // Keep touch controls full-sized; shrink & bound all other HUD elements so NOTHING overlaps
       function layoutMobileUI() {
         const vw = Math.max(320, window.innerWidth || 390);
         const vh = Math.max(300, window.innerHeight || 667);
-        const isPortrait = vw < vh || vw < 540;
-        const edge = Math.round(Math.max(8, Math.min(14, vw * 0.02)));
-        const gap = Math.round(Math.max(6, Math.min(10, vh * 0.018)));
-        const pauseSz = Math.round(Math.max(34, Math.min(42, Math.min(vw, vh) * 0.10)));
+        const edge = 10;
+        const gap = 8;
+        const pauseSz = 40;
 
-        let joySz, padSz, wBarW, btnH, hudScale, wboxBottom, wbarMaxH;
-        if (isPortrait) {
-          joySz = Math.round(Math.max(76, Math.min(110, vw * 0.245)));
-          padSz = Math.round(Math.max(88, Math.min(124, vw * 0.285)));
-          wBarW = Math.round(Math.max(46, Math.min(58, vw * 0.135)));
-          btnH = Math.round(Math.max(32, Math.min(40, vh * 0.052)));
-          hudScale = Math.max(0.66, Math.min(0.86, vw / 470));
-          // In portrait, place weapon/ammo readout cleanly ABOVE the right/left touch clusters so zero overlap
-          wboxBottom = edge + Math.max(joySz, padSz) + btnH + gap + 12;
-          wbarMaxH = Math.max(120, Math.round(vh - pauseSz - 84));
-        } else {
-          joySz = Math.round(Math.max(76, Math.min(116, vh * 0.27, vw * 0.16)));
-          padSz = Math.round(Math.max(90, Math.min(134, vh * 0.31, vw * 0.185)));
-          wBarW = Math.round(Math.max(50, Math.min(62, vw * 0.085)));
-          btnH = Math.round(Math.max(28, Math.min(38, vh * 0.092)));
-          hudScale = Math.max(0.64, Math.min(0.92, Math.min(vw / 800, vh / 440)));
-          // In landscape, wide open center between left joystick and right pad fits weapon-box cleanly at bottom
-          wboxBottom = edge;
-          wbarMaxH = Math.max(110, Math.round(vh - pauseSz - 28));
-        }
-
+        // Keep controls comfortable & full-sized (only gentle clamp on ultra-narrow <350px screens)
+        const joySz = vw < 350 ? 96 : 114;
+        const padSz = vw < 350 ? 112 : 132;
+        const wBarW = vw < 350 ? 50 : 58;
+        const btnH = 38;
         const knobSz = Math.round(joySz * 0.39);
         const rightOffset = 6 + wBarW + gap;
-        JOY_MAX_R = Math.max(22, Math.round((joySz - knobSz) * 0.5));
+        JOY_MAX_R = Math.max(24, Math.round((joySz - knobSz) * 0.5));
+
+        // Shrink top HUD (HP bar + Timer + Leaderboard) strictly to fit available width without colliding
+        const hudScale = Math.max(0.42, Math.min(0.76, (vw - pauseSz - 32) / 620));
+
+        // Bound leaderboard & killfeed max heights strictly ABOVE the full-sized bottom controls
+        const leftClusterH = edge + joySz + gap + btnH;
+        const rightClusterH = edge + padSz + gap + btnH;
+        const lbMaxH = Math.max(46, Math.round((vh - rightClusterH - 22) / hudScale));
+        const kfMaxH = Math.max(40, Math.round((vh - leftClusterH - 18 - 72 * hudScale) / hudScale));
+        const wbarMaxH = Math.max(100, Math.round(vh - pauseSz - 24));
+
+        // Fit weapon-box cleanly in bottom-center if there's room, otherwise lift it above controls
+        const centerGap = vw - (edge + joySz + 10) - (rightOffset + padSz + 10);
+        let wboxBottom = edge;
+        let wboxScale = Math.min(hudScale, 0.72);
+        if (centerGap >= 150) {
+          wboxScale = Math.max(0.46, Math.min(hudScale, (centerGap - 10) / 215));
+        } else {
+          wboxBottom = Math.max(leftClusterH, rightClusterH) + 10;
+          wboxScale = Math.max(0.52, hudScale);
+        }
 
         const rs = document.documentElement.style;
         rs.setProperty('--mob-joy', joySz + 'px');
@@ -6722,7 +6759,10 @@
         rs.setProperty('--mob-edge', edge + 'px');
         rs.setProperty('--mob-right-offset', rightOffset + 'px');
         rs.setProperty('--mob-hud-scale', hudScale.toFixed(3));
+        rs.setProperty('--mob-wbox-scale', wboxScale.toFixed(3));
         rs.setProperty('--mob-wbox-bottom', wboxBottom + 'px');
+        rs.setProperty('--mob-lb-maxh', lbMaxH + 'px');
+        rs.setProperty('--mob-kf-maxh', kfMaxH + 'px');
         rs.setProperty('--mob-pause-sz', pauseSz + 'px');
       }
       layoutMobileUI();
