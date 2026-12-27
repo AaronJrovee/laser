@@ -4229,6 +4229,7 @@
       window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
     if (IS_MOBILE) document.body.classList.add('is-mobile');
     let mobMoveX = 0, mobMoveZ = 0;
+    let mobLookRateX = 0, mobLookRateY = 0;
     let mobLbMaxRows = 4;
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.25 : 2));
@@ -6841,11 +6842,22 @@
       });
       joyBase.addEventListener('touchcancel', resetJoy);
 
-      // Right-side Scroll Pad: slide to turn view, tap/click to fire!
+      // Right-side Scroll Pad: continuously turns in the direction your thumb is held; quick tap jumps!
+      const padReticle = lookPad.querySelector('.mob-pad-reticle');
       let lookTouchId = null;
+      let lookOriginX = 0, lookOriginY = 0;
       let lookLastX = 0, lookLastY = 0;
       let lookTotalMove = 0, lookStartAt = 0;
       let padFireFlash = null;
+      const PAD_MAX_R = 54;
+      const PAD_DEADZONE = 9;
+
+      const resetLookPad = () => {
+        lookTouchId = null;
+        mobLookRateX = 0;
+        mobLookRateY = 0;
+        if (padReticle) padReticle.style.transform = 'translate(0px, 0px)';
+      };
 
       lookPad.addEventListener('touchstart', (e) => {
         e.preventDefault();
@@ -6853,10 +6865,14 @@
         if (lookTouchId !== null) return;
         const t = e.changedTouches[0];
         lookTouchId = t.identifier;
+        lookOriginX = t.clientX;
+        lookOriginY = t.clientY;
         lookLastX = t.clientX;
         lookLastY = t.clientY;
         lookTotalMove = 0;
         lookStartAt = performance.now();
+        mobLookRateX = 0;
+        mobLookRateY = 0;
       }, { passive: false });
 
       lookPad.addEventListener('touchmove', (e) => {
@@ -6864,15 +6880,32 @@
         if (lookTouchId === null || !isPlaying || isPaused || localPlayer.dead) return;
         for (const t of e.changedTouches) {
           if (t.identifier !== lookTouchId) continue;
-          const dx = t.clientX - lookLastX;
-          const dy = t.clientY - lookLastY;
+          const stepDx = t.clientX - lookLastX;
+          const stepDy = t.clientY - lookLastY;
           lookLastX = t.clientX;
           lookLastY = t.clientY;
-          lookTotalMove += Math.hypot(dx, dy);
-          const sens = BASE_MOUSE_SENS * 2.15 * settings.sens;
-          localPlayer.yaw -= dx * sens;
-          const ySign = settings.invertY ? -1 : 1;
-          localPlayer.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, localPlayer.pitch - dy * sens * ySign));
+          lookTotalMove += Math.hypot(stepDx, stepDy);
+
+          const ox = t.clientX - lookOriginX;
+          const oy = t.clientY - lookOriginY;
+          const dist = Math.hypot(ox, oy);
+          if (dist <= PAD_DEADZONE) {
+            mobLookRateX = 0;
+            mobLookRateY = 0;
+            if (padReticle) padReticle.style.transform = 'translate(0px, 0px)';
+          } else {
+            const clamped = Math.min(PAD_MAX_R, dist);
+            const norm = (clamped - PAD_DEADZONE) / (PAD_MAX_R - PAD_DEADZONE);
+            const curved = Math.pow(norm, 1.3);
+            const ang = Math.atan2(oy, ox);
+            mobLookRateX = Math.cos(ang) * curved;
+            mobLookRateY = Math.sin(ang) * curved;
+            if (padReticle) {
+              const rx = Math.cos(ang) * Math.min(36, clamped * 0.65);
+              const ry = Math.sin(ang) * Math.min(36, clamped * 0.65);
+              padReticle.style.transform = `translate(${rx.toFixed(1)}px, ${ry.toFixed(1)}px)`;
+            }
+          }
         }
       }, { passive: false });
 
@@ -6881,7 +6914,7 @@
         for (const t of e.changedTouches) {
           if (t.identifier !== lookTouchId) continue;
           const elapsed = performance.now() - lookStartAt;
-          // Only jump on a quick, stationary tap — never on a long press or look drag
+          // Only jump on a quick, stationary tap — never on a long press or look hold
           if (lookTotalMove < 12 && elapsed < 220 && isPlaying && !isPaused && !localPlayer.dead) {
             keys['Space'] = true;
             clearTimeout(padJumpTimer);
@@ -6890,11 +6923,11 @@
             clearTimeout(padFireFlash);
             padFireFlash = setTimeout(() => lookPad.classList.remove('firing'), 110);
           }
-          lookTouchId = null;
+          resetLookPad();
         }
       };
       lookPad.addEventListener('touchend', endLookPad);
-      lookPad.addEventListener('touchcancel', () => { lookTouchId = null; });
+      lookPad.addEventListener('touchcancel', resetLookPad);
 
       // Manual Fire button above scroll pad
       let fireTouchId = null;
@@ -7675,6 +7708,11 @@
 
       if (turnInput !== 0) {
         localPlayer.yaw -= turnInput * TURN_SPEED * dt;
+      }
+      if (IS_MOBILE && (mobLookRateX !== 0 || mobLookRateY !== 0)) {
+        const ySign = settings.invertY ? -1 : 1;
+        localPlayer.yaw -= mobLookRateX * 3.1 * settings.sens * dt;
+        localPlayer.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, localPlayer.pitch - mobLookRateY * 2.1 * settings.sens * ySign * dt));
       }
 
       // Tick roll & recovery timers
