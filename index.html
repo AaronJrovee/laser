@@ -2160,7 +2160,7 @@
       max-height: var(--mob-kf-maxh);
       overflow: hidden;
     }
-    body.is-mobile #leaderboard {
+    body.is-mobile #scoreboard {
       top: 8px;
       right: calc(var(--mob-pause-sz) + 14px);
       transform: scale(var(--mob-lb-scale, 0.56));
@@ -4224,6 +4224,7 @@
       window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
     if (IS_MOBILE) document.body.classList.add('is-mobile');
     let mobMoveX = 0, mobMoveZ = 0;
+    let mobLbMaxRows = 4;
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.25 : 2));
     document.body.appendChild(renderer.domElement);
@@ -6730,12 +6731,13 @@
         // Shrink top HUD (HP bar + Timer) strictly to fit available width without colliding
         const hudScale = Math.max(0.42, Math.min(0.76, (vw - pauseSz - 32) / 620));
 
-        // Scale leaderboard down further so the whole list fits cleanly above the right controls
+        // Scale scoreboard down & compute exact max rows that fit cleanly above the right controls
         const leftClusterH = edge + joySz + gap + btnH;
         const rightClusterH = edge + padSz + gap + btnH;
-        const availLbH = Math.max(46, vh - rightClusterH - 20);
-        const lbScale = Math.max(0.36, Math.min(hudScale * 0.78, availLbH / 235));
-        const lbMaxH = Math.max(80, Math.round(availLbH / lbScale));
+        const availLbH = Math.max(48, vh - rightClusterH - 22);
+        const lbScale = Math.max(0.46, Math.min(hudScale * 0.88, 0.72));
+        const lbMaxH = Math.max(54, Math.round(availLbH / lbScale));
+        mobLbMaxRows = Math.max(1, Math.min(10, Math.floor((availLbH - 34 * lbScale) / (22 * lbScale))));
         const kfMaxH = Math.max(40, Math.round((vh - leftClusterH - 18 - 72 * hudScale) / hudScale));
         const wbarMaxH = Math.max(100, Math.round(vh - pauseSz - 24));
 
@@ -6767,6 +6769,7 @@
         rs.setProperty('--mob-lb-maxh', lbMaxH + 'px');
         rs.setProperty('--mob-kf-maxh', kfMaxH + 'px');
         rs.setProperty('--mob-pause-sz', pauseSz + 'px');
+        if (typeof isPlaying !== 'undefined' && isPlaying && typeof updateHUD === 'function') updateHUD();
       }
       layoutMobileUI();
       window.addEventListener('resize', layoutMobileUI);
@@ -7093,16 +7096,34 @@
         </div>`;
       }).join('');
 
-      const list = [localPlayer, ...Object.values(entities).map(e => e.data)]
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 10);
+      const fullList = [localPlayer, ...Object.values(entities).map(e => e.data)]
+        .sort((a, b) => b.score - a.score);
 
       const sb = document.getElementById('score-list');
-      sb.innerHTML = list.map(p =>
-        `<div class="score-row" style="color:${p.id === localPlayer.id ? '#39ff14' : p.color}">
-          <span>${escapeHtml(p.name)}</span><span>${p.score} pts</span>
-        </div>`
-      ).join('');
+      if (IS_MOBILE) {
+        const maxRows = Math.max(1, mobLbMaxRows || 3);
+        const myIdx = fullList.findIndex(p => p.id === localPlayer.id);
+        let rows = [];
+        if (fullList.length <= maxRows || myIdx < maxRows) {
+          rows = fullList.slice(0, maxRows).map((p, idx) => ({ p, rank: idx + 1, sep: false }));
+        } else {
+          const topCount = Math.max(0, maxRows - 1);
+          rows = fullList.slice(0, topCount).map((p, idx) => ({ p, rank: idx + 1, sep: false }));
+          if (myIdx >= 0) rows.push({ p: fullList[myIdx], rank: myIdx + 1, sep: topCount > 0 });
+        }
+        sb.innerHTML = rows.map(r =>
+          `<div class="score-row" style="color:${r.p.id === localPlayer.id ? '#39ff14' : r.p.color}${r.sep ? ';border-top:1px dashed rgba(255,255,255,0.28);margin-top:2px;padding-top:2px;' : ''}">
+            <span>#${r.rank} ${escapeHtml(r.p.name)}</span><span>${r.p.score} pts</span>
+          </div>`
+        ).join('');
+      } else {
+        const list = fullList.slice(0, 10);
+        sb.innerHTML = list.map(p =>
+          `<div class="score-row" style="color:${p.id === localPlayer.id ? '#39ff14' : p.color}">
+            <span>${escapeHtml(p.name)}</span><span>${p.score} pts</span>
+          </div>`
+        ).join('');
+      }
     }
 
     // =========================================================
@@ -7309,10 +7330,17 @@
       const targets = [];
       for (const id in entities) {
         if (!entities[id].data.dead && entities[id].group.visible) {
+          if (currentGameMode === 'base_defense' && entities[id].data.team === localPlayer.team) continue;
           targets.push(entities[id].headMesh, entities[id].bodyMesh);
         }
       }
-      if (targets.length === 0) return null;
+      const enemyBaseMeshes = [];
+      if (currentGameMode === 'base_defense' && !localPlayer.weapon.isMelee) {
+        for (const bc of baseCoreObjects) {
+          if (bc.team !== localPlayer.team && bc.hitMesh) enemyBaseMeshes.push(bc.hitMesh);
+        }
+      }
+      if (targets.length === 0 && enemyBaseMeshes.length === 0) return null;
 
       const dir = getTrueAimDirection();
       const maxRange = localPlayer.weapon.range || 48;
@@ -7320,12 +7348,23 @@
       raycaster.far = maxRange;
       const worldHits = raycaster.intersectObjects(WORLD_MESHES, false);
       const maxDist = worldHits.length > 0 ? Math.min(maxRange, worldHits[0].distance) : maxRange;
-      const playerHits = raycaster.intersectObjects(targets, false);
-      if (playerHits.length > 0 && playerHits[0].distance < maxDist) {
-        return playerHits[0].object.userData.part; // 'head' | 'body'
+      if (targets.length > 0) {
+        const playerHits = raycaster.intersectObjects(targets, false);
+        if (playerHits.length > 0 && playerHits[0].distance < maxDist) {
+          return playerHits[0].object.userData.part; // 'head' | 'body'
+        }
+      }
+      if (enemyBaseMeshes.length > 0) {
+        const baseHits = raycaster.intersectObjects(enemyBaseMeshes, false);
+        if (baseHits.length > 0 && baseHits[0].distance < maxDist) {
+          return 'base';
+        }
       }
       return null;
     }
+    let mobAutoLockAt = 0;
+    let mobAutoReactionMs = 240;
+    let mobAutoLastSeenAt = 0;
 
     function fireSingleVolley(w) {
       if (localPlayer.dead || isPaused || !isPlaying || localPlayer.weaponIdx !== w.idx) return;
@@ -10573,13 +10612,30 @@
         // Update HP bar visibility strictly based on line-of-sight
         updateEntityHPVisibility();
 
-        // Highlight crosshair when aimed directly over a visible enemy body or head
+        // Highlight crosshair when aimed directly over a visible enemy body, head, or enemy Base Core
         if (!localPlayer.dead && !isPaused && (pointerLocked || IS_MOBILE)) {
           const hoverPart = getCrosshairHoverPart();
           crosshairEl.classList.toggle('head-locked', hoverPart === 'head');
-          crosshairEl.classList.toggle('locked', hoverPart === 'body');
+          crosshairEl.classList.toggle('locked', hoverPart === 'body' || hoverPart === 'base');
+
+          // Mobile-only Auto-Fire with realistic human reaction delay (210-300ms) so it feels fair
+          if (IS_MOBILE) {
+            if (hoverPart) {
+              if (now - mobAutoLastSeenAt > 450) {
+                mobAutoLockAt = now;
+                mobAutoReactionMs = 210 + Math.random() * 90;
+              }
+              mobAutoLastSeenAt = now;
+              if (now - mobAutoLockAt >= mobAutoReactionMs) {
+                tryShoot();
+              }
+            } else if (now - mobAutoLastSeenAt > 450) {
+              mobAutoLockAt = 0;
+            }
+          }
         } else {
           crosshairEl.classList.remove('locked', 'head-locked');
+          mobAutoLockAt = 0;
         }
 
         updateInteractPrompt();
