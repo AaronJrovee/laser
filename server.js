@@ -2187,7 +2187,7 @@ const serverTickInterval = setInterval(() => {
       if (bestTarget) {
         if (bot.aiTargetId !== bestTarget.id) {
           bot.aiTargetId = bestTarget.id;
-          bot.aiReactUntil = now + (isBaseMode ? (110 + Math.random() * 90) : (220 + Math.random() * 180));
+          bot.aiReactUntil = now + (isBaseMode ? (110 + Math.random() * 90) : (210 + Math.random() * 160));
         }
         bot.aiLastSeen = { x: bestTarget.x, y: bestTarget.y, z: bestTarget.z, at: now };
       } else if (bot.aiTargetId && (!bot.aiLastSeen || now - bot.aiLastSeen.at > 2600)) {
@@ -2456,7 +2456,7 @@ const serverTickInterval = setInterval(() => {
       const prioritizeBase = isBaseMode && canShootEnemyBase && !rallyDefend && (isAttacker ? (!bestTarget || bestTargetDist > 14) : (!bestTarget || bestTargetDist > 20));
       const aimAligned = Math.abs(wrapAngle(desiredYaw - bot.yaw)) < 0.42;
       const baseShotCd = isBaseMode ? (320 + Math.random() * 150) : (580 + Math.random() * 260);
-      const playerShotCd = isBaseMode ? (360 + Math.random() * 190) : (720 + Math.random() * 480);
+      const playerShotCd = isBaseMode ? (360 + Math.random() * 190) : (680 + Math.random() * 420);
 
       if (prioritizeBase && aimAligned && now - bot.lastShot > baseShotCd) {
         bot.lastShot = now;
@@ -2466,16 +2466,18 @@ const serverTickInterval = setInterval(() => {
       } else if (bestTarget && aimAligned && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > playerShotCd) {
         bot.lastShot = now;
         const crouchPenalty = bestTarget.crouching ? 0.72 : 1.0;
+        const targetAirborne = !isBaseMode && isAscendMode && (bestTarget.y > 1.2);
+        const movePenalty = isBaseMode ? 1.0 : (targetAirborne ? 0.78 : 0.92);
         const baseAcc = isBaseMode
           ? (bestTargetDist < 18 ? 0.78 : (bestTargetDist < 34 ? 0.60 : 0.42))
-          : (bestTargetDist < 14 ? 0.60 : (bestTargetDist < 26 ? 0.40 : 0.24));
-        const didHit = Math.random() < (baseAcc * crouchPenalty);
-        const spread = didHit ? 0.14 : 1.55;
+          : (bestTargetDist < 14 ? 0.54 : (bestTargetDist < 26 ? 0.36 : 0.21));
+        const didHit = Math.random() < (baseAcc * crouchPenalty * movePenalty);
+        const spread = didHit ? (isBaseMode ? 0.14 : 0.18) : (isBaseMode ? 1.55 : 1.90);
 
         const from = botEye;
         let to = {
           x: bestTarget.x + (Math.random() - 0.5) * spread,
-          y: bestTarget.y + bestTargetAimY + (Math.random() - 0.5) * (didHit ? 0.18 : 0.45),
+          y: bestTarget.y + bestTargetAimY + (Math.random() - 0.5) * (didHit ? 0.18 : (isBaseMode ? 0.45 : 0.70)),
           z: bestTarget.z + (Math.random() - 0.5) * spread
         };
         const wallHit = raycastServerWorld(lobby.map, from, to);
@@ -2487,7 +2489,9 @@ const serverTickInterval = setInterval(() => {
         io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, from, [to]));
 
         if (actualHit) {
-          const headChance = bestTargetHeadOnly ? 0.38 : (isBaseMode ? (bestTarget.crouching ? 0.12 : 0.22) : (bestTarget.crouching ? 0.08 : 0.16));
+          const headChance = isBaseMode
+            ? (bestTargetHeadOnly ? 0.38 : (bestTarget.crouching ? 0.12 : 0.22))
+            : (bestTarget.crouching ? 0.08 : 0.15);
           const headshot = Math.random() < headChance;
           const wBonus = Math.min(8, Math.round((botWPow - 10) * 0.14));
           const dmg = isBaseMode ? ((headshot ? 28 : 15) + wBonus) : (headshot ? 24 : 13);

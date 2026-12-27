@@ -1885,9 +1885,330 @@
       from { opacity: 0.55; transform: scale(0.98); }
       to   { opacity: 1; transform: scale(1.03); }
     }
+
+    /* FIRST-TIME WELCOME ONBOARDING OVERLAY */
+    #welcome-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, rgba(10, 22, 42, 0.92), rgba(4, 7, 14, 0.97));
+      backdrop-filter: blur(8px);
+      padding: 18px;
+    }
+    #welcome-overlay.open { display: flex; }
+    #welcome-card {
+      width: 680px;
+      max-width: 96vw;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: rgba(8, 14, 26, 0.94);
+      border: 1.5px solid rgba(0, 255, 255, 0.45);
+      border-radius: 14px;
+      padding: 28px 32px 24px;
+      box-shadow: 0 0 42px rgba(0, 255, 255, 0.18), inset 0 0 24px rgba(0, 140, 255, 0.08);
+      color: #e8f4ff;
+      text-align: center;
+    }
+    .welcome-dots {
+      display: flex;
+      justify-content: center;
+      gap: 9px;
+      margin-bottom: 16px;
+    }
+    .welcome-dot {
+      width: 28px;
+      height: 5px;
+      border-radius: 4px;
+      background: rgba(120, 170, 220, 0.25);
+      transition: background 0.25s, box-shadow 0.25s;
+    }
+    .welcome-dot.active {
+      background: #00ffff;
+      box-shadow: 0 0 10px #00ffff;
+    }
+    .welcome-dot.done {
+      background: rgba(0, 255, 255, 0.55);
+    }
+    .welcome-kicker {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      letter-spacing: 3.5px;
+      color: #63dcff;
+      margin-bottom: 6px;
+    }
+    .welcome-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 3px;
+      color: #ffffff;
+      text-shadow: 0 0 18px rgba(0, 255, 255, 0.65);
+      margin: 0 0 12px;
+    }
+    .welcome-sub {
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: #bfd7ee;
+      margin: 0 auto 18px;
+      max-width: 560px;
+    }
+    .welcome-step { display: none; }
+    .welcome-step.active { display: block; }
+    #welcome-name-input {
+      width: 300px;
+      max-width: 88%;
+      padding: 12px 16px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-align: center;
+      color: #ffffff;
+      background: rgba(10, 20, 36, 0.9);
+      border: 2px solid #00ffff;
+      border-radius: 8px;
+      outline: none;
+      box-shadow: 0 0 18px rgba(0, 255, 255, 0.22);
+      margin: 8px 0 8px;
+    }
+    #welcome-name-input:focus {
+      border-color: #7ceeff;
+      box-shadow: 0 0 24px rgba(0, 255, 255, 0.45);
+    }
+    #welcome-name-err {
+      min-height: 18px;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #ff5577;
+      margin-bottom: 6px;
+    }
+    .welcome-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 11px;
+      text-align: left;
+      margin: 10px 0 14px;
+    }
+    .welcome-box {
+      background: rgba(14, 24, 42, 0.85);
+      border: 1px solid rgba(99, 220, 255, 0.25);
+      border-radius: 9px;
+      padding: 12px 13px;
+    }
+    .welcome-box h4 {
+      margin: 0 0 6px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12.5px;
+      letter-spacing: 1.5px;
+      color: #00ffff;
+    }
+    .welcome-box p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.48;
+      color: #cde0f5;
+    }
+    .welcome-keys {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px 14px;
+      text-align: left;
+      margin: 10px 0 14px;
+    }
+    .welcome-key-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(14, 24, 42, 0.78);
+      border: 1px solid rgba(99, 220, 255, 0.18);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      color: #d6e8fa;
+    }
+    .welcome-kbd {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: #00ffff;
+      background: rgba(0, 255, 255, 0.12);
+      border: 1px solid rgba(0, 255, 255, 0.45);
+      border-radius: 5px;
+      padding: 3px 7px;
+      white-space: nowrap;
+    }
+    .welcome-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(99, 220, 255, 0.18);
+    }
+    .welcome-nav-btn {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      padding: 11px 24px;
+      border-radius: 7px;
+      cursor: pointer;
+      border: 1.5px solid #00ffff;
+      background: linear-gradient(135deg, rgba(0, 210, 255, 0.25), rgba(0, 120, 255, 0.35));
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(0, 255, 255, 0.24);
+      transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+    }
+    .welcome-nav-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 24px rgba(0, 255, 255, 0.45);
+      background: linear-gradient(135deg, rgba(0, 230, 255, 0.4), rgba(0, 140, 255, 0.5));
+    }
+    .welcome-nav-btn.secondary {
+      border-color: rgba(140, 180, 220, 0.4);
+      background: rgba(16, 26, 44, 0.7);
+      box-shadow: none;
+      color: #b7d0ea;
+    }
+    .welcome-nav-btn.secondary:hover {
+      border-color: #7ceeff;
+      color: #ffffff;
+    }
+    #welcome-skip {
+      background: none;
+      border: none;
+      color: #7ea3c7;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      letter-spacing: 1.8px;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 4px 8px;
+    }
+    #welcome-skip:hover { color: #ffffff; }
   </style>
 </head>
 <body>
+
+  <!-- FIRST-TIME WELCOME ONBOARDING SCREEN (SHOWN WHEN NO USERNAME SAVED) -->
+  <div id="welcome-overlay">
+    <div id="welcome-card">
+      <div class="welcome-dots" id="welcome-dots">
+        <span class="welcome-dot active"></span>
+        <span class="welcome-dot"></span>
+        <span class="welcome-dot"></span>
+        <span class="welcome-dot"></span>
+        <span class="welcome-dot"></span>
+      </div>
+
+      <!-- STEP 1: ENTER USERNAME -->
+      <div class="welcome-step active" data-step="0">
+        <div class="welcome-kicker">STEP 1 OF 5 &bull; IDENTITY</div>
+        <h2 class="welcome-title">WELCOME TO LASER</h2>
+        <p class="welcome-sub">Step into a fast-paced 3D neon laser-tag arena. First, pick your callsign so other players see your name in lobbies, chat, and on the victory stage.</p>
+        <input id="welcome-name-input" type="text" maxlength="16" placeholder="ENTER CALLSIGN" autocomplete="off" />
+        <div id="welcome-name-err"></div>
+        <p style="font-size:12px; color:#7ea3c7; margin:0;">You can change your callsign anytime on the title screen.</p>
+      </div>
+
+      <!-- STEP 2: GAME SUMMARY & CORE MECHANICS -->
+      <div class="welcome-step" data-step="1">
+        <div class="welcome-kicker">STEP 2 OF 5 &bull; HOW TO PLAY</div>
+        <h2 class="welcome-title">ARENA MECHANICS</h2>
+        <p class="welcome-sub">Welcome, <span class="welcome-player-name" style="color:#00ffff; font-weight:800;"></span>! Outmaneuver rivals across randomly generated multi-floor arenas with secret hiding spots, balconies, and neon cover.</p>
+        <div class="welcome-grid">
+          <div class="welcome-box">
+            <h4>SCORING &amp; KOs</h4>
+            <p>Score <strong>+100 pts</strong> for KOs and <strong>+25 pts</strong> for headshots. Lasers clip on walls—use cover, crouch, and zoom to line up clean shots.</p>
+          </div>
+          <div class="welcome-box">
+            <h4>CHESTS &amp; ARSENAL</h4>
+            <p>Walk near glowing <strong>Weapon Chests</strong> to auto-open them for 10 unique weapons (plus the melee <strong>Neon Knife</strong>) and <strong>+50 HP Healing Hearts</strong>.</p>
+          </div>
+          <div class="welcome-box">
+            <h4>LOADOUT &amp; RESPAWNS</h4>
+            <p>Carry multiple weapons at once—higher-rarity pickups auto-equip. If KO'd, you drop extra guns and respawn furthest from danger with your Carbine &amp; Knife.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3: GAME MODES -->
+      <div class="welcome-step" data-step="2">
+        <div class="welcome-kicker">STEP 3 OF 5 &bull; GAME MODES</div>
+        <h2 class="welcome-title">CHOOSE YOUR BATTLE</h2>
+        <p class="welcome-sub">Play <strong>Online</strong> (join open lobbies or host private 4-digit code matches) or jump into <strong>Offline Mode</strong> anytime with customizable AI bots.</p>
+        <div class="welcome-grid">
+          <div class="welcome-box">
+            <h4 style="color:#00ffff;">LASER (FFA)</h4>
+            <p>Classic 5-minute free-for-all neon arena. Hunt chests, control high-ground balconies, and finish #1 on the leaderboard.</p>
+          </div>
+          <div class="welcome-box">
+            <h4 style="color:#ff5588;">BASE (5v5 DEFENSE)</h4>
+            <p>10-minute symmetrical team battle. Defend your 1,000 HP Energy Core while destroying the enemy's. Tied at 0:00? <strong>Sudden Death</strong>—no timer, no respawns!</p>
+          </div>
+          <div class="welcome-box">
+            <h4 style="color:#ffd144;">ASCEND (SKY MAZE)</h4>
+            <p>5-minute aerial combat! Hold <strong>SPACE</strong> to fly with neon foot boosters, <strong>SHIFT</strong> to air-brake, watch for fall damage, and raid floating platform chests.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 4: CONTROLS -->
+      <div class="welcome-step" data-step="3">
+        <div class="welcome-kicker">STEP 4 OF 5 &bull; CONTROLS</div>
+        <h2 class="welcome-title">COMBAT CONTROLS</h2>
+        <p class="welcome-sub">Master movement and aiming to dominate every arena. You can adjust mouse sensitivity and A/D behavior anytime with <strong>ESC</strong>.</p>
+        <div class="welcome-keys">
+          <div class="welcome-key-row"><span class="welcome-kbd">W A S D</span><span>Move &amp; Strafe</span></div>
+          <div class="welcome-key-row"><span class="welcome-kbd">SPACE</span><span>Jump <em>(Hold to Fly in Ascend)</em></span></div>
+          <div class="welcome-key-row"><span class="welcome-kbd">SHIFT</span><span>Crouch/Crawl <em>(Air-Brake in Ascend)</em></span></div>
+          <div class="welcome-key-row"><span class="welcome-kbd">SHIFT+SPACE</span><span>Tactical Dodge Roll <em>(on ground)</em></span></div>
+          <div class="welcome-key-row"><span class="welcome-kbd">L-CLICK</span><span>Fire Laser / Knife Slash</span></div>
+          <div class="welcome-key-row"><span class="welcome-kbd">R-CLICK</span><span>Aim Down Sights (Zoom)</span></div>
+          <div class="welcome-key-row"><span class="welcome-kbd">1-9 / SCROLL</span><span>Switch Collected Weapons</span></div>
+          <div class="welcome-key-row"><span class="welcome-kbd">R / ESC</span><span>Reload &bull; Pause &amp; Settings</span></div>
+          <div class="welcome-key-row"><span class="welcome-kbd">T / ENTER</span><span>Open Match Chat</span></div>
+          <div class="welcome-key-row"><span class="welcome-kbd">HOLD Z</span><span>4-Slot Radial Emote Wheel</span></div>
+        </div>
+      </div>
+
+      <!-- STEP 5: CRYSTAL & SHOP -->
+      <div class="welcome-step" data-step="4">
+        <div class="welcome-kicker">STEP 5 OF 5 &bull; PROGRESSION &amp; SHOP</div>
+        <h2 class="welcome-title" style="display:flex; align-items:center; justify-content:center; gap:10px;">
+          <svg viewBox="0 0 24 24" width="28" height="28"><polygon points="12,1.5 19.8,5.8 22.5,12 19.8,18.2 12,22.5 4.2,18.2 1.5,12 4.2,5.8" fill="#1e90ff" stroke="#7ceeff" stroke-width="1.3"/><polygon points="12,1.5 19.8,5.8 12,10.2 4.2,5.8" fill="#63dcff"/><polygon points="4.2,5.8 12,10.2 7.5,17 1.5,12" fill="#26a9ff"/><polygon points="19.8,5.8 22.5,12 16.5,17 12,10.2" fill="#0d6efd"/><polygon points="12,10.2 16.5,17 12,22.5 7.5,17" fill="#38c6ff"/><polygon points="7.5,17 12,22.5 4.2,18.2" fill="#0a4fb8"/><polygon points="16.5,17 19.8,18.2 12,22.5" fill="#093f94"/></svg>
+          CRYSTAL &amp; REWARDS
+        </h2>
+        <p class="welcome-sub">Earn <strong>Crystal</strong> by completing <strong>Daily Tasks</strong> (+10 Crystal each) and 27 one-time <strong>Achievements</strong>—then open <strong>SHOP &amp; TASKS</strong> on the title screen to customize your style!</p>
+        <div class="welcome-grid">
+          <div class="welcome-box">
+            <h4>VICTORY POSES</h4>
+            <p>Starts at <strong>100+ Crystal</strong> (with live 3D previews!). Your equipped pose animates on the title screen and when you win a match.</p>
+          </div>
+          <div class="welcome-box">
+            <h4>ARENA MUSIC</h4>
+            <p>Starts at <strong>50+ Crystal</strong>. Unlock synthwave &amp; cyber battle soundtracks with instant audio previews in the shop.</p>
+          </div>
+          <div class="welcome-box">
+            <h4>EMOTES &amp; ACHIEVEMENTS</h4>
+            <p>Unlock &amp; equip up to <strong>4 emotes</strong> for your <strong>Z</strong> wheel—plus earn exclusive poses, tracks, and rare emotes from Achievements!</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="welcome-nav">
+        <button class="welcome-nav-btn secondary" id="welcome-back" style="visibility:hidden;">BACK</button>
+        <button id="welcome-skip" style="visibility:hidden;">SKIP GUIDE</button>
+        <button class="welcome-nav-btn" id="welcome-next">CONTINUE &rarr;</button>
+      </div>
+    </div>
+  </div>
 
   <!-- MAIN MENU (TITLE SCREEN) -->
   <div id="menu">
@@ -6784,8 +7105,84 @@
     // USERNAME & SCENE RESET HELPERS
     // =========================================================
     const usernameInput = document.getElementById('username-input');
-    const savedUsername = localStorage.getItem('laser_username') || '';
+    const savedUsername = (localStorage.getItem('laser_username') || '').trim();
     if (savedUsername) usernameInput.value = savedUsername;
+
+    // First-time Welcome Onboarding (only shown when no saved username is detected)
+    (() => {
+      const overlay = document.getElementById('welcome-overlay');
+      if (!overlay || savedUsername) return;
+      const steps = Array.from(overlay.querySelectorAll('.welcome-step'));
+      const dots = Array.from(overlay.querySelectorAll('.welcome-dot'));
+      const nameIn = document.getElementById('welcome-name-input');
+      const nameErr = document.getElementById('welcome-name-err');
+      const backBtn = document.getElementById('welcome-back');
+      const nextBtn = document.getElementById('welcome-next');
+      const skipBtn = document.getElementById('welcome-skip');
+      const nameSpans = Array.from(overlay.querySelectorAll('.welcome-player-name'));
+      let curStep = 0;
+
+      function renderStep() {
+        steps.forEach((el, i) => el.classList.toggle('active', i === curStep));
+        dots.forEach((d, i) => {
+          d.classList.toggle('active', i === curStep);
+          d.classList.toggle('done', i < curStep);
+        });
+        backBtn.style.visibility = curStep > 0 ? 'visible' : 'hidden';
+        skipBtn.style.visibility = curStep > 0 && curStep < steps.length - 1 ? 'visible' : 'hidden';
+        nextBtn.innerHTML = curStep === steps.length - 1 ? 'ENTER THE ARENA' : 'NEXT &rarr;';
+        if (curStep === 0) setTimeout(() => nameIn.focus(), 40);
+      }
+
+      function commitWelcomeName() {
+        const cleaned = nameIn.value.replace(/[^a-zA-Z0-9_\-\s]/g, '').trim().slice(0, 16);
+        if (!cleaned) {
+          nameErr.textContent = 'PLEASE ENTER A CALLSIGN TO CONTINUE';
+          nameIn.focus();
+          return false;
+        }
+        nameErr.textContent = '';
+        localStorage.setItem('laser_username', cleaned);
+        usernameInput.value = cleaned;
+        nameSpans.forEach(s => { s.textContent = cleaned; });
+        return true;
+      }
+
+      function closeWelcome() {
+        overlay.classList.remove('open');
+      }
+
+      nameIn.addEventListener('input', () => {
+        const cleaned = nameIn.value.replace(/[^a-zA-Z0-9_\-\s]/g, '').slice(0, 16);
+        if (cleaned !== nameIn.value) nameIn.value = cleaned;
+        if (cleaned.trim()) nameErr.textContent = '';
+      });
+      nameIn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (commitWelcomeName()) { curStep = 1; renderStep(); }
+        }
+      });
+
+      backBtn.addEventListener('click', () => {
+        if (curStep > 0) { curStep--; renderStep(); }
+      });
+      skipBtn.addEventListener('click', closeWelcome);
+      nextBtn.addEventListener('click', () => {
+        if (curStep === 0) {
+          if (!commitWelcomeName()) return;
+        }
+        if (curStep < steps.length - 1) {
+          curStep++;
+          renderStep();
+        } else {
+          closeWelcome();
+        }
+      });
+
+      overlay.classList.add('open');
+      renderStep();
+    })();
 
     usernameInput.addEventListener('input', () => {
       const cleaned = usernameInput.value.replace(/[^a-zA-Z0-9_\-\s]/g, '').slice(0, 16);
@@ -7704,7 +8101,7 @@
         if (bestTarget) {
           if (bot.aiTargetId !== bestTarget.id) {
             bot.aiTargetId = bestTarget.id;
-            bot.aiReactUntil = now + (isBaseMode ? (110 + Math.random() * 90) : (220 + Math.random() * 180));
+            bot.aiReactUntil = now + (isBaseMode ? (110 + Math.random() * 90) : (210 + Math.random() * 160));
           }
           bot.aiLastSeen = { x: bestTarget.x, y: bestTarget.y, z: bestTarget.z, at: now };
         } else if (bot.aiTargetId && (!bot.aiLastSeen || now - bot.aiLastSeen.at > 2600)) {
@@ -7976,7 +8373,7 @@
         const prioritizeBase = isBaseMode && canShootEnemyBase && !rallyDefend && (isAttacker ? (!bestTarget || bestD > 14) : (!bestTarget || bestD > 20));
         const aimAligned = Math.abs(wrapYaw(desiredYaw - bot.yaw)) < 0.42;
         const baseShotCd = isBaseMode ? (320 + Math.random() * 150) : (580 + Math.random() * 260);
-        const playerShotCd = isBaseMode ? (360 + Math.random() * 190) : (720 + Math.random() * 480);
+        const playerShotCd = isBaseMode ? (360 + Math.random() * 190) : (680 + Math.random() * 420);
 
         if (prioritizeBase && aimAligned && now - bot.lastShot > baseShotCd) {
           bot.lastShot = now;
@@ -7987,15 +8384,17 @@
         } else if (bestTarget && aimAligned && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > playerShotCd) {
           bot.lastShot = now;
           const crouchPenalty = bestTarget.crouching ? 0.72 : 1.0;
+          const targetAirborne = !isBaseMode && (currentGameMode === 'ascend' ? (bestTarget.y > 1.2) : !bestTarget.onGround);
+          const movePenalty = isBaseMode ? 1.0 : (targetAirborne ? 0.78 : 0.92);
           const baseAcc = isBaseMode
             ? (bestD < 18 ? 0.78 : (bestD < 34 ? 0.60 : 0.42))
-            : (bestD < 14 ? 0.58 : (bestD < 26 ? 0.38 : 0.23));
-          const didHit = Math.random() < (baseAcc * crouchPenalty);
-          const spread = didHit ? 0.14 : 1.55;
+            : (bestD < 14 ? 0.54 : (bestD < 26 ? 0.36 : 0.21));
+          const didHit = Math.random() < (baseAcc * crouchPenalty * movePenalty);
+          const spread = didHit ? (isBaseMode ? 0.14 : 0.18) : (isBaseMode ? 1.55 : 1.90);
 
           const aimEnd = new THREE.Vector3(
             bestTarget.x + (Math.random() - 0.5) * spread,
-            bestTarget.y + bestTargetAimY,
+            bestTarget.y + bestTargetAimY + (isBaseMode || didHit ? 0 : (Math.random() - 0.5) * 0.65),
             bestTarget.z + (Math.random() - 0.5) * spread
           );
           const shotDir = aimEnd.clone().sub(botOrigin);
@@ -8015,7 +8414,9 @@
           spawnWorldMuzzleFlash(botOrigin, bot.color);
 
           if (didHit && !blockedByWall) {
-            const headChance = bestTargetHeadOnly ? 0.38 : (isBaseMode ? (bestTarget.crouching ? 0.12 : 0.22) : (bestTarget.crouching ? 0.08 : 0.16));
+            const headChance = isBaseMode
+              ? (bestTargetHeadOnly ? 0.38 : (bestTarget.crouching ? 0.12 : 0.22))
+              : (bestTarget.crouching ? 0.08 : 0.15);
             const isHead = Math.random() < headChance;
             const wBonus = Math.min(8, Math.round((botWPow - 10) * 0.14));
             const dmg = isBaseMode ? ((isHead ? 28 : 15) + wBonus) : (isHead ? 22 : 12);
