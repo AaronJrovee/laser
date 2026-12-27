@@ -2128,7 +2128,7 @@
     body.is-mobile #weapon-hotbar,
     body.is-mobile #chat-dock,
     body.is-mobile #emote-wheel,
-    body.is-mobile #opt-auto-aim-row {
+    body.is-mobile #opt-auto-fire-row {
       display: none !important;
     }
     body.is-mobile #hp-container {
@@ -2762,9 +2762,9 @@
         <label for="opt-invert">Invert Y-Axis</label>
         <input id="opt-invert" type="checkbox" />
       </div>
-      <div class="setting-row" id="opt-auto-aim-row">
-        <label for="opt-auto-aim">Auto-Aim</label>
-        <input id="opt-auto-aim" type="checkbox" />
+      <div class="setting-row" id="opt-auto-fire-row">
+        <label for="opt-auto-fire">Auto-Fire</label>
+        <input id="opt-auto-fire" type="checkbox" />
       </div>
       <div class="setting-row">
         <label for="opt-ad-mode">A / D Keys</label>
@@ -6086,13 +6086,13 @@
       sens: Math.max(0.25, Math.min(2.5, parseFloat(localStorage.getItem('laser_sens')) || 1.0)),
       invertY: localStorage.getItem('laser_invertY') === 'true',
       adMode: localStorage.getItem('laser_adMode_v3') === 'turn' ? 'turn' : 'strafe',
-      autoAim: false
+      autoFire: false
     };
 
     const optSens = document.getElementById('opt-sens');
     const optSensVal = document.getElementById('opt-sens-val');
     const optInvert = document.getElementById('opt-invert');
-    const optAutoAim = document.getElementById('opt-auto-aim');
+    const optAutoFire = document.getElementById('opt-auto-fire');
     const optAdMode = document.getElementById('opt-ad-mode');
     const optMusic = document.getElementById('opt-music');
     const optMusicVal = document.getElementById('opt-music-val');
@@ -6103,7 +6103,7 @@
       optSens.value = settings.sens;
       optSensVal.textContent = settings.sens.toFixed(2) + 'x';
       optInvert.checked = settings.invertY;
-      if (optAutoAim) optAutoAim.checked = !!settings.autoAim;
+      if (optAutoFire) optAutoFire.checked = !!settings.autoFire;
       optAdMode.value = settings.adMode;
       const mPct = MUSIC.getVolumePct();
       optMusic.value = mPct;
@@ -6129,9 +6129,9 @@
       settings.invertY = optInvert.checked;
       localStorage.setItem('laser_invertY', settings.invertY);
     });
-    if (optAutoAim) {
-      optAutoAim.addEventListener('change', () => {
-        settings.autoAim = optAutoAim.checked;
+    if (optAutoFire) {
+      optAutoFire.addEventListener('change', () => {
+        settings.autoFire = optAutoFire.checked;
       });
     }
     optAdMode.addEventListener('change', () => {
@@ -10631,60 +10631,14 @@
         // Update HP bar visibility strictly based on line-of-sight
         updateEntityHPVisibility();
 
-        // Desktop optional Auto-Aim (off by default; toggleable in Settings)
-        if (!IS_MOBILE && settings.autoAim && !localPlayer.dead && !isPaused && pointerLocked && !emoteWheelOpen) {
-          const camDir = getTrueAimDirection();
-          const maxR = Math.max(12, localPlayer.weapon.range || 48);
-          let bestAimTarget = null;
-          let bestAimScore = -Infinity;
-          let bestAimPt = null;
-          for (const id in entities) {
-            const e = entities[id];
-            if (!e || e.data.dead || !e.group.visible) continue;
-            if (currentGameMode === 'base_defense' && e.data.team === localPlayer.team) continue;
-            const aimY = e.data.crouching ? 0.86 : 1.48;
-            const tp = new THREE.Vector3(e.group.position.x, e.group.position.y + aimY, e.group.position.z);
-            const toT = tp.clone().sub(camera.position);
-            const dist = toT.length();
-            if (dist < 0.4 || dist > maxR) continue;
-            const dirN = toT.clone().divideScalar(dist);
-            const dot = camDir.dot(dirN);
-            if (dot < 0.65) continue;
-            raycaster.set(camera.position, dirN);
-            raycaster.far = dist;
-            const wallHits = raycaster.intersectObjects(WORLD_MESHES, false);
-            if (wallHits.length > 0 && wallHits[0].distance < dist - 0.18) continue;
-            const sc = dot * 100 - dist * 0.4;
-            if (sc > bestAimScore) {
-              bestAimScore = sc;
-              bestAimTarget = e;
-              bestAimPt = tp;
-            }
-          }
-          if (bestAimTarget && bestAimPt) {
-            const dx = bestAimPt.x - camera.position.x;
-            const dy = bestAimPt.y - camera.position.y;
-            const dz = bestAimPt.z - camera.position.z;
-            const hDist = Math.max(0.001, Math.hypot(dx, dz));
-            const targetYaw = Math.atan2(-dx, -dz);
-            const targetPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Math.atan2(dy, hDist)));
-            let yawDiff = targetYaw - localPlayer.yaw;
-            while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-            while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-            const blend = Math.min(1, dt * 16);
-            localPlayer.yaw += yawDiff * blend;
-            localPlayer.pitch += (targetPitch - localPlayer.pitch) * blend;
-          }
-        }
-
         // Highlight crosshair when aimed directly over a visible enemy body, head, or enemy Base Core
         if (!localPlayer.dead && !isPaused && (pointerLocked || IS_MOBILE)) {
           const hoverPart = getCrosshairHoverPart();
           crosshairEl.classList.toggle('head-locked', hoverPart === 'head');
           crosshairEl.classList.toggle('locked', hoverPart === 'body' || hoverPart === 'base');
 
-          // Mobile-only Auto-Fire with realistic human reaction delay (210-300ms) so it feels fair
-          if (IS_MOBILE) {
+          // Auto-Fire (always on mobile; optional OFF-by-default toggle in Settings on desktop) with 210-300ms human reaction delay
+          if (IS_MOBILE || settings.autoFire) {
             if (hoverPart) {
               if (now - mobAutoLastSeenAt > 450) {
                 mobAutoLockAt = now;
