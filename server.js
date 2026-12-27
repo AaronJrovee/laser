@@ -1909,6 +1909,7 @@ io.on('connection', (socket) => {
     // Only auto-equip if the new weapon's rarity is strictly higher than the best rarity already owned
     if ((WEAPON_RARITY_RANK[drop.weaponIdx] || 0) > bestOwnedRank) {
       p.weaponIdx = drop.weaponIdx;
+      io.to(lobby.id).emit('wc', [p.slot, p.weaponIdx]);
     }
 
     socket.emit('we', [p.weaponIdx, p.inventory, drop.weaponIdx]);
@@ -1920,7 +1921,10 @@ io.on('connection', (socket) => {
     const p = lobby.players[socket.id];
     if (!p || p.dead || !Array.isArray(p.inventory)) return;
     const idx = Number(weaponIdx);
-    if (p.inventory.includes(idx)) p.weaponIdx = idx;
+    if (p.inventory.includes(idx) && p.weaponIdx !== idx) {
+      p.weaponIdx = idx;
+      io.to(lobby.id).emit('wc', [p.slot, p.weaponIdx]);
+    }
   });
 
   socket.on('disconnect', () => {
@@ -1938,6 +1942,52 @@ io.on('connection', (socket) => {
 // =========================================================
 // SERVER TICK (~12 Hz): LOBBY TIMERS + BOT AI + DELTA SYNC
 // =========================================================
+const BOT_WEAPON_STATS = [
+  { idx: 0, damage: 18, fireRate: 260, pellets: 1, burst: 1, range: 48, knockback: 0.58, speedMult: 1.00, isMelee: false },
+  { idx: 1, damage: 13, fireRate: 175, pellets: 2, burst: 1, range: 44, knockback: 0.46, speedMult: 1.06, isMelee: false },
+  { idx: 2, damage: 11, fireRate: 620, pellets: 5, burst: 1, range: 26, knockback: 1.48, speedMult: 0.96, isMelee: false },
+  { idx: 3, damage: 10, fireRate: 92,  pellets: 1, burst: 1, range: 34, knockback: 0.30, speedMult: 1.20, isMelee: false },
+  { idx: 4, damage: 52, fireRate: 920, pellets: 1, burst: 1, range: 92, knockback: 2.10, speedMult: 0.94, isMelee: false },
+  { idx: 5, damage: 15, fireRate: 460, pellets: 1, burst: 3, range: 58, knockback: 0.44, speedMult: 1.02, isMelee: false },
+  { idx: 6, damage: 34, fireRate: 430, pellets: 1, burst: 1, range: 78, knockback: 1.05, speedMult: 0.98, isMelee: false },
+  { idx: 7, damage: 48, fireRate: 360, pellets: 1, burst: 1, range: 3.6, knockback: 1.15, speedMult: 1.30, isMelee: true  },
+  { idx: 8, damage: 10, fireRate: 780, pellets: 8, burst: 1, range: 22, knockback: 2.00, speedMult: 0.95, isMelee: false },
+  { idx: 9, damage: 22, fireRate: 220, pellets: 1, burst: 1, range: 46, knockback: 0.50, speedMult: 1.24, isMelee: false }
+];
+
+function pickBotContextualWeapon(inv, targetDist, isSprinting, shootingBase) {
+  const list = Array.isArray(inv) && inv.length > 0 ? inv : [0, 7];
+  if (isSprinting && !shootingBase) {
+    if (list.includes(7)) return 7;
+    if (list.includes(9)) return 9;
+    if (list.includes(3)) return 3;
+  }
+  let bestW = list[0];
+  let bestSc = -Infinity;
+  for (const wIdx of list) {
+    const w = BOT_WEAPON_STATS[wIdx] || BOT_WEAPON_STATS[0];
+    if (shootingBase && w.isMelee) continue;
+    let sc = WEAPON_POWER[wIdx] || 10;
+    if (w.isMelee) {
+      sc = targetDist <= 3.6 ? 120 : (targetDist <= 6.5 ? 25 : -999);
+    } else if (targetDist > w.range) {
+      sc -= 80 + (targetDist - w.range) * 2;
+    } else if (wIdx === 8 || wIdx === 2) {
+      sc += targetDist < 12 ? 42 : (targetDist < 18 ? 10 : -35);
+    } else if (wIdx === 3 || wIdx === 1) {
+      sc += targetDist < 22 ? 26 : -12;
+    } else if (wIdx === 4 || wIdx === 6) {
+      sc += (targetDist > 22 || shootingBase) ? 38 : (targetDist < 9 ? -22 : 8);
+    } else if (wIdx === 5) {
+      sc += (targetDist >= 12 && targetDist <= 46) ? 20 : 4;
+    } else if (wIdx === 9) {
+      sc += targetDist < 24 ? 12 : 0;
+    }
+    if (sc > bestSc) { bestSc = sc; bestW = wIdx; }
+  }
+  return bestW;
+}
+
 function getBotRampWaypoint(bot, goalX, goalY, goalZ, ramps) {
   if (goalY <= bot.y + 1.4 || !Array.isArray(ramps) || ramps.length === 0) {
     return { x: goalX, z: goalZ };
@@ -2202,11 +2252,29 @@ const serverTickInterval = setInterval(() => {
 
       const lowHp = bot.hp < 28;
 
-      if (isBaseMode && canShootEnemyBase && !rallyDefend && (isAttacker ? (!bestTarget || bestTargetDist > 14) : (!bestTarget || bestTargetDist > 20))) {
+      // Dynamic contextual weapon switching (knife to sprint/melee, shotgun up close, sniper/rifle at range)
+      if (!Array.isArray(bot.inventory)) bot.inventory = [0, 7];
+      const engageDist = canShootEnemyBase && !bestTarget ? dEnemyBase : (bestTarget ? bestTargetDist : 99);
+      const sprintingFar = !bestTarget && !canShootEnemyBase && Math.hypot((bot.targetX || 0) - bot.x, (bot.targetZ || 0) - bot.z) > 16;
+      if (!bot.aiNextSwitchAt || now >= bot.aiNextSwitchAt) {
+        const idealW = pickBotContextualWeapon(bot.inventory, engageDist, sprintingFar, canShootEnemyBase && !bestTarget);
+        if (idealW !== bot.weaponIdx) {
+          bot.weaponIdx = idealW;
+          bot.aiNextSwitchAt = now + 750;
+          io.to(lobby.id).emit('wc', [bot.slot, bot.weaponIdx]);
+        }
+      }
+      const activeW = BOT_WEAPON_STATS[bot.weaponIdx || 0] || BOT_WEAPON_STATS[0];
+      const isMeleeBot = !!activeW.isMelee;
+      const isShotgunBot = (bot.weaponIdx === 2 || bot.weaponIdx === 8);
+      const isSmgBot = (bot.weaponIdx === 3 || bot.weaponIdx === 1);
+      const isLongBot = (bot.weaponIdx === 4 || bot.weaponIdx === 6);
+
+      if (isBaseMode && canShootEnemyBase && !isMeleeBot && !rallyDefend && (isAttacker ? (!bestTarget || bestTargetDist > 14) : (!bestTarget || bestTargetDist > 20))) {
         const coreAng = Math.atan2(enemyBase.x - bot.x, enemyBase.z - bot.z);
         desiredYaw = coreAng;
         turnToward(desiredYaw, 0.72);
-        moveAngle = dEnemyBase > 24 ? coreAng : (coreAng + bot.aiStrafeDir * (Math.PI / 2));
+        moveAngle = dEnemyBase > (isShotgunBot ? 14 : 24) ? coreAng : (coreAng + bot.aiStrafeDir * (Math.PI / 2));
         moveScale = dEnemyBase > 24 ? 1.05 : 0.55;
         bot.crouching = false;
       } else if (bestTarget) {
@@ -2214,7 +2282,11 @@ const serverTickInterval = setInterval(() => {
         desiredYaw = toAng;
         turnToward(desiredYaw, isBaseMode ? 0.78 : 0.54);
         const targetAbove = bestTarget.y > bot.y + 1.8;
-        if (targetAbove && bestTargetDist < 13) {
+        if (isMeleeBot) {
+          moveAngle = toAng + bot.aiStrafeDir * 0.14;
+          moveScale = 1.05;
+          bot.crouching = false;
+        } else if (targetAbove && bestTargetDist < 13) {
           // Back up slightly to keep a clear upward firing angle instead of walking under the balcony
           moveAngle = toAng + Math.PI + bot.aiStrafeDir * 0.55;
           moveScale = 0.88;
@@ -2224,6 +2296,18 @@ const serverTickInterval = setInterval(() => {
           moveAngle = toAng + Math.PI + bot.aiStrafeDir * 0.45;
           moveScale = 0.94;
           bot.crouching = false;
+        } else if (isShotgunBot && bestTargetDist > 10) {
+          moveAngle = toAng + bot.aiStrafeDir * 0.32;
+          moveScale = 1.02;
+          bot.crouching = false;
+        } else if (isLongBot && bestTargetDist < 15) {
+          moveAngle = toAng + Math.PI + bot.aiStrafeDir * 0.42;
+          moveScale = 0.88;
+          bot.crouching = false;
+        } else if (isSmgBot && bestTargetDist < 18) {
+          moveAngle = toAng + bot.aiStrafeDir * (Math.PI * 0.52);
+          moveScale = 1.0;
+          bot.crouching = false;
         } else if (bestTargetDist < 10) {
           moveAngle = toAng + bot.aiStrafeDir * (Math.PI * 0.68);
           moveScale = 0.92;
@@ -2232,7 +2316,7 @@ const serverTickInterval = setInterval(() => {
           moveAngle = toAng + bot.aiStrafeDir * (Math.PI * 0.48);
           moveScale = 0.84;
           if (!bot.aiCrouchUntil || now > bot.aiCrouchUntil) {
-            bot.crouching = Math.random() < 0.22;
+            bot.crouching = Math.random() < (isLongBot ? 0.42 : 0.22);
             bot.aiCrouchUntil = now + 800 + Math.random() * 1000;
           }
           if (bot.crouching) moveScale = 0.50;
@@ -2363,7 +2447,8 @@ const serverTickInterval = setInterval(() => {
       }
 
       if (shouldMove) {
-        const modeStepMult = isBaseMode ? (rallyDefend ? 1.40 : (isAttacker ? 1.26 : 1.14)) : 1.0;
+        const wSpdMult = activeW.speedMult || 1.0;
+        const modeStepMult = (isBaseMode ? (rallyDefend ? 1.40 : (isAttacker ? 1.26 : 1.14)) : 1.0) * wSpdMult;
         const step = botStep * modeStepMult * moveScale;
         const rawNx = bot.x + Math.sin(moveAngle) * step;
         const rawNz = bot.z + Math.cos(moveAngle) * step;
@@ -2446,62 +2531,103 @@ const serverTickInterval = setInterval(() => {
         }
         if (d.weaponIdx !== 0 && d.weaponIdx !== 7 && !bot.inventory.includes(d.weaponIdx)) {
           bot.inventory.push(d.weaponIdx);
-          bot.weaponIdx = pickBestWeapon(bot.inventory);
+          const nextW = pickBestWeapon(bot.inventory);
+          if (nextW !== bot.weaponIdx) {
+            bot.weaponIdx = nextW;
+            io.to(lobby.id).emit('wc', [bot.slot, bot.weaponIdx]);
+          }
           removeDroppedWeapon(lobby, dropId);
           break;
         }
       }
 
-      // 3) Smart Firing: Attackers actively focus-fire enemy Base Core; defenders aggressively punish balcony & ground threats
-      const prioritizeBase = isBaseMode && canShootEnemyBase && !rallyDefend && (isAttacker ? (!bestTarget || bestTargetDist > 14) : (!bestTarget || bestTargetDist > 20));
-      const aimAligned = Math.abs(wrapAngle(desiredYaw - bot.yaw)) < 0.42;
-      const baseShotCd = isBaseMode ? (320 + Math.random() * 150) : (580 + Math.random() * 260);
-      const playerShotCd = isBaseMode ? (360 + Math.random() * 190) : (680 + Math.random() * 420);
+      // 3) Smart Weapon-Specific Firing: authentic cadence, multi-beam/burst/melee patterns & damage
+      const prioritizeBase = isBaseMode && canShootEnemyBase && !isMeleeBot && dEnemyBase <= activeW.range + 4 && !rallyDefend && (isAttacker ? (!bestTarget || bestTargetDist > 14) : (!bestTarget || bestTargetDist > 20));
+      const aimAligned = Math.abs(wrapAngle(desiredYaw - bot.yaw)) < (isMeleeBot ? 0.72 : 0.42);
+      const wCdMult = isBaseMode ? 1.15 : 1.55;
+      const baseShotCd = Math.max(200, (activeW.fireRate || 280) * (isBaseMode ? 1.15 : 1.65) + Math.random() * 140);
+      const playerShotCd = Math.max(170, (activeW.fireRate || 280) * wCdMult + Math.random() * (isSmgBot ? 90 : 220));
 
       if (prioritizeBase && aimAligned && now - bot.lastShot > baseShotCd) {
         bot.lastShot = now;
-        io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, botEye, [baseTargetPt]));
-        const baseDmg = Math.min(38, 24 + Math.round((botWPow - 10) * 0.24));
-        applyBaseDamage(lobby, bot, enemyTeam, baseDmg);
-      } else if (bestTarget && aimAligned && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > playerShotCd) {
-        bot.lastShot = now;
-        const crouchPenalty = bestTarget.crouching ? 0.72 : 1.0;
-        const targetAirborne = !isBaseMode && isAscendMode && (bestTarget.y > 1.2);
-        const movePenalty = isBaseMode ? 1.0 : (targetAirborne ? 0.78 : 0.92);
-        const baseAcc = isBaseMode
-          ? (bestTargetDist < 18 ? 0.78 : (bestTargetDist < 34 ? 0.60 : 0.42))
-          : (bestTargetDist < 14 ? 0.54 : (bestTargetDist < 26 ? 0.36 : 0.21));
-        const didHit = Math.random() < (baseAcc * crouchPenalty * movePenalty);
-        const spread = didHit ? (isBaseMode ? 0.14 : 0.18) : (isBaseMode ? 1.55 : 1.90);
-
-        const from = botEye;
-        let to = {
-          x: bestTarget.x + (Math.random() - 0.5) * spread,
-          y: bestTarget.y + bestTargetAimY + (Math.random() - 0.5) * (didHit ? 0.18 : (isBaseMode ? 0.45 : 0.70)),
-          z: bestTarget.z + (Math.random() - 0.5) * spread
-        };
-        const wallHit = raycastServerWorld(lobby.map, from, to);
-        let actualHit = didHit;
-        if (wallHit) {
-          to = { x: wallHit.x, y: wallHit.y, z: wallHit.z };
-          actualHit = false;
+        const beamCnt = Math.min(5, activeW.pellets || activeW.burst || 1);
+        const ends = [];
+        for (let bi = 0; bi < beamCnt; bi++) {
+          const sp = beamCnt > 1 ? 0.55 : 0.1;
+          ends.push({ x: baseTargetPt.x + (Math.random() - 0.5) * sp, y: baseTargetPt.y + (Math.random() - 0.5) * sp, z: baseTargetPt.z + (Math.random() - 0.5) * sp });
         }
-        io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, from, [to]));
+        io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, botEye, ends));
+        const wBaseDmg = Math.min(55, Math.round((activeW.damage || 18) * (activeW.pellets ? Math.min(3.2, activeW.pellets * 0.55) : (activeW.burst ? 1.8 : 1.15))));
+        applyBaseDamage(lobby, bot, enemyTeam, Math.max(14, wBaseDmg));
+      } else if (bestTarget && aimAligned && bestTargetDist <= activeW.range + 1.5 && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > playerShotCd) {
+        bot.lastShot = now;
+        let actualHit = false;
+        let headshot = false;
+        let dmg = 16;
+        if (isMeleeBot) {
+          actualHit = true;
+          dmg = 42;
+        } else {
+          const crouchPenalty = bestTarget.crouching ? 0.72 : 1.0;
+          const targetAirborne = !isBaseMode && isAscendMode && (bestTarget.y > 1.2);
+          const movePenalty = isBaseMode ? 1.0 : (targetAirborne ? 0.78 : 0.92);
+          const wAccBonus = isLongBot ? 1.12 : (isShotgunBot ? 1.15 : (isSmgBot ? 0.88 : 1.0));
+          const baseAcc = isBaseMode
+            ? (bestTargetDist < 18 ? 0.78 : (bestTargetDist < 34 ? 0.60 : 0.42))
+            : (bestTargetDist < 14 ? 0.54 : (bestTargetDist < 26 ? 0.36 : 0.21));
+          const didHit = Math.random() < Math.min(0.92, baseAcc * wAccBonus * crouchPenalty * movePenalty);
+          const pelletCount = activeW.pellets || 1;
+          const burstCount = activeW.burst || 1;
+          const visualBeams = Math.min(8, Math.max(pelletCount, burstCount));
+
+          const from = botEye;
+          const ends = [];
+          actualHit = didHit;
+          for (let bi = 0; bi < visualBeams; bi++) {
+            const isPrimary = bi === 0;
+            const spread = (isPrimary && didHit)
+              ? (isBaseMode ? 0.14 : 0.18)
+              : (isShotgunBot ? 1.85 : (isBaseMode ? 1.55 : 1.90));
+            let to = {
+              x: bestTarget.x + (Math.random() - 0.5) * spread,
+              y: bestTarget.y + bestTargetAimY + (Math.random() - 0.5) * ((isPrimary && didHit) ? 0.18 : (isShotgunBot ? 1.1 : 0.70)),
+              z: bestTarget.z + (Math.random() - 0.5) * spread
+            };
+            const wallHit = raycastServerWorld(lobby.map, from, to);
+            if (wallHit) {
+              to = { x: wallHit.x, y: wallHit.y, z: wallHit.z };
+              if (isPrimary) actualHit = false;
+            }
+            ends.push(to);
+          }
+          io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, from, ends));
+
+          if (actualHit) {
+            const headChance = isBaseMode
+              ? (bestTargetHeadOnly ? 0.38 : (isLongBot ? 0.28 : (bestTarget.crouching ? 0.12 : 0.22)))
+              : (isLongBot ? 0.20 : (bestTarget.crouching ? 0.08 : 0.15));
+            headshot = Math.random() < headChance;
+            dmg = Math.round((activeW.damage || 18) * (isBaseMode ? 0.85 : 0.72));
+            if (isShotgunBot) {
+              const pelletsLanded = Math.max(1, Math.round(pelletCount * (bestTargetDist < 10 ? 0.55 : 0.32)));
+              dmg = Math.round(pelletsLanded * (activeW.damage || 10) * 0.75);
+            } else if (burstCount > 1) {
+              dmg = Math.round((activeW.damage || 15) * (bestTargetDist < 20 ? 1.9 : 1.35));
+            }
+            if (headshot) dmg = Math.round(dmg * 1.55);
+            dmg = Math.max(8, Math.min(82, dmg));
+          }
+        }
 
         if (actualHit) {
-          const headChance = isBaseMode
-            ? (bestTargetHeadOnly ? 0.38 : (bestTarget.crouching ? 0.12 : 0.22))
-            : (bestTarget.crouching ? 0.08 : 0.15);
-          const headshot = Math.random() < headChance;
-          const wBonus = Math.min(8, Math.round((botWPow - 10) * 0.14));
-          const dmg = isBaseMode ? ((headshot ? 28 : 15) + wBonus) : (headshot ? 24 : 13);
           bestTarget.hp = Math.max(0, bestTarget.hp - dmg);
           bestTarget.lastDamagedAt = now;
           bestTarget.lastAttackerId = bot.id;
           if (headshot) bot.score += 25;
 
+          const kbMag = (activeW.knockback || 0.7) * 1.1;
           const len = Math.max(0.1, Math.hypot(bestTarget.x - bot.x, bestTarget.z - bot.z));
-          const kb = { x: (bestTarget.x - bot.x) / len * 0.9, y: 0.32, z: (bestTarget.z - bot.z) / len * 0.9 };
+          const kb = { x: (bestTarget.x - bot.x) / len * kbMag, y: Math.min(0.45, 0.22 + kbMag * 0.1), z: (bestTarget.z - bot.z) / len * kbMag };
 
           if (!bestTarget.isBot) {
             io.to(bestTarget.id).emit('dm', [
