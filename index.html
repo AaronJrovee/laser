@@ -2453,7 +2453,20 @@
       touch-action: none;
     }
 
-    /* Right-side Action Cluster: RELOAD + FIRE row above holdable JUMP / FLY button */
+    /* Right-edge compact RELOAD & FIRE tucked cleanly below Pause button, out of the main view */
+    #mob-edge-actions {
+      position: fixed;
+      top: calc(var(--mob-pause-sz) + 16px);
+      right: max(6px, env(safe-area-inset-right, 0px));
+      z-index: 66;
+      width: var(--mob-wbar-w);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    /* Bottom-right Holdable JUMP / FLY button only (leaves entire right half open for free-look) */
     #mob-right-cluster {
       position: fixed;
       right: calc(var(--mob-right-offset) + env(safe-area-inset-right, 0px));
@@ -2463,17 +2476,11 @@
       flex-direction: column;
       align-items: stretch;
       gap: var(--mob-gap);
-      width: var(--mob-pad);
+      width: 112px;
       pointer-events: none;
     }
-    #mob-top-action-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: var(--mob-gap);
-      width: 100%;
-    }
     #mob-reload-btn, #mob-fire-btn, #mob-jump-btn {
-      border-radius: 11px;
+      border-radius: 10px;
       background: rgba(130, 144, 162, 0.26);
       border: 1.5px solid rgba(215, 226, 240, 0.38);
       color: rgba(240, 246, 252, 0.92);
@@ -2486,14 +2493,21 @@
       touch-action: none;
       transition: background 0.08s, border-color 0.08s;
     }
-    #mob-reload-btn, #mob-fire-btn {
-      height: var(--mob-btn-h);
-      font-size: clamp(9.5px, 2.2vmin, 11.5px);
-      letter-spacing: 1.4px;
+    #mob-fire-btn {
+      width: 100%;
+      height: 36px;
+      font-size: 9.5px;
+      letter-spacing: 1px;
+    }
+    #mob-reload-btn {
+      width: 100%;
+      height: 32px;
+      font-size: 8.5px;
+      letter-spacing: 0.8px;
     }
     #mob-jump-btn {
       width: 100%;
-      height: calc(var(--mob-btn-h) + 18px);
+      height: 58px;
       font-size: clamp(11px, 2.5vmin, 13.5px);
       letter-spacing: 2.5px;
     }
@@ -3071,15 +3085,15 @@
     <div id="mobile-controls">
       <div id="mob-look-zone"></div>
       <button id="mob-pause-btn" aria-label="Pause" style="z-index:66;">&#10074;&#10074;</button>
+      <div id="mob-edge-actions">
+        <div id="mob-fire-btn">FIRE</div>
+        <div id="mob-reload-btn">RELOAD</div>
+      </div>
       <div id="mob-left-cluster" style="z-index:66;">
         <div id="mob-crouch-btn">CROUCH</div>
         <div id="mob-joy-base"><div id="mob-joy-knob"></div></div>
       </div>
       <div id="mob-right-cluster">
-        <div id="mob-top-action-row">
-          <div id="mob-reload-btn">RELOAD</div>
-          <div id="mob-fire-btn">FIRE</div>
-        </div>
         <div id="mob-jump-btn">JUMP</div>
       </div>
       <div id="mob-weapon-bar" style="z-index:66;"></div>
@@ -5840,7 +5854,7 @@
         if (tzmin > tmin) tmin = tzmin;
         if (tzmax < tmax) tmax = tzmax;
         if (tmax >= 0 && tmin <= tmax && tmin < closest) {
-          closest = tmin > 0 ? tmin : 0;
+          if (tmin > 0.05) closest = tmin;
         }
       }
       return closest;
@@ -6978,7 +6992,7 @@
     });
 
     renderer.domElement.addEventListener('mousedown', (e) => {
-      if (!isPlaying) return;
+      if (!isPlaying || IS_MOBILE) return;
       if (e.button === 2) {
         e.preventDefault();
         if (pointerLocked && !isPaused) adsDown = true;
@@ -7075,13 +7089,13 @@
 
         // Scale scoreboard down & compute exact max rows that fit cleanly above the right controls
         const leftClusterH = edge + joySz + gap + btnH;
-        const rightClusterH = edge + (btnH + 18) + gap + btnH;
+        const rightClusterH = edge + 62;
         const availLbH = Math.max(48, vh - rightClusterH - 22);
         const lbScale = Math.max(0.46, Math.min(hudScale * 0.88, 0.72));
         const lbMaxH = Math.max(54, Math.round(availLbH / lbScale));
         mobLbMaxRows = Math.max(1, Math.min(10, Math.floor((availLbH - 34 * lbScale) / (22 * lbScale))));
         const kfMaxH = Math.max(40, Math.round((vh - leftClusterH - 18 - 72 * hudScale) / hudScale));
-        const wbarMaxH = Math.max(100, Math.round(vh - pauseSz - 24));
+        const wbarMaxH = Math.max(84, Math.round(vh - pauseSz - 102));
 
         // Fit weapon-box cleanly in bottom-center if there's room, otherwise lift it above controls
         const centerGap = vw - (edge + joySz + 10) - (rightOffset + padSz + 10);
@@ -7244,8 +7258,8 @@
           }
         }
       };
-      fireBtn.addEventListener('touchend', releaseFire);
-      fireBtn.addEventListener('touchcancel', () => {
+      window.addEventListener('touchend', releaseFire);
+      window.addEventListener('touchcancel', () => {
         fireTouchId = null;
         mouseDown = false;
         fireBtn.classList.remove('active');
@@ -7271,8 +7285,8 @@
           }
         }
       };
-      jumpBtn.addEventListener('touchend', releaseJump);
-      jumpBtn.addEventListener('touchcancel', () => {
+      window.addEventListener('touchend', releaseJump);
+      window.addEventListener('touchcancel', () => {
         jumpTouchId = null;
         keys['Space'] = false;
         jumpBtn.classList.remove('active');
@@ -11747,7 +11761,7 @@
           // Auto-Fire (always on mobile; optional OFF-by-default toggle in Settings on desktop) with 210-300ms human reaction delay
           if (IS_MOBILE || settings.autoFire) {
             if (hoverPart) {
-              if (now - mobAutoLastSeenAt > 450) {
+              if (mobAutoLockAt === 0 || now - mobAutoLastSeenAt > 450) {
                 mobAutoLockAt = now;
                 mobAutoReactionMs = 210 + Math.random() * 90;
               }
