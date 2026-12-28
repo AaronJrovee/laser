@@ -9238,6 +9238,7 @@
           maxPlayers,
           mapSize,
           modeLocked: false,
+          tactics: { defendObs: 0, defendAct: 0, baseObs: 0, baseAct: 0, defendRate: 0.65, baseFocusRate: 0.72 },
           arch: [IN, HID, OUT],
           trained: false,
           samplesCount: 0,
@@ -9382,10 +9383,27 @@
         const wR = raycastWorldDist(actor.x, eyeY, actor.z, rX, 0, rZ, 16) / 16;
         const wB = raycastWorldDist(actor.x, eyeY, actor.z, -fwdX, 0, -fwdZ, 16) / 16;
 
-        let cSin = 0, cCos = 0, cDist = 1, canSeeEnemyBase = 0;
+        let cSin = 0, cCos = 0, cDist = 1, canSeeEnemyBase = 0, ownBaseUnderAttack = 0;
+        let baseThreatObj = null;
         let objX = null, objZ = null, bestObjD = 45;
         if (isBase) {
+          const ownB = baseCoreObjects.find(b => b.team === actor.team);
           const eb = baseCoreObjects.find(b => b.team === (1 - actor.team));
+          if (ownB) {
+            const alert = offlineBaseAlert[actor.team];
+            if (alert && (performance.now() - alert.at) < 7500) {
+              const aa = allTargets.find(t => t.id === alert.attackerId && !t.dead && t.team !== actor.team);
+              if (aa) { ownBaseUnderAttack = 1; baseThreatObj = aa; }
+            }
+            if (!baseThreatObj) {
+              let bestTD = 44;
+              for (const t of allTargets) {
+                if (!t || t.dead || t.team === actor.team) continue;
+                const dO = Math.hypot(t.x - ownB.x, t.z - ownB.z);
+                if (dO < bestTD) { bestTD = dO; ownBaseUnderAttack = 1; baseThreatObj = t; }
+              }
+            }
+          }
           if (eb) {
             objX = eb.x; objZ = eb.z;
             bestObjD = Math.hypot(eb.x - actor.x, eb.z - actor.z);
@@ -9426,11 +9444,12 @@
         x[10] = cSin;
         x[11] = cCos;
         x[12] = cDist;
-        x[13] = actor.onGround === false ? 0 : 1;
+        // In Base Defense: 1 when own base is under attack; otherwise ground state
+        x[13] = isBase ? ownBaseUnderAttack : (actor.onGround === false ? 0 : 1);
         // In Ascend: 1; in Base Defense: 1 when enemy Base Core is in clear line-of-sight!
         x[14] = currentGameMode === 'ascend' ? 1 : canSeeEnemyBase;
         x[15] = (performance.now() - (actor.lastDamagedAt || 0)) < 2500 ? 1 : 0;
-        return { x, bestEnemy: bestE, bestEnemyDist: bestED };
+        return { x, bestEnemy: bestE, bestEnemyDist: bestED, ownBaseUnderAttack: !!ownBaseUnderAttack, baseThreat: baseThreatObj, canSeeEnemyBase: !!canSeeEnemyBase };
       }
 
       function trainLiveStep() {
@@ -9484,7 +9503,7 @@
         lastRecAt = now;
 
         const allTargets = [localPlayer, ...Object.values(entities).map(e => e.data)];
-        const { x } = buildStateVector(localPlayer, allTargets, true);
+        const { x, ownBaseUnderAttack, baseThreat, canSeeEnemyBase } = buildStateVector(localPlayer, allTargets, true);
 
         const fwdIn = Math.max(-1, Math.min(1, ((keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0)) + (IS_MOBILE ? mobMoveZ : 0)));
         const strafeIn = Math.max(-1, Math.min(1, ((keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0)) + (IS_MOBILE ? mobMoveX : 0)));
@@ -9496,6 +9515,30 @@
         const shotRecently = (now - (localPlayer.lastShot || 0)) < 240 ? 1 : 0;
         const crouchIn = localPlayer.crouching ? 1 : 0;
         const jumpIn = (keys['Space'] || !localPlayer.onGround) ? 1 : 0;
+
+        // Learn Base Defense tactical priorities directly from your decisions!
+        if (currentGameMode === 'base_defense') {
+          if (!model.tactics) model.tactics = { defendObs: 0, defendAct: 0, baseObs: 0, baseAct: 0, defendRate: 0.65, baseFocusRate: 0.72 };
+          const tc = model.tactics;
+          if (ownBaseUnderAttack && baseThreat) {
+            tc.defendObs++;
+            const fX = -Math.sin(localPlayer.yaw), fZ = -Math.cos(localPlayer.yaw);
+            const rX = -fZ, rZ = fX;
+            const mvX = fX * fwdIn + rX * strafeIn;
+            const mvZ = fZ * fwdIn + rZ * strafeIn;
+            const toTx = baseThreat.x - localPlayer.x, toTz = baseThreat.z - localPlayer.z;
+            const toTLen = Math.max(0.1, Math.hypot(toTx, toTz));
+            const movingTowardThreat = (mvX * toTx + mvZ * toTz) / toTLen > 0.2;
+            const facingThreat = (fX * toTx + fZ * toTz) / toTLen > 0.55;
+            if (movingTowardThreat || (facingThreat && shotRecently)) tc.defendAct++;
+            tc.defendRate = Math.max(0.20, Math.min(0.95, (tc.defendAct + 6) / (tc.defendObs + 10)));
+          }
+          if (canSeeEnemyBase) {
+            tc.baseObs++;
+            if (shotRecently || x[11] > 0.75) tc.baseAct++;
+            tc.baseFocusRate = Math.max(0.30, Math.min(0.98, (tc.baseAct + 7) / (tc.baseObs + 10)));
+          }
+        }
 
         const y = new Float32Array([fwdIn, strafeIn, turnIn, shotRecently, crouchIn, jumpIn]);
         if (dataset.length >= MAX_SAMPLES) dataset.shift();
@@ -9632,6 +9675,7 @@
         },
         hasModel: () => !!model.trained,
         getLevelInfo,
+        getTactics: () => model.tactics || { defendRate: 0.65, baseFocusRate: 0.72 },
         getGameMode: () => model.gameMode || 'ffa',
         getMaxPlayers: () => model.maxPlayers || 6,
         getMapSize: () => model.mapSize || 'medium',
@@ -9708,35 +9752,37 @@
           }
         }
 
-        // Drive ALL bots in the match from the user's neural network during BOTH live training & duel mode!
+        // Drive ALL bots in the match from the user's neural network + learned Base Defense priorities!
         if (AILAB.getMode() === 'record' || (AILAB.getMode() === 'fight' && AILAB.hasModel())) {
-          const { x, bestEnemy, bestEnemyDist } = AILAB.buildStateVector(bot, allTargets, false);
+          const { x, bestEnemy, bestEnemyDist, ownBaseUnderAttack, baseThreat, canSeeEnemyBase } = AILAB.buildStateVector(bot, allTargets, false);
           const { out } = AILAB.forward(x);
           const nnFwd = out[0], nnStrafe = out[1], nnTurn = out[2];
           const nnShoot = out[3], nnCrouch = out[4], nnJump = out[5];
 
           const isBaseM = currentGameMode === 'base_defense';
+          const tactics = AILAB.getTactics();
+          const ownBObj = isBaseM ? baseCoreObjects.find(b => b.team === bot.team) : null;
           const ebObj = isBaseM ? baseCoreObjects.find(b => b.team === (1 - bot.team)) : null;
-          let canHitBase = false, ebDist = Infinity, ebPt = null;
-          if (ebObj) {
-            ebPt = new THREE.Vector3(ebObj.x, ebObj.y + 2.6, ebObj.z);
-            const bx = ebPt.x - bot.x, by = ebPt.y - (bot.y + 1.4), bz = ebPt.z - bot.z;
-            ebDist = Math.hypot(bx, by, bz);
-            if (ebDist < 52 && ebDist > 0.2) {
-              const hitD = raycastWorldDist(bot.x, bot.y + 1.4, bot.z, bx / ebDist, by / ebDist, bz / ebDist, ebDist);
-              if (hitD >= ebDist - 0.25) canHitBase = true;
-            }
-          }
+          const dOwnB = ownBObj ? Math.hypot(bot.x - ownBObj.x, bot.z - ownBObj.z) : Infinity;
+          // Learned Base Defense decision: rally to defend own base based on learned defendRate & proximity!
+          const aiShouldDefend = isBaseM && ownBaseUnderAttack && !!baseThreat &&
+            (dOwnB < (32 + tactics.defendRate * 48) || ((slotNum % 5) / 5) < tactics.defendRate);
+
+          let canHitBase = canSeeEnemyBase, ebPt = ebObj ? new THREE.Vector3(ebObj.x, ebObj.y + 2.6, ebObj.z) : null;
 
           bot.yaw = Math.atan2(Math.sin(bot.yaw - nnTurn * 3.8 * dt), Math.cos(bot.yaw - nnTurn * 3.8 * dt));
-          if (bestEnemy) {
-            const toE = Math.atan2(bestEnemy.x - bot.x, bestEnemy.z - bot.z);
-            let diff = Math.atan2(Math.sin(toE - bot.yaw), Math.cos(toE - bot.yaw));
-            bot.yaw = Math.atan2(Math.sin(bot.yaw + diff * Math.min(1, dt * 6.5)), Math.cos(bot.yaw + diff * Math.min(1, dt * 6.5)));
-          } else if (canHitBase && ebObj) {
+          if (aiShouldDefend && baseThreat) {
+            const toT = Math.atan2(baseThreat.x - bot.x, baseThreat.z - bot.z);
+            const diff = Math.atan2(Math.sin(toT - bot.yaw), Math.cos(toT - bot.yaw));
+            bot.yaw = Math.atan2(Math.sin(bot.yaw + diff * Math.min(1, dt * 7.5)), Math.cos(bot.yaw + diff * Math.min(1, dt * 7.5)));
+          } else if (isBaseM && canHitBase && ebObj && (!bestEnemy || bestEnemyDist > (10 + (1 - tactics.baseFocusRate) * 16))) {
             const toB = Math.atan2(ebObj.x - bot.x, ebObj.z - bot.z);
-            let diff = Math.atan2(Math.sin(toB - bot.yaw), Math.cos(toB - bot.yaw));
-            bot.yaw = Math.atan2(Math.sin(bot.yaw + diff * Math.min(1, dt * 6.0)), Math.cos(bot.yaw + diff * Math.min(1, dt * 6.0)));
+            const diff = Math.atan2(Math.sin(toB - bot.yaw), Math.cos(toB - bot.yaw));
+            bot.yaw = Math.atan2(Math.sin(bot.yaw + diff * Math.min(1, dt * 7.0)), Math.cos(bot.yaw + diff * Math.min(1, dt * 7.0)));
+          } else if (bestEnemy) {
+            const toE = Math.atan2(bestEnemy.x - bot.x, bestEnemy.z - bot.z);
+            const diff = Math.atan2(Math.sin(toE - bot.yaw), Math.cos(toE - bot.yaw));
+            bot.yaw = Math.atan2(Math.sin(bot.yaw + diff * Math.min(1, dt * 6.5)), Math.cos(bot.yaw + diff * Math.min(1, dt * 6.5)));
           }
           bot.crouching = nnCrouch > 0.55 && currentGameMode !== 'ascend';
 
@@ -9744,22 +9790,30 @@
           const rX = -fZ, rZ = fX;
           let mvX = fX * nnFwd + rX * nnStrafe;
           let mvZ = fZ * nnFwd + rZ * nnStrafe;
-          // In Base Defense, bias movement smoothly toward the enemy base lane when no close enemy is blocking
-          if (isBaseM && ebObj && !bestEnemy) {
+          if (aiShouldDefend && baseThreat) {
+            // Route directly (including climbing stairs/balconies!) to stop the base attacker
+            const wp = getOfflineBotRampWaypoint(bot, baseThreat.x, baseThreat.y, baseThreat.z);
+            const dx = wp.x - bot.x, dz = wp.z - bot.z;
+            const dLen = Math.max(0.1, Math.hypot(dx, dz));
+            mvX = mvX * 0.25 + (dx / dLen) * 1.0;
+            mvZ = mvZ * 0.25 + (dz / dLen) * 1.0;
+          } else if (isBaseM && ebObj && !bestEnemy) {
+            // Push toward enemy Base Core scaled by learned baseFocusRate
             const toBx = ebObj.x - bot.x, toBz = ebObj.z - bot.z;
             const toBLen = Math.max(0.1, Math.hypot(toBx, toBz));
             if (toBLen > 16) {
-              mvX += (toBx / toBLen) * 0.45;
-              mvZ += (toBz / toBLen) * 0.45;
+              const pushW = 0.45 + tactics.baseFocusRate * 0.55;
+              mvX += (toBx / toBLen) * pushW;
+              mvZ += (toBz / toBLen) * pushW;
             }
           }
           const mvLen = Math.hypot(mvX, mvZ);
           if (mvLen > 0.08) {
-            const spd = (bot.crouching ? 3.8 : 7.4) * dt;
+            const spd = (bot.crouching ? 3.8 : (aiShouldDefend ? 7.8 : 7.4)) * dt;
             const dirX = mvX / mvLen, dirZ = mvZ / mvLen;
             const res = resolveHorizontalCollision(bot.x + dirX * spd, bot.y, bot.z + dirZ * spd, 0.55);
-            // Smooth wall-slide assist so neural-net bots never get stuck on walls while pushing to the enemy base
-            if (Math.hypot(res.x - bot.x, res.z - bot.z) < spd * 0.4) {
+            const onRamp = RAMPS.some(r => bot.x >= r.minX && bot.x <= r.maxX && bot.z >= r.minZ && bot.z <= r.maxZ);
+            if (!onRamp && Math.hypot(res.x - bot.x, res.z - bot.z) < spd * 0.4) {
               const side = (slotNum % 2 === 0 ? 1 : -1);
               const altX = -dirZ * side, altZ = dirX * side;
               const altRes = resolveHorizontalCollision(bot.x + altX * spd, bot.y, bot.z + altZ * spd, 0.55);
@@ -9808,8 +9862,9 @@
           const lvlFactor = (lvlInfo.level - 1) / 9;
           const aiW = WEAPONS[bot.weaponIdx || 0] || WEAPONS[0];
           const fireCd = Math.max(240, (aiW.fireRate || 280) * (1.35 - lvlFactor * 0.25));
-          const wantBaseFocus = isBaseM && canHitBase && (!bestEnemy || bestEnemyDist > 14);
-          if ((nnShoot > 0.42 || (wantBaseFocus && nnShoot > 0.28)) && now - (bot.lastShot || 0) > fireCd) {
+          const focusDistThresh = 10 + (1 - tactics.baseFocusRate) * 14;
+          const wantBaseFocus = isBaseM && !aiShouldDefend && canHitBase && (!bestEnemy || bestEnemyDist > focusDistThresh);
+          if ((nnShoot > 0.40 || (wantBaseFocus && nnShoot > (0.45 - tactics.baseFocusRate * 0.25)) || (aiShouldDefend && bestEnemy)) && now - (bot.lastShot || 0) > fireCd) {
             if (wantBaseFocus && ebPt) {
               bot.lastShot = now;
               const bOrg = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
