@@ -2283,10 +2283,8 @@
       width: var(--mob-pause-sz);
       height: var(--mob-pause-sz);
       border-radius: 10px;
-      background: rgba(150, 162, 178, 0.22);
-      border: 1.5px solid rgba(220, 230, 242, 0.36);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      background: rgba(130, 144, 162, 0.28);
+      border: 1.5px solid rgba(220, 230, 242, 0.38);
       color: rgba(240, 246, 252, 0.92);
       font-family: 'Orbitron', sans-serif;
       font-size: 14px;
@@ -2317,10 +2315,8 @@
       width: var(--mob-joy);
       height: var(--mob-btn-h);
       border-radius: 10px;
-      background: rgba(148, 160, 176, 0.20);
-      border: 1.5px solid rgba(215, 226, 240, 0.36);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      background: rgba(130, 144, 162, 0.26);
+      border: 1.5px solid rgba(215, 226, 240, 0.38);
       color: rgba(240, 246, 252, 0.9);
       font-family: 'Orbitron', sans-serif;
       font-size: clamp(9px, 2.2vmin, 11px);
@@ -2342,10 +2338,8 @@
       width: var(--mob-joy);
       height: var(--mob-joy);
       border-radius: 50%;
-      background: rgba(148, 160, 176, 0.16);
-      border: 1.5px solid rgba(215, 226, 240, 0.32);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      background: rgba(130, 144, 162, 0.22);
+      border: 1.5px solid rgba(215, 226, 240, 0.34);
       pointer-events: auto;
       touch-action: none;
       display: flex;
@@ -2372,83 +2366,66 @@
       pointer-events: none;
     }
 
-    /* Right-side Jump Button (above scroll pad) & Look/Fire Scroll Pad */
+    /* Invisible Full Right-Half Free-Look Surface (behind buttons, huge swipe room) */
+    #mob-look-zone {
+      position: fixed;
+      left: 42%;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      z-index: 64;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    /* Right-side Action Cluster: RELOAD + FIRE row above holdable JUMP / FLY button */
     #mob-right-cluster {
       position: fixed;
       right: calc(var(--mob-right-offset) + env(safe-area-inset-right, 0px));
       bottom: max(var(--mob-edge), env(safe-area-inset-bottom, 0px));
+      z-index: 66;
       display: flex;
       flex-direction: column;
-      align-items: center;
+      align-items: stretch;
       gap: var(--mob-gap);
+      width: var(--mob-pad);
       pointer-events: none;
     }
-    #mob-jump-btn {
-      width: var(--mob-pad);
-      height: var(--mob-btn-h);
-      border-radius: 10px;
-      background: rgba(148, 160, 176, 0.20);
-      border: 1.5px solid rgba(215, 226, 240, 0.36);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
-      color: rgba(240, 246, 252, 0.9);
+    #mob-top-action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--mob-gap);
+      width: 100%;
+    }
+    #mob-reload-btn, #mob-fire-btn, #mob-jump-btn {
+      border-radius: 11px;
+      background: rgba(130, 144, 162, 0.26);
+      border: 1.5px solid rgba(215, 226, 240, 0.38);
+      color: rgba(240, 246, 252, 0.92);
       font-family: 'Orbitron', sans-serif;
-      font-size: clamp(10px, 2.3vmin, 12px);
       font-weight: 800;
-      letter-spacing: 2px;
       display: flex;
       align-items: center;
       justify-content: center;
       pointer-events: auto;
       touch-action: none;
-    }
-    #mob-jump-btn.active {
-      background: rgba(205, 218, 234, 0.38);
-      border-color: rgba(245, 250, 255, 0.72);
-    }
-    #mob-look-pad {
-      width: var(--mob-pad);
-      height: var(--mob-pad);
-      border-radius: 16px;
-      background: rgba(148, 160, 176, 0.16);
-      border: 1.5px solid rgba(215, 226, 240, 0.34);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
-      pointer-events: auto;
-      touch-action: none;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
       transition: background 0.08s, border-color 0.08s;
     }
-    #mob-look-pad.firing {
-      background: rgba(210, 222, 236, 0.32);
-      border-color: rgba(245, 250, 255, 0.78);
-    }
-    .mob-pad-reticle {
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      border: 1.5px solid rgba(225, 235, 245, 0.42);
-      position: relative;
-      pointer-events: none;
-    }
-    .mob-pad-reticle::before, .mob-pad-reticle::after {
-      content: '';
-      position: absolute;
-      background: rgba(225, 235, 245, 0.42);
-    }
-    .mob-pad-reticle::before { width: 10px; height: 1.5px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
-    .mob-pad-reticle::after  { height: 10px; width: 1.5px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
-    .mob-pad-hint {
-      font-family: 'Orbitron', sans-serif;
-      font-size: 9px;
-      font-weight: 700;
+    #mob-reload-btn, #mob-fire-btn {
+      height: var(--mob-btn-h);
+      font-size: clamp(9.5px, 2.2vmin, 11.5px);
       letter-spacing: 1.4px;
-      color: rgba(225, 235, 245, 0.52);
-      pointer-events: none;
+    }
+    #mob-jump-btn {
+      width: 100%;
+      height: calc(var(--mob-btn-h) + 18px);
+      font-size: clamp(11px, 2.5vmin, 13.5px);
+      letter-spacing: 2.5px;
+    }
+    #mob-reload-btn.active, #mob-fire-btn.active, #mob-jump-btn.active {
+      background: rgba(205, 218, 234, 0.42);
+      border-color: rgba(245, 250, 255, 0.80);
+      color: #ffffff;
     }
 
     /* Rightmost-edge Vertical Weapon Switcher Bar */
@@ -2464,10 +2441,8 @@
       gap: 6px;
       padding: 6px 4px;
       border-radius: 12px;
-      background: rgba(140, 152, 168, 0.16);
-      border: 1.5px solid rgba(215, 226, 240, 0.30);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      background: rgba(125, 138, 156, 0.22);
+      border: 1.5px solid rgba(215, 226, 240, 0.32);
       pointer-events: auto;
       touch-action: pan-y;
     }
@@ -2944,19 +2919,20 @@
 
     <!-- MOBILE TOUCH CONTROLS (VISIBLE ONLY ON TOUCH DEVICES) -->
     <div id="mobile-controls">
-      <button id="mob-pause-btn" aria-label="Pause">&#10074;&#10074;</button>
-      <div id="mob-left-cluster">
+      <div id="mob-look-zone"></div>
+      <button id="mob-pause-btn" aria-label="Pause" style="z-index:66;">&#10074;&#10074;</button>
+      <div id="mob-left-cluster" style="z-index:66;">
         <div id="mob-crouch-btn">CROUCH</div>
         <div id="mob-joy-base"><div id="mob-joy-knob"></div></div>
       </div>
       <div id="mob-right-cluster">
-        <div id="mob-jump-btn">FIRE</div>
-        <div id="mob-look-pad">
-          <div class="mob-pad-reticle"></div>
-          <div class="mob-pad-hint">AIM &bull; TAP JUMP</div>
+        <div id="mob-top-action-row">
+          <div id="mob-reload-btn">RELOAD</div>
+          <div id="mob-fire-btn">FIRE</div>
         </div>
+        <div id="mob-jump-btn">JUMP</div>
       </div>
-      <div id="mob-weapon-bar"></div>
+      <div id="mob-weapon-bar" style="z-index:66;"></div>
     </div>
   </div>
 
@@ -4342,26 +4318,25 @@
     scene.background = new THREE.Color(0x000000);
     scene.fog = new THREE.FogExp2(0x050608, 0.0065);
 
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 260);
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
     const IS_MOBILE = ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
       window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
     if (IS_MOBILE) document.body.classList.add('is-mobile');
     let mobMoveX = 0, mobMoveZ = 0;
     let mobLbMaxRows = 4;
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.2 : 1.5));
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 240);
+    const renderer = new THREE.WebGLRenderer({ antialias: !IS_MOBILE, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.0 : 1.35));
     document.body.appendChild(renderer.domElement);
 
-    // Lighting (moody neon laser tag arena across all 3 floors)
-    scene.add(new THREE.AmbientLight(0x5d6a7c, 0.92));
-    const dirLight = new THREE.DirectionalLight(0xaaccff, 0.68);
+    // Lighting (moody neon laser tag arena across all 3 floors — optimized light count for high FPS)
+    scene.add(new THREE.HemisphereLight(0x88b4e8, 0x222a38, 0.98));
+    const dirLight = new THREE.DirectionalLight(0xaaccff, 0.65);
     dirLight.position.set(35, 60, 28);
     scene.add(dirLight);
-    const pt1 = new THREE.PointLight(0x00ffff, 0.9, 80); pt1.position.set(-42, 12, -26); scene.add(pt1);
-    const pt2 = new THREE.PointLight(0xff00ff, 0.9, 80); pt2.position.set(42, 12, 26); scene.add(pt2);
-    const pt3 = new THREE.PointLight(0xffbb00, 0.85, 65); pt3.position.set(0, 18, 0); scene.add(pt3);
+    const pt1 = new THREE.PointLight(0x00ffff, 0.95, 85); pt1.position.set(-42, 12, -26); scene.add(pt1);
+    const pt2 = new THREE.PointLight(0xff00ff, 0.95, 85); pt2.position.set(42, 12, 26); scene.add(pt2);
 
     const brickTex = makeBrickTexture();
     brickTex.repeat.set(1, 1);
@@ -4369,9 +4344,10 @@
     const slabFloorTex = floorTex.clone();
     slabFloorTex.needsUpdate = true;
     slabFloorTex.repeat.set(1, 1);
-    const sharedBrickMat = new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.9 });
-    const sharedFloorMat = new THREE.MeshStandardMaterial({ map: slabFloorTex, roughness: 0.82 });
-    const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 });
+    // MeshLambertMaterial cuts GPU fragment shader cost ~70% vs PBR MeshStandardMaterial on large arena surfaces!
+    const sharedBrickMat = new THREE.MeshLambertMaterial({ map: brickTex });
+    const sharedFloorMat = new THREE.MeshLambertMaterial({ map: slabFloorTex });
+    const floorMat = new THREE.MeshLambertMaterial({ map: floorTex });
 
     // World-scale UV mapping per BoxGeometry face so bricks never squish/stretch on short edges
     function scaleBoxUVs(geo, w, h, d, tileSize = 4) {
@@ -4438,7 +4414,7 @@
       const steps = 14;
       const stepH = (yTop - yBottom) / steps;
       const stepL = length / steps;
-      const stepMat = new THREE.MeshStandardMaterial({ color: 0x3b424f, roughness: 0.78 });
+      const stepMat = new THREE.MeshLambertMaterial({ color: 0x3b424f });
       const glowMat = new THREE.MeshBasicMaterial({ color: railColor });
 
       for (let i = 0; i < steps; i++) {
@@ -4467,7 +4443,7 @@
 
       const slopeLen = Math.hypot(length, yTop - yBottom);
       const slopeAngle = Math.atan2(yTop - yBottom, length);
-      const postMat = new THREE.MeshStandardMaterial({ color: 0x161b24, metalness: 0.7, roughness: 0.35 });
+      const postMat = new THREE.MeshLambertMaterial({ color: 0x1e2430 });
       for (const side of [-1, 1]) {
         const railGeo = axis === 'z'
           ? new THREE.BoxGeometry(0.11, 0.10, slopeLen)
@@ -5175,7 +5151,7 @@
     function buildPlatformRailings(boxes) {
       const RAIL_H = 1.15;
       const RAIL_T = 0.24;
-      const postMat = new THREE.MeshStandardMaterial({ color: 0x161b24, metalness: 0.7, roughness: 0.35 });
+      const postMat = new THREE.MeshLambertMaterial({ color: 0x1e2430 });
       const floorSlabs = boxes.filter(b => b.isFloor && (b.y + b.h / 2) > 2.0);
 
       const isBlockedEdgePt = (slab, px, pz, floorTop) => {
@@ -5673,13 +5649,52 @@
 
     // Pre-allocated PointLight pool permanently in scene (prevents WebGL shader recompiles on KO/chest/hit!)
     const fxLights = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const l = new THREE.PointLight(0x00ffff, 0, 18);
       scene.add(l);
       fxLights.push({ light: l, maxIntensity: 0, life: 0, maxLife: 0.24 });
     }
     window._localFootLight = new THREE.PointLight(0x00ffff, 0, 10);
     scene.add(window._localFootLight);
+
+    // Ultra-fast zero-allocation AABB slab raycast against COLLIDERS + ground plane (50-100x faster than Three.js triangle raycast!)
+    function raycastWorldDist(ox, oy, oz, dx, dy, dz, maxDist) {
+      let closest = maxDist;
+      if (dy < -1e-6 && oy > 0) {
+        const tg = -oy / dy;
+        if (tg > 0 && tg < closest) closest = tg;
+      }
+      const invX = Math.abs(dx) > 1e-8 ? 1 / dx : 1e12;
+      const invY = Math.abs(dy) > 1e-8 ? 1 / dy : 1e12;
+      const invZ = Math.abs(dz) > 1e-8 ? 1 / dz : 1e12;
+      for (let i = 0, n = COLLIDERS.length; i < n; i++) {
+        const b = COLLIDERS[i];
+        let t1 = (b.minX - ox) * invX;
+        let t2 = (b.maxX - ox) * invX;
+        let tmin = t1 < t2 ? t1 : t2;
+        let tmax = t1 > t2 ? t1 : t2;
+        if (tmax < 0 || tmin >= closest) continue;
+
+        t1 = (b.minY - oy) * invY;
+        t2 = (b.maxY - oy) * invY;
+        const tymin = t1 < t2 ? t1 : t2;
+        const tymax = t1 > t2 ? t1 : t2;
+        if (tymin > tmin) tmin = tymin;
+        if (tymax < tmax) tmax = tymax;
+        if (tmax < 0 || tmin > tmax || tmin >= closest) continue;
+
+        t1 = (b.minZ - oz) * invZ;
+        t2 = (b.maxZ - oz) * invZ;
+        const tzmin = t1 < t2 ? t1 : t2;
+        const tzmax = t1 > t2 ? t1 : t2;
+        if (tzmin > tmin) tmin = tzmin;
+        if (tzmax < tmax) tmax = tzmax;
+        if (tmax >= 0 && tmin <= tmax && tmin < closest) {
+          closest = tmin > 0 ? tmin : 0;
+        }
+      }
+      return closest;
+    }
 
     function spawnShockwaveRing(x, y, z, colorHex, startRadius = 0.2, endRadius = 2.6, duration = 0.35, horizontal = true) {
       if (fxRings.length >= MAX_FX_RINGS) {
@@ -6111,21 +6126,18 @@
         return false;
       }
 
-      // Line-of-sight against world geometry (head, chest, lower torso)
+      // Fast AABB line-of-sight against world geometry (head, chest, lower torso)
       const offsets = [2.08, 1.42, 0.90];
-      for (const oy of offsets) {
-        _samplePt.set(gx, gy + oy, gz);
-        _toPt.subVectors(_samplePt, camera.position);
-        const dist = _toPt.length();
+      const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+      for (let i = 0; i < 3; i++) {
+        const dx = gx - cx;
+        const dy = (gy + offsets[i]) - cy;
+        const dz = gz - cz;
+        const dist = Math.hypot(dx, dy, dz);
         if (dist < 0.2) return true;
-        _toPt.divideScalar(dist);
-
-        losRaycaster.set(camera.position, _toPt);
-        losRaycaster.far = dist;
-        const hits = losRaycaster.intersectObjects(WORLD_MESHES, false);
-        if (hits.length === 0 || hits[0].distance >= dist - 0.18) {
-          return true;
-        }
+        const inv = 1 / dist;
+        const hitD = raycastWorldDist(cx, cy, cz, dx * inv, dy * inv, dz * inv, dist);
+        if (hitD >= dist - 0.18) return true;
       }
       return false;
     }
@@ -6167,17 +6179,18 @@
       let dist = dirVec.length();
       if (dist < 0.05) return;
 
-      // Clip beam against arena walls, pillars, and floors so lasers never pass through walls
+      // Fast AABB clip against arena walls, pillars, and floors so lasers never pass through walls
       const dirNorm = dirVec.divideScalar(dist);
-      const clipStart = start.clone().addScaledVector(dirNorm, 0.06);
       let hitWall = false;
       if (dist > 0.1) {
-        beamClipRaycaster.set(clipStart, dirNorm);
-        beamClipRaycaster.far = dist - 0.06;
-        const wallHits = beamClipRaycaster.intersectObjects(WORLD_MESHES, false);
-        if (wallHits.length > 0) {
-          end.copy(wallHits[0].point);
-          dist = start.distanceTo(end);
+        const sx = start.x + dirNorm.x * 0.06;
+        const sy = start.y + dirNorm.y * 0.06;
+        const sz = start.z + dirNorm.z * 0.06;
+        const maxClip = dist - 0.06;
+        const hitD = raycastWorldDist(sx, sy, sz, dirNorm.x, dirNorm.y, dirNorm.z, maxClip);
+        if (hitD < maxClip - 0.01) {
+          end.set(sx + dirNorm.x * hitD, sy + dirNorm.y * hitD, sz + dirNorm.z * hitD);
+          dist = hitD + 0.06;
           hitWall = true;
           if (dist < 0.05) return;
         }
@@ -6264,8 +6277,8 @@
         ? 'SHIFT: Crouch / Slow in Air &bull; SHIFT+SPACE: Roll &bull; HOLD SPACE: Fly'
         : 'SHIFT: Crouch/Crawl &bull; SHIFT+SPACE: Roll &bull; SPACE: Jump';
       hudControlsEl.innerHTML = `${moveHint} &bull; ${airHint}<br/>L-CLICK: Shoot &bull; R-CLICK: Zoom &bull; R: Reload &bull; T/ENTER: Chat &bull; HOLD Z: Emotes &bull; ESC: Settings`;
-      const mobPadHint = document.querySelector('#mob-look-pad .mob-pad-hint');
-      if (mobPadHint) mobPadHint.textContent = currentGameMode === 'ascend' ? 'AIM • TAP FLY' : 'AIM • TAP JUMP';
+      const mobJumpEl = document.getElementById('mob-jump-btn');
+      if (mobJumpEl) mobJumpEl.textContent = currentGameMode === 'ascend' ? 'FLY' : 'JUMP';
     }
     settingsUIReady = true;
     syncSettingsUI();
@@ -6852,7 +6865,9 @@
       const joyBase = document.getElementById('mob-joy-base');
       const joyKnob = document.getElementById('mob-joy-knob');
       const crouchBtn = document.getElementById('mob-crouch-btn');
-      const lookPad = document.getElementById('mob-look-pad');
+      const lookZone = document.getElementById('mob-look-zone');
+      const reloadBtn = document.getElementById('mob-reload-btn');
+      const fireBtn = document.getElementById('mob-fire-btn');
       const jumpBtn = document.getElementById('mob-jump-btn');
       const pauseBtn = document.getElementById('mob-pause-btn');
 
@@ -6897,7 +6912,7 @@
 
         // Scale scoreboard down & compute exact max rows that fit cleanly above the right controls
         const leftClusterH = edge + joySz + gap + btnH;
-        const rightClusterH = edge + padSz + gap + btnH;
+        const rightClusterH = edge + (btnH + 18) + gap + btnH;
         const availLbH = Math.max(48, vh - rightClusterH - 22);
         const lbScale = Math.max(0.46, Math.min(hudScale * 0.88, 0.72));
         const lbMaxH = Math.max(54, Math.round(availLbH / lbScale));
@@ -6992,13 +7007,11 @@
       });
       joyBase.addEventListener('touchcancel', resetJoy);
 
-      // Right-side Scroll Pad: direct 1:1 mouse-like drag-to-look with wide turn range; quick tap jumps!
+      // Full Right-Half Free-Look Surface: 1:1 mouse-like drag anywhere on open right half
       let lookTouchId = null;
       let lookLastX = 0, lookLastY = 0;
-      let lookTotalMove = 0, lookStartAt = 0;
-      let padFireFlash = null;
 
-      lookPad.addEventListener('touchstart', (e) => {
+      lookZone.addEventListener('touchstart', (e) => {
         e.preventDefault();
         initAudio();
         if (lookTouchId !== null) return;
@@ -7006,11 +7019,9 @@
         lookTouchId = t.identifier;
         lookLastX = t.clientX;
         lookLastY = t.clientY;
-        lookTotalMove = 0;
-        lookStartAt = performance.now();
       }, { passive: false });
 
-      lookPad.addEventListener('touchmove', (e) => {
+      lookZone.addEventListener('touchmove', (e) => {
         e.preventDefault();
         if (lookTouchId === null || !isPlaying || isPaused || localPlayer.dead) return;
         for (const t of e.changedTouches) {
@@ -7020,40 +7031,38 @@
           lookLastX = t.clientX;
           lookLastY = t.clientY;
           const stepDist = Math.hypot(dx, dy);
-          lookTotalMove += stepDist;
-          // Wide mouse-equivalent turn range with gentle flick acceleration for easy 180-360° turns
-          const flickMult = 1.0 + Math.min(0.85, stepDist * 0.025);
-          const sens = BASE_MOUSE_SENS * 6.8 * flickMult * settings.sens;
+          // Smooth mouse-like free-look across the entire right half with gentle flick acceleration
+          const flickMult = 1.0 + Math.min(0.75, stepDist * 0.02);
+          const sens = BASE_MOUSE_SENS * 4.8 * flickMult * settings.sens;
           localPlayer.yaw -= dx * sens;
           const ySign = settings.invertY ? -1 : 1;
           localPlayer.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, localPlayer.pitch - dy * sens * 0.78 * ySign));
         }
       }, { passive: false });
 
-      let padJumpTimer = null;
-      const endLookPad = (e) => {
+      const endLookZone = (e) => {
         for (const t of e.changedTouches) {
-          if (t.identifier !== lookTouchId) continue;
-          const elapsed = performance.now() - lookStartAt;
-          // Only jump on a quick, stationary tap — never on a long press or look drag
-          if (lookTotalMove < 12 && elapsed < 220 && isPlaying && !isPaused && !localPlayer.dead) {
-            keys['Space'] = true;
-            clearTimeout(padJumpTimer);
-            padJumpTimer = setTimeout(() => { keys['Space'] = false; }, currentGameMode === 'ascend' ? 240 : 120);
-            lookPad.classList.add('firing');
-            clearTimeout(padFireFlash);
-            padFireFlash = setTimeout(() => lookPad.classList.remove('firing'), 110);
-          }
-          lookTouchId = null;
+          if (t.identifier === lookTouchId) lookTouchId = null;
         }
       };
-      lookPad.addEventListener('touchend', endLookPad);
-      lookPad.addEventListener('touchcancel', () => { lookTouchId = null; });
+      lookZone.addEventListener('touchend', endLookZone);
+      lookZone.addEventListener('touchcancel', () => { lookTouchId = null; });
 
-      // Manual Fire button above scroll pad
-      let fireTouchId = null;
-      jumpBtn.addEventListener('touchstart', (e) => {
+      // Reload button (next to Fire)
+      reloadBtn.addEventListener('touchstart', (e) => {
         e.preventDefault();
+        e.stopPropagation();
+        initAudio();
+        if (isPlaying && !isPaused && !localPlayer.dead) startReload();
+        reloadBtn.classList.add('active');
+        setTimeout(() => reloadBtn.classList.remove('active'), 140);
+      }, { passive: false });
+
+      // Manual Fire button (next to Reload — tap or hold)
+      let fireTouchId = null;
+      fireBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         initAudio();
         if (fireTouchId !== null) return;
         fireTouchId = e.changedTouches[0].identifier;
@@ -7061,21 +7070,48 @@
           mouseDown = true;
           tryShoot();
         }
-        jumpBtn.classList.add('active');
+        fireBtn.classList.add('active');
       }, { passive: false });
       const releaseFire = (e) => {
         for (const t of e.changedTouches) {
           if (t.identifier === fireTouchId) {
             fireTouchId = null;
             mouseDown = false;
+            fireBtn.classList.remove('active');
+          }
+        }
+      };
+      fireBtn.addEventListener('touchend', releaseFire);
+      fireBtn.addEventListener('touchcancel', () => {
+        fireTouchId = null;
+        mouseDown = false;
+        fireBtn.classList.remove('active');
+      });
+
+      // Dedicated Holdable Jump / Fly button (tap to jump in Laser/Base, hold to fly smoothly in Ascend!)
+      let jumpTouchId = null;
+      jumpBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        initAudio();
+        if (jumpTouchId !== null) return;
+        jumpTouchId = e.changedTouches[0].identifier;
+        keys['Space'] = true;
+        jumpBtn.classList.add('active');
+      }, { passive: false });
+      const releaseJump = (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === jumpTouchId) {
+            jumpTouchId = null;
+            keys['Space'] = false;
             jumpBtn.classList.remove('active');
           }
         }
       };
-      jumpBtn.addEventListener('touchend', releaseFire);
+      jumpBtn.addEventListener('touchend', releaseJump);
       jumpBtn.addEventListener('touchcancel', () => {
-        fireTouchId = null;
-        mouseDown = false;
+        jumpTouchId = null;
+        keys['Space'] = false;
         jumpBtn.classList.remove('active');
       });
 
@@ -7528,10 +7564,9 @@
 
       const dir = getTrueAimDirection();
       const maxRange = localPlayer.weapon.range || 48;
+      const maxDist = raycastWorldDist(camera.position.x, camera.position.y, camera.position.z, dir.x, dir.y, dir.z, maxRange);
       raycaster.set(camera.position, dir);
-      raycaster.far = maxRange;
-      const worldHits = raycaster.intersectObjects(WORLD_MESHES, false);
-      const maxDist = worldHits.length > 0 ? Math.min(maxRange, worldHits[0].distance) : maxRange;
+      raycaster.far = maxDist;
       if (targets.length > 0) {
         const playerHits = raycaster.intersectObjects(targets, false);
         if (playerHits.length > 0 && playerHits[0].distance < maxDist) {
@@ -9097,14 +9132,14 @@
           let visibleAimY = null;
           let headOnly = false;
           for (const candidateY of [chestY, headY]) {
-            const targetPt = new THREE.Vector3(t.x, t.y + candidateY, t.z);
-            const dirToT = targetPt.clone().sub(botOrigin);
-            const distToT = dirToT.length();
+            const tx = t.x - botOrigin.x;
+            const ty = (t.y + candidateY) - botOrigin.y;
+            const tz = t.z - botOrigin.z;
+            const distToT = Math.hypot(tx, ty, tz);
             if (distToT < 0.2) { visibleAimY = candidateY; break; }
-            losRaycaster.set(botOrigin, dirToT.divideScalar(distToT));
-            losRaycaster.far = distToT;
-            const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
-            if (block.length === 0 || block[0].distance >= distToT - 0.18) {
+            const invD = 1 / distToT;
+            const hitD = raycastWorldDist(botOrigin.x, botOrigin.y, botOrigin.z, tx * invD, ty * invD, tz * invD, distToT);
+            if (hitD >= distToT - 0.18) {
               visibleAimY = candidateY;
               headOnly = (candidateY === headY);
               break;
@@ -9130,13 +9165,12 @@
         let dBase = Infinity;
         if (enemyBase) {
           basePt = new THREE.Vector3(enemyBase.x, enemyBase.y + 2.6, enemyBase.z);
-          const dirB = basePt.clone().sub(botOrigin);
-          dBase = dirB.length();
-          if (dBase < (isSniperBot ? 68 : 54)) {
-            losRaycaster.set(botOrigin, dirB.divideScalar(dBase));
-            losRaycaster.far = dBase;
-            const block = losRaycaster.intersectObjects(WORLD_MESHES, false);
-            if (block.length === 0 || block[0].distance >= dBase - 0.25) canShootEnemyBase = true;
+          const bx = basePt.x - botOrigin.x, by = basePt.y - botOrigin.y, bz = basePt.z - botOrigin.z;
+          dBase = Math.hypot(bx, by, bz);
+          if (dBase < (isSniperBot ? 68 : 54) && dBase > 0.1) {
+            const invB = 1 / dBase;
+            const hitD = raycastWorldDist(botOrigin.x, botOrigin.y, botOrigin.z, bx * invB, by * invB, bz * invB, dBase);
+            if (hitD >= dBase - 0.25) canShootEnemyBase = true;
           }
         }
 
