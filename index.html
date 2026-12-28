@@ -180,6 +180,54 @@
       border-bottom-color: #00ffff;
       background: rgba(0, 255, 255, 0.08);
     }
+    @keyframes blueClaimPulse {
+      from {
+        box-shadow: 0 0 10px rgba(30, 144, 255, 0.55), inset 0 0 10px rgba(56, 198, 255, 0.22);
+      }
+      to {
+        box-shadow: 0 0 24px rgba(56, 198, 255, 0.98), inset 0 0 18px rgba(99, 220, 255, 0.45);
+      }
+    }
+    .hub-tab.has-claim {
+      color: #7ceeff !important;
+      background: rgba(20, 120, 255, 0.24) !important;
+      border-bottom-color: #38c6ff !important;
+      text-shadow: 0 0 10px #38c6ff;
+      animation: blueClaimPulse 1.15s ease-in-out infinite alternate;
+    }
+    #btn-open-hub.has-claim, #btn-browser-hub.has-claim {
+      border-color: #38c6ff !important;
+      background: linear-gradient(135deg, rgba(16, 110, 255, 0.36), rgba(0, 190, 255, 0.28)) !important;
+      color: #dff6ff !important;
+      animation: blueClaimPulse 1.15s ease-in-out infinite alternate;
+    }
+    .task-row.claimable {
+      border-color: #38c6ff !important;
+      background: rgba(14, 72, 155, 0.30) !important;
+      box-shadow: 0 0 16px rgba(30, 144, 255, 0.35);
+    }
+    .claim-btn {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      padding: 8px 14px;
+      border-radius: 7px;
+      border: 1.5px solid #63dcff;
+      background: linear-gradient(135deg, #1e90ff, #00b8ff);
+      color: #ffffff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      box-shadow: 0 0 14px rgba(30, 144, 255, 0.65);
+      transition: transform 0.12s, box-shadow 0.12s;
+    }
+    .claim-btn:hover {
+      transform: scale(1.04);
+      box-shadow: 0 0 22px rgba(99, 220, 255, 0.95);
+    }
     .hub-body {
       padding: 18px 22px 22px;
       overflow-y: auto;
@@ -1675,6 +1723,8 @@
       pointer-events: none; opacity: 0;
       transition: opacity 0.12s ease-out;
       z-index: 9;
+      will-change: opacity;
+      transform: translateZ(0);
     }
 
     /* Local Player KO Overlay (Fade & Slight Darken + Center Countdown Ring) */
@@ -3798,9 +3848,11 @@
           equippedEmotes: DEFAULT_EMOTES.slice(),
           lifetime: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, ascendWins: 0, airSeconds: 0 },
           achievementsDone: [],
+          achievementsReady: [],
           dailyDate: todayKey(),
           dailyProgress: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, ascendWins: 0, airSeconds: 0 },
-          dailyClaimed: []
+          dailyClaimed: [],
+          dailyReady: []
         };
       }
 
@@ -3814,6 +3866,10 @@
             lifetime: { ...defaultState().lifetime, ...(saved.lifetime || {}) },
             dailyProgress: { ...defaultState().dailyProgress, ...(saved.dailyProgress || {}) }
           };
+          if (!Array.isArray(state.achievementsReady)) state.achievementsReady = [];
+          if (!Array.isArray(state.dailyReady)) state.dailyReady = [];
+          state.achievementsReady = state.achievementsReady.filter(id => !state.achievementsDone.includes(id));
+          state.dailyReady = state.dailyReady.filter(id => !state.dailyClaimed.includes(id));
           if (!state.ownedPoses.includes('hero_stance')) state.ownedPoses.push('hero_stance');
           if (!state.ownedMusic.includes('neon_synthwave')) state.ownedMusic.push('neon_synthwave');
           if (!Array.isArray(state.ownedEmotes)) state.ownedEmotes = DEFAULT_EMOTES.slice();
@@ -3830,8 +3886,9 @@
         const tk = todayKey();
         if (state.dailyDate !== tk) {
           state.dailyDate = tk;
-          state.dailyProgress = { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0 };
+          state.dailyProgress = { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, ascendWins: 0, airSeconds: 0 };
           state.dailyClaimed = [];
+          state.dailyReady = [];
           save();
         }
       }
@@ -3839,10 +3896,55 @@
       function save() {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
         syncCrystalCounters();
+        syncClaimGlows();
       }
 
       function syncCrystalCounters() {
         document.querySelectorAll('.crystal-count-val').forEach(el => { el.textContent = state.crystals; });
+      }
+
+      function syncClaimGlows() {
+        const hasDaily = (state.dailyReady || []).length > 0;
+        const hasAch = (state.achievementsReady || []).length > 0;
+        const hasAny = hasDaily || hasAch;
+        document.getElementById('btn-open-hub')?.classList.toggle('has-claim', hasAny);
+        document.getElementById('btn-browser-hub')?.classList.toggle('has-claim', hasAny);
+        document.querySelector('.hub-tab[data-hub-tab="daily"]')?.classList.toggle('has-claim', hasDaily);
+        document.querySelector('.hub-tab[data-hub-tab="achievements"]')?.classList.toggle('has-claim', hasAch);
+      }
+
+      function claimDailyTask(taskId) {
+        ensureToday();
+        const todays = getDailyTasksForDate(state.dailyDate);
+        const t = todays.find(x => x.id === taskId);
+        if (!t || state.dailyClaimed.includes(t.id) || !state.dailyReady.includes(t.id)) return;
+        state.dailyReady = state.dailyReady.filter(id => id !== t.id);
+        state.dailyClaimed.push(t.id);
+        state.crystals += t.reward;
+        save();
+        try { SFX.chest(); } catch (_) {}
+        showToast('REWARD COLLECTED', t.name, `+${t.reward} CRYSTAL ADDED`);
+        renderHub();
+      }
+
+      function claimAchievement(achId) {
+        const a = ACHIEVEMENTS.find(x => x.id === achId);
+        if (!a || state.achievementsDone.includes(a.id) || !state.achievementsReady.includes(a.id)) return;
+        state.achievementsReady = state.achievementsReady.filter(id => id !== a.id);
+        state.achievementsDone.push(a.id);
+        if (a.rewardType === 'crystal') {
+          state.crystals += a.rewardVal;
+        } else if (a.rewardType === 'pose' && !state.ownedPoses.includes(a.rewardVal)) {
+          state.ownedPoses.push(a.rewardVal);
+        } else if (a.rewardType === 'music' && !state.ownedMusic.includes(a.rewardVal)) {
+          state.ownedMusic.push(a.rewardVal);
+        } else if (a.rewardType === 'emote' && !state.ownedEmotes.includes(a.rewardVal)) {
+          state.ownedEmotes.push(a.rewardVal);
+        }
+        save();
+        try { SFX.chest(); } catch (_) {}
+        showToast('REWARD COLLECTED', a.name, a.rewardLabel);
+        renderHub();
       }
 
       function showToast(kicker, title, sub) {
@@ -3860,31 +3962,21 @@
         let changed = false;
         const todays = getDailyTasksForDate(state.dailyDate);
         for (const t of todays) {
-          if (state.dailyClaimed.includes(t.id)) continue;
+          if (state.dailyClaimed.includes(t.id) || state.dailyReady.includes(t.id)) continue;
           const val = state.dailyProgress[t.stat] || 0;
           if (val >= t.target) {
-            state.dailyClaimed.push(t.id);
-            state.crystals += t.reward;
+            state.dailyReady.push(t.id);
             changed = true;
-            showToast('DAILY TASK COMPLETE', t.name, `+${t.reward} CRYSTAL EARNED`);
+            showToast('DAILY TASK COMPLETE', t.name, `OPEN DAILY TASKS TO COLLECT +${t.reward} CRYSTAL`);
           }
         }
         for (const a of ACHIEVEMENTS) {
-          if (state.achievementsDone.includes(a.id)) continue;
+          if (state.achievementsDone.includes(a.id) || state.achievementsReady.includes(a.id)) continue;
           const val = state.lifetime[a.stat] || 0;
           if (val >= a.target) {
-            state.achievementsDone.push(a.id);
-            if (a.rewardType === 'crystal') {
-              state.crystals += a.rewardVal;
-            } else if (a.rewardType === 'pose' && !state.ownedPoses.includes(a.rewardVal)) {
-              state.ownedPoses.push(a.rewardVal);
-            } else if (a.rewardType === 'music' && !state.ownedMusic.includes(a.rewardVal)) {
-              state.ownedMusic.push(a.rewardVal);
-            } else if (a.rewardType === 'emote' && !state.ownedEmotes.includes(a.rewardVal)) {
-              state.ownedEmotes.push(a.rewardVal);
-            }
+            state.achievementsReady.push(a.id);
             changed = true;
-            showToast('ACHIEVEMENT UNLOCKED', a.name, a.rewardLabel);
+            showToast('ACHIEVEMENT READY', a.name, `OPEN ACHIEVEMENTS TO COLLECT ${a.rewardLabel}`);
           }
         }
         if (changed) {
@@ -3899,6 +3991,7 @@
       function renderHub() {
         ensureToday();
         syncCrystalCounters();
+        syncClaimGlows();
         const body = document.getElementById('hub-body');
         if (!body) return;
         document.querySelectorAll('.hub-tab').forEach(btn => {
@@ -3906,34 +3999,52 @@
         });
 
         if (activeTab === 'daily') {
-          const todays = getDailyTasksForDate(state.dailyDate);
-          body.innerHTML = `<div class="hub-subnote"><span>TODAY (${state.dailyDate}) &mdash; COMPLETE TASKS FOR +10 CRYSTAL EACH</span><span>${state.dailyClaimed.length} / ${todays.length} DONE</span></div>` +
+          const todays = getDailyTasksForDate(state.dailyDate).slice().sort((a, b) => {
+            const ar = state.dailyReady.includes(a.id) ? 0 : (state.dailyClaimed.includes(a.id) ? 2 : 1);
+            const br = state.dailyReady.includes(b.id) ? 0 : (state.dailyClaimed.includes(b.id) ? 2 : 1);
+            return ar - br;
+          });
+          body.innerHTML = `<div class="hub-subnote"><span>TODAY (${state.dailyDate}) &mdash; COMPLETE &amp; COLLECT FOR +10 CRYSTAL EACH</span><span>${state.dailyClaimed.length} / ${todays.length} COLLECTED</span></div>` +
             todays.map(t => {
               const cur = Math.min(t.target, state.dailyProgress[t.stat] || 0);
+              const ready = state.dailyReady.includes(t.id);
               const done = state.dailyClaimed.includes(t.id);
               const pct = Math.min(100, Math.round((cur / t.target) * 100));
-              return `<div class="task-row ${done ? 'done' : ''}">
+              const rightHtml = ready
+                ? `<button class="claim-btn" data-claim-daily="${t.id}">COLLECT +${t.reward} ${CRYSTAL_ICON}</button>`
+                : `<div class="task-reward-tag">${done ? '&#10003; COLLECTED ' : `+${t.reward} `}${done ? '' : CRYSTAL_ICON}</div>`;
+              return `<div class="task-row ${done ? 'done' : ''} ${ready ? 'claimable' : ''}">
                 <div class="task-info">
                   <div class="task-name">${t.name}</div>
                   <div class="task-desc">${t.desc} (${cur} / ${t.target})</div>
                   <div class="task-bar-wrap"><div class="task-bar-fill" style="width:${pct}%"></div></div>
                 </div>
-                <div class="task-reward-tag">${done ? '&#10003; +10 ' : '+10 '}${CRYSTAL_ICON}</div>
+                ${rightHtml}
               </div>`;
             }).join('');
         } else if (activeTab === 'achievements') {
-          body.innerHTML = `<div class="hub-subnote"><span>ONE-TIME MILESTONES &mdash; UNLOCK CRYSTAL, POSES &amp; MUSIC</span><span>${state.achievementsDone.length} / ${ACHIEVEMENTS.length} UNLOCKED</span></div>` +
-            ACHIEVEMENTS.map(a => {
+          const orderedAchs = ACHIEVEMENTS.slice().sort((a, b) => {
+            const ar = state.achievementsReady.includes(a.id) ? 0 : (state.achievementsDone.includes(a.id) ? 2 : 1);
+            const br = state.achievementsReady.includes(b.id) ? 0 : (state.achievementsDone.includes(b.id) ? 2 : 1);
+            return ar - br;
+          });
+          body.innerHTML = `<div class="hub-subnote"><span>ONE-TIME MILESTONES &mdash; COLLECT CRYSTAL, POSES, MUSIC &amp; EMOTES</span><span>${state.achievementsDone.length} / ${ACHIEVEMENTS.length} COLLECTED</span></div>` +
+            orderedAchs.map(a => {
               const cur = Math.min(a.target, state.lifetime[a.stat] || 0);
+              const ready = state.achievementsReady.includes(a.id);
               const done = state.achievementsDone.includes(a.id);
               const pct = Math.min(100, Math.round((cur / a.target) * 100));
-              return `<div class="task-row ${done ? 'done' : ''}">
+              const rewardText = a.rewardType === 'crystal' ? `+${a.rewardVal} ${CRYSTAL_ICON}` : a.rewardLabel;
+              const rightHtml = ready
+                ? `<button class="claim-btn" data-claim-ach="${a.id}">COLLECT ${rewardText}</button>`
+                : `<div class="task-reward-tag">${done ? '&#10003; ' : ''}${rewardText}</div>`;
+              return `<div class="task-row ${done ? 'done' : ''} ${ready ? 'claimable' : ''}">
                 <div class="task-info">
                   <div class="task-name">${a.name}</div>
                   <div class="task-desc">${a.desc} (${cur} / ${a.target})</div>
                   <div class="task-bar-wrap"><div class="task-bar-fill" style="width:${pct}%"></div></div>
                 </div>
-                <div class="task-reward-tag">${done ? '&#10003; ' : ''}${a.rewardType === 'crystal' ? `+${a.rewardVal} ${CRYSTAL_ICON}` : a.rewardLabel}</div>
+                ${rightHtml}
               </div>`;
             }).join('');
         } else if (activeTab === 'poses') {
@@ -4014,6 +4125,7 @@
       MUSIC.setTrack(state.equippedMusic);
       ensureToday();
       syncCrystalCounters();
+      syncClaimGlows();
 
       const hubModal = document.getElementById('hub-modal');
       const openHub = (tab) => {
@@ -4029,8 +4141,12 @@
         if (!isPlaying) MUSIC.setMode('menu');
       };
 
-      document.getElementById('btn-open-hub')?.addEventListener('click', () => openHub('daily'));
-      document.getElementById('btn-browser-hub')?.addEventListener('click', () => openHub('daily'));
+      const openHubSmart = () => {
+        const defaultTab = (state.dailyReady.length === 0 && state.achievementsReady.length > 0) ? 'achievements' : 'daily';
+        openHub(defaultTab);
+      };
+      document.getElementById('btn-open-hub')?.addEventListener('click', openHubSmart);
+      document.getElementById('btn-browser-hub')?.addEventListener('click', openHubSmart);
       document.getElementById('btn-hub-close')?.addEventListener('click', closeHub);
       document.getElementById('btn-close-pose-preview')?.addEventListener('click', () => {
         previewPoseId = null;
@@ -4047,6 +4163,10 @@
       });
 
       document.getElementById('hub-body')?.addEventListener('click', (e) => {
+        const claimDaily = e.target.closest('[data-claim-daily]');
+        if (claimDaily) { claimDailyTask(claimDaily.dataset.claimDaily); return; }
+        const claimAch = e.target.closest('[data-claim-ach]');
+        if (claimAch) { claimAchievement(claimAch.dataset.claimAch); return; }
         const buyPose = e.target.closest('[data-buy-pose]');
         if (buyPose) {
           const item = POSES.find(p => p.id === buyPose.dataset.buyPose);
@@ -4231,7 +4351,7 @@
     let mobMoveX = 0, mobMoveZ = 0;
     let mobLbMaxRows = 4;
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.25 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.2 : 1.5));
     document.body.appendChild(renderer.domElement);
 
     // Lighting (moody neon laser tag arena across all 3 floors)
@@ -5543,14 +5663,30 @@
     const entities = {}; // id -> { data, group, headMesh, bodyMesh, hpSprite, hpCanvas, hpCtx, hpTex, materials, fadingOut, fadeTimer }
     const koParticles = [];
     const fxRings = [];
-    const fxLights = [];
-    const MAX_FX_PARTICLES = 220;
+    const MAX_FX_PARTICLES = 90;
+    const MAX_FX_RINGS = 10;
+    const MAX_ACTIVE_BEAMS = 28;
     const SHARED_SPARK_GEO = new THREE.BoxGeometry(1, 1, 1);
-    const SHARED_RING_GEO = new THREE.RingGeometry(0.72, 1.0, 24);
+    const SHARED_RING_GEO = new THREE.RingGeometry(0.72, 1.0, 20);
     const SHARED_BEAM_GEO = new THREE.CylinderGeometry(0.05, 0.05, 1, 6);
     const SHARED_HALO_GEO = new THREE.CylinderGeometry(0.13, 0.13, 1, 6);
 
+    // Pre-allocated PointLight pool permanently in scene (prevents WebGL shader recompiles on KO/chest/hit!)
+    const fxLights = [];
+    for (let i = 0; i < 3; i++) {
+      const l = new THREE.PointLight(0x00ffff, 0, 18);
+      scene.add(l);
+      fxLights.push({ light: l, maxIntensity: 0, life: 0, maxLife: 0.24 });
+    }
+    window._localFootLight = new THREE.PointLight(0x00ffff, 0, 10);
+    scene.add(window._localFootLight);
+
     function spawnShockwaveRing(x, y, z, colorHex, startRadius = 0.2, endRadius = 2.6, duration = 0.35, horizontal = true) {
+      if (fxRings.length >= MAX_FX_RINGS) {
+        const oldest = fxRings.shift();
+        scene.remove(oldest.mesh);
+        oldest.mat.dispose();
+      }
       const mat = new THREE.MeshBasicMaterial({
         color: new THREE.Color(colorHex),
         side: THREE.DoubleSide,
@@ -5569,14 +5705,18 @@
     }
 
     function spawnFXLight(x, y, z, colorHex, intensity = 3.5, distance = 16, duration = 0.24) {
-      if (fxLights.length >= 4) {
-        const old = fxLights.shift();
-        scene.remove(old.light);
+      // Reuse inactive or soonest-expiring pooled light — zero scene.add/remove shader stalls!
+      let slot = fxLights[0];
+      for (let i = 1; i < fxLights.length; i++) {
+        if (fxLights[i].life < slot.life) slot = fxLights[i];
       }
-      const light = new THREE.PointLight(new THREE.Color(colorHex), intensity, distance);
-      light.position.set(x, y, z);
-      scene.add(light);
-      fxLights.push({ light, maxIntensity: intensity, life: duration, maxLife: duration });
+      slot.light.color.set(colorHex);
+      slot.light.position.set(x, y, z);
+      slot.light.distance = distance;
+      slot.light.intensity = intensity;
+      slot.maxIntensity = intensity;
+      slot.life = duration;
+      slot.maxLife = duration;
     }
 
     function spawnSparkBurst(x, y, z, colorHex, count = 8, speed = 4.2, gravity = 8.0, sizeBase = 0.06, lifeBase = 0.32, upwardBias = 1.2) {
@@ -5990,17 +6130,22 @@
       return false;
     }
 
+    let lastHpVisCheckAt = 0;
     function updateEntityHPVisibility() {
+      const now = performance.now();
+      const doLos = (now - lastHpVisCheckAt) >= 85;
+      if (doLos) lastHpVisCheckAt = now;
       for (const id in entities) {
         const ent = entities[id];
-        const visible = isEntityVisibleFromCamera(ent);
+        if (doLos) ent._lastLosVis = isEntityVisibleFromCamera(ent);
+        const visible = !!ent._lastLosVis && !ent.data.dead && ent.group.visible;
         ent.hpSprite.visible = visible;
         if (visible) {
           // Scale nametag smoothly with distance so it stays big & readable across the arena
           const dist = camera.position.distanceTo(ent.group.position);
           const sf = Math.max(1.0, Math.min(3.8, dist / 13));
-          ent.hpSprite.scale.set(2.6 * sf, 0.68 * sf, 1);
-          ent.hpSprite.position.y = 2.95 + (sf - 1) * 0.42;
+          ent.hpSprite.scale.set(2.65 * sf, 0.94 * sf, 1);
+          ent.hpSprite.position.y = 3.08 + (sf - 1) * 0.42;
         }
       }
     }
@@ -6044,6 +6189,12 @@
         if (hitWall) spawnShockwaveRing(end.x, end.y, end.z, colorHex, 0.08, 0.55, 0.18, false);
       }
 
+      if (activeBeams.length >= MAX_ACTIVE_BEAMS) {
+        const oldB = activeBeams.shift();
+        scene.remove(oldB.mesh);
+        oldB.mat.dispose();
+        oldB.haloMat.dispose();
+      }
       const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.98 });
       const beam = new THREE.Mesh(SHARED_BEAM_GEO, mat);
       beam.frustumCulled = false;
@@ -6946,11 +7097,13 @@
     // =========================================================
     // UI HELPERS (FLASHES, HEADSHOT TEXT, KILLFEED, HUD)
     // =========================================================
+    let flashTimer = null;
     function triggerFlash(color, alpha = 0.35) {
       const f = document.getElementById('flash');
       f.style.background = color;
       f.style.opacity = alpha;
-      setTimeout(() => { f.style.opacity = 0; }, 90);
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => { f.style.opacity = 0; }, 90);
     }
 
     let hitBannerTimer = null;
@@ -7106,9 +7259,9 @@
         }
       }
 
-      // Multi-weapon inventory hotbar
+      // Multi-weapon inventory hotbar (only touch DOM when changed to prevent lag on rapid hits)
       const hb = document.getElementById('weapon-hotbar');
-      hb.innerHTML = localPlayer.inventory.map((wIdx, slotNum) => {
+      const hbHtml = localPlayer.inventory.map((wIdx, slotNum) => {
         const item = WEAPONS[wIdx] || WEAPONS[0];
         const isActive = wIdx === localPlayer.weaponIdx;
         const keyLabel = slotNum === 9 ? '0' : String(slotNum + 1);
@@ -7117,11 +7270,16 @@
           <span style="color:${isActive ? item.rarityColor : '#9ab'}">${item.name}</span>
         </div>`;
       }).join('');
+      if (hbHtml !== window._lastHotbarHtml) {
+        window._lastHotbarHtml = hbHtml;
+        hb.innerHTML = hbHtml;
+      }
 
       const fullList = [localPlayer, ...Object.values(entities).map(e => e.data)]
         .sort((a, b) => b.score - a.score);
 
       const sb = document.getElementById('score-list');
+      let sbHtml;
       if (IS_MOBILE) {
         const maxRows = Math.max(1, mobLbMaxRows || 3);
         const myIdx = fullList.findIndex(p => p.id === localPlayer.id);
@@ -7133,18 +7291,22 @@
           rows = fullList.slice(0, topCount).map((p, idx) => ({ p, rank: idx + 1, sep: false }));
           if (myIdx >= 0) rows.push({ p: fullList[myIdx], rank: myIdx + 1, sep: topCount > 0 });
         }
-        sb.innerHTML = rows.map(r =>
+        sbHtml = rows.map(r =>
           `<div class="score-row" style="color:${r.p.id === localPlayer.id ? '#39ff14' : r.p.color}${r.sep ? ';border-top:1px dashed rgba(255,255,255,0.28);margin-top:2px;padding-top:2px;' : ''}">
             <span>#${r.rank} ${escapeHtml(r.p.name)}</span><span>${r.p.score} pts</span>
           </div>`
         ).join('');
       } else {
         const list = fullList.slice(0, 10);
-        sb.innerHTML = list.map(p =>
+        sbHtml = list.map(p =>
           `<div class="score-row" style="color:${p.id === localPlayer.id ? '#39ff14' : p.color}">
             <span>${escapeHtml(p.name)}</span><span>${p.score} pts</span>
           </div>`
         ).join('');
+      }
+      if (sbHtml !== window._lastScoreHtml) {
+        window._lastScoreHtml = sbHtml;
+        sb.innerHTML = sbHtml;
       }
     }
 
@@ -8443,9 +8605,9 @@
         fxRings[i].mat.dispose();
         fxRings.splice(i, 1);
       }
-      for (let i = fxLights.length - 1; i >= 0; i--) {
-        scene.remove(fxLights[i].light);
-        fxLights.splice(i, 1);
+      for (let i = 0; i < fxLights.length; i++) {
+        fxLights[i].life = 0;
+        fxLights[i].light.intensity = 0;
       }
       localKOStreak = 0;
       document.getElementById('ko-declaration').classList.remove('show');
@@ -10488,7 +10650,12 @@
                 updateHUD();
               }
             }
-            updateOfflineBots(dt);
+            // Throttle offline bot AI raycasts to ~22Hz (smooth 60fps visual lerp runs every frame!)
+            window._offlineBotDt = (window._offlineBotDt || 0) + dt;
+            if (window._offlineBotDt >= 0.045) {
+              updateOfflineBots(window._offlineBotDt);
+              window._offlineBotDt = 0;
+            }
           }
         }
 
@@ -10817,15 +10984,12 @@
         }
       }
 
-      // Fade dynamic FX flash lights
-      for (let i = fxLights.length - 1; i >= 0; i--) {
+      // Fade pooled dynamic FX flash lights (never removes lights from scene -> zero WebGL shader recompiles!)
+      for (let i = 0; i < fxLights.length; i++) {
         const fl = fxLights[i];
-        fl.life -= dt;
-        if (fl.life <= 0) {
-          scene.remove(fl.light);
-          fxLights.splice(i, 1);
-        } else {
-          fl.light.intensity = fl.maxIntensity * (fl.life / fl.maxLife);
+        if (fl.life > 0) {
+          fl.life -= dt;
+          fl.light.intensity = fl.life <= 0 ? 0 : fl.maxIntensity * (fl.life / fl.maxLife);
         }
       }
 
