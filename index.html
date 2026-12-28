@@ -82,15 +82,87 @@
       color: #7ee8ff;
       opacity: 0.85;
     }
-    #btn-offline {
+    #menu-top-right {
       position: absolute;
       top: 24px;
       right: 28px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    #btn-offline, #btn-ai-lab {
       width: auto;
       margin: 0;
-      padding: 11px 20px;
+      padding: 11px 18px;
       font-size: 13px;
       letter-spacing: 2px;
+    }
+    #btn-ai-lab {
+      border-color: #c864ff;
+      color: #f2d9ff;
+      background: linear-gradient(135deg, rgba(160, 40, 255, 0.24), rgba(0, 200, 255, 0.16));
+    }
+    #btn-ai-lab:hover {
+      box-shadow: 0 0 22px rgba(200, 100, 255, 0.55);
+      background: linear-gradient(135deg, rgba(180, 60, 255, 0.42), rgba(0, 220, 255, 0.28));
+    }
+    #ailab-rec-badge {
+      display: none;
+      position: fixed;
+      top: 108px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 62;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: rgba(24, 6, 16, 0.86);
+      border: 1.5px solid #ff3366;
+      color: #ff99b8;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      box-shadow: 0 0 16px rgba(255, 40, 90, 0.45);
+      pointer-events: none;
+    }
+    .ailab-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+    .ailab-stat-box {
+      background: rgba(10, 18, 32, 0.85);
+      border: 1px solid rgba(160, 120, 255, 0.35);
+      border-radius: 8px;
+      padding: 9px 8px;
+      text-align: center;
+    }
+    .ailab-stat-lbl {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 9px;
+      letter-spacing: 1.4px;
+      color: #8aa8c8;
+      margin-bottom: 4px;
+    }
+    .ailab-stat-val {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      color: #00ffff;
+    }
+    .ailab-btn-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .ailab-btn-row .menu-btn {
+      width: 100%;
+      margin: 0;
+      padding: 9px 8px;
+      font-size: 11px;
+      letter-spacing: 1.2px;
     }
     #btn-open-hub {
       position: absolute;
@@ -2242,12 +2314,15 @@
         font-size: 10px !important;
         margin-left: 4px !important;
       }
-      #btn-offline {
+      #menu-top-right {
         top: 10px !important;
         right: 10px !important;
-        padding: 6px 10px !important;
+        gap: 6px !important;
+      }
+      #btn-offline, #btn-ai-lab {
+        padding: 6px 9px !important;
         font-size: 10px !important;
-        letter-spacing: 0.8px !important;
+        letter-spacing: 0.7px !important;
       }
       #menu-top-center {
         top: 48px !important;
@@ -2590,7 +2665,10 @@
   <!-- MAIN MENU (TITLE SCREEN) -->
   <div id="menu">
     <button class="menu-btn" id="btn-open-hub">SHOP &amp; TASKS <span class="crystal-pill"><svg class="crystal-svg" viewBox="0 0 24 24" width="15" height="15"><polygon points="12,1.5 19.8,5.8 22.5,12 19.8,18.2 12,22.5 4.2,18.2 1.5,12 4.2,5.8" fill="#1e90ff" stroke="#7ceeff" stroke-width="1.3"/><polygon points="12,1.5 19.8,5.8 12,10.2 4.2,5.8" fill="#63dcff"/><polygon points="4.2,5.8 12,10.2 7.5,17 1.5,12" fill="#26a9ff"/><polygon points="19.8,5.8 22.5,12 16.5,17 12,10.2" fill="#0d6efd"/><polygon points="12,10.2 16.5,17 12,22.5 7.5,17" fill="#38c6ff"/><polygon points="7.5,17 12,22.5 4.2,18.2" fill="#0a4fb8"/><polygon points="16.5,17 19.8,18.2 12,22.5" fill="#093f94"/></svg><span class="crystal-count-val">0</span></span></button>
-    <button class="menu-btn offline" id="btn-offline">OFFLINE MODE</button>
+    <div id="menu-top-right">
+      <button class="menu-btn" id="btn-ai-lab">AI LAB</button>
+      <button class="menu-btn offline" id="btn-offline">OFFLINE MODE</button>
+    </div>
     <div id="menu-top-center">
       <h1>LASER</h1>
       <div id="menu-tagline">NEON ARENA FPS</div>
@@ -2607,6 +2685,76 @@
 
   <!-- LIVE PLAYERS ONLINE BADGE (TITLE SCREEN & LOBBY BROWSER) -->
   <div id="online-count-badge"><span class="online-dot"></span><span id="online-count-num">1</span> ONLINE</div>
+
+  <!-- AI LAB: IMITATION LEARNING ("WATCH ME PLAY") + IMPORT / EXPORT -->
+  <div id="ai-lab-setup" class="setup-screen">
+    <div class="setup-title" style="color:#d488ff; text-shadow:0 0 22px rgba(190,80,255,0.6);">AI LAB &mdash; WATCH ME PLAY</div>
+    <div class="setup-card" style="width:490px; border-color:rgba(190,100,255,0.5);">
+      <h3>TRAIN YOUR PERSONAL AI CLONE</h3>
+      <p style="font-size:12.5px; color:#b7d0ea; line-height:1.45; margin:0 0 10px;">Play a match while the neural network records your movement, aiming, crouching, jumping, and shooting&mdash;then trains via live JS backpropagation so it learns your exact playstyle!</p>
+      <div class="setup-row">
+        <label for="ailab-name">MODEL NAME</label>
+        <input id="ailab-name" type="text" maxlength="18" value="MY_CLONE_AI" style="width:185px; padding:6px 10px; background:#0b1322; border:1px solid #446; color:#fff; border-radius:6px; font-family:Orbitron,sans-serif; font-size:12px;" />
+      </div>
+      <div class="mode-pills three" style="margin-top:8px;">
+        <button class="mode-pill active" id="ailab-mode-ffa">LASER</button>
+        <button class="mode-pill" id="ailab-mode-base">BASE</button>
+        <button class="mode-pill" id="ailab-mode-ascend">ASCEND</button>
+      </div>
+      <div id="ailab-mode-lock-note" style="font-size:10.5px; color:#8fb2d4; letter-spacing:1px; margin:2px 0 8px;">SELECT ONE MODE FOR THIS AI (LOCKS ON FIRST TRAINING)</div>
+      <div class="setup-row">
+        <label for="ailab-players">PLAYERS (ALL BOTS = YOUR AI)</label>
+        <select id="ailab-players" style="width:140px;">
+          <option value="2">2 (1v1)</option>
+          <option value="4">4 Players</option>
+          <option value="6" selected>6 Players</option>
+          <option value="8">8 Players</option>
+          <option value="10">10 Players</option>
+        </select>
+      </div>
+      <div class="setup-row">
+        <label for="ailab-map-size">MAP SIZE</label>
+        <select id="ailab-map-size" style="width:140px;">
+          <option value="small">SMALL (88m)</option>
+          <option value="medium" selected>MEDIUM (120m)</option>
+          <option value="large">LARGE (156m)</option>
+        </select>
+      </div>
+      <div class="ailab-stats-grid">
+        <div class="ailab-stat-box">
+          <div class="ailab-stat-lbl">LEVEL</div>
+          <div class="ailab-stat-val" id="ailab-stat-status">LV 1</div>
+        </div>
+        <div class="ailab-stat-box">
+          <div class="ailab-stat-lbl">SAMPLES</div>
+          <div class="ailab-stat-val" id="ailab-stat-samples">0</div>
+        </div>
+        <div class="ailab-stat-box">
+          <div class="ailab-stat-lbl">LOSS</div>
+          <div class="ailab-stat-val" id="ailab-stat-loss">&mdash;</div>
+        </div>
+      </div>
+      <div style="margin:-4px 0 14px; text-align:left;">
+        <div style="display:flex; justify-content:space-between; font-family:Orbitron,sans-serif; font-size:10.5px; letter-spacing:1.4px; color:#d8b8ff; margin-bottom:5px;">
+          <span id="ailab-tier-label">STRENGTH: LV 1 &bull; NOVICE</span>
+          <span id="ailab-strength-pct">0%</span>
+        </div>
+        <div style="width:100%; height:10px; background:rgba(10,18,32,0.9); border:1px solid rgba(180,120,255,0.45); border-radius:999px; overflow:hidden;">
+          <div id="ailab-level-fill" style="width:0%; height:100%; background:linear-gradient(90deg,#00d4ff,#c864ff,#ff44aa); transition:width 0.3s ease;"></div>
+        </div>
+      </div>
+      <button class="menu-btn" id="btn-ailab-record" style="width:100%; border-color:#ff4477; background:linear-gradient(135deg,rgba(255,40,95,0.28),rgba(180,20,80,0.34));">&#9679; RECORD &amp; TRAIN (PLAY)</button>
+      <button class="menu-btn" id="btn-ailab-fight" style="width:100%; margin-top:8px; border-color:#c864ff;">FIGHT MY TRAINED AI</button>
+      <div class="ailab-btn-row">
+        <button class="menu-btn offline" id="btn-ailab-export">EXPORT .JSON</button>
+        <button class="menu-btn offline" id="btn-ailab-import">IMPORT .JSON</button>
+        <button class="menu-btn leave" id="btn-ailab-reset">RESET</button>
+      </div>
+      <input type="file" id="ailab-file-input" accept=".json,application/json" style="display:none;" />
+      <div id="ailab-status" style="min-height:18px; margin-top:10px; font-size:12px; font-weight:700; color:#7ceeff; letter-spacing:1px; text-align:center;"></div>
+    </div>
+    <button class="menu-btn leave" id="btn-ailab-back">BACK</button>
+  </div>
 
   <!-- OFFLINE MODE SETUP SCREEN (CUSTOMIZE LIKE CREATING A LOBBY — AUTO-STARTS) -->
   <div id="offline-setup" class="setup-screen">
@@ -2804,6 +2952,7 @@
       </div>
     </div>
     <button class="menu-btn" id="btn-resume">RESUME</button>
+    <button class="menu-btn" id="btn-stop-train" style="display:none; border-color:#ff4477; color:#ffd6e2;">STOP RECORDING &amp; TRAIN AI</button>
     <button class="menu-btn leave" id="btn-quit">QUIT TO MENU</button>
   </div>
 
@@ -2860,6 +3009,7 @@
     </div>
 
     <div id="round-timer">05:00</div>
+    <div id="ailab-rec-badge">&#9679; REC AI: 0 SAMPLES (ESC TO STOP &amp; TRAIN)</div>
 
     <div id="killfeed"></div>
 
@@ -6672,7 +6822,17 @@
     });
 
     window.addEventListener('keydown', (e) => {
-      if (chatOpen) return;
+      if (chatOpen) {
+        if (e.code === 'Enter') {
+          e.preventDefault();
+          sendChatMessage(chatInputEl.value, false);
+          closeChatDock(true);
+        } else if (e.code === 'Escape') {
+          e.preventDefault();
+          closeChatDock(true);
+        }
+        return;
+      }
       if (e.code === 'Escape' && !e.repeat) {
         if (!isPlaying) {
           e.preventDefault();
@@ -8501,6 +8661,10 @@
       isPlaying = false;
       isPaused = false;
       suddenDeathActive = false;
+      if (typeof AILAB !== 'undefined') {
+        if (AILAB.getMode() === 'record') AILAB.finishRecordingAndTrain();
+        else AILAB.setMode(null);
+      }
       mouseDown = false;
       localPlayer.dead = false;
       for (const t of offlineRespawnTimers) clearTimeout(t);
@@ -9034,6 +9198,453 @@
       }
     }
 
+    // =========================================================
+    // AI LAB: IMITATION LEARNING ("WATCH ME PLAY") NEURAL NETWORK + IMPORT/EXPORT
+    // =========================================================
+    const AILAB = (() => {
+      const STORE_KEY = 'laser_ailab_model_v1';
+      const IN = 16, HID = 24, OUT = 6;
+      const MAX_SAMPLES = 2400;
+
+      function randW(scale) { return (Math.random() * 2 - 1) * scale; }
+      function freshModel(name = 'MY_CLONE_AI', gameMode = 'ffa', maxPlayers = 6, mapSize = 'medium') {
+        const s1 = Math.sqrt(2 / (IN + HID));
+        const s2 = Math.sqrt(2 / (HID + OUT));
+        return {
+          version: 1,
+          name,
+          gameMode,
+          maxPlayers,
+          mapSize,
+          modeLocked: false,
+          arch: [IN, HID, OUT],
+          trained: false,
+          samplesCount: 0,
+          epochs: 0,
+          loss: null,
+          W1: Array.from({ length: HID }, () => Array.from({ length: IN }, () => randW(s1))),
+          b1: new Array(HID).fill(0),
+          W2: Array.from({ length: OUT }, () => Array.from({ length: HID }, () => randW(s2))),
+          b2: new Array(OUT).fill(0)
+        };
+      }
+
+      let model = freshModel();
+      let dataset = [];
+      let activeMode = null; // null | 'record' | 'fight'
+      let lastRecAt = 0;
+      let prevRecYaw = 0;
+
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+        if (raw && raw.arch && raw.arch[0] === IN && raw.arch[1] === HID && raw.arch[2] === OUT && Array.isArray(raw.W1) && Array.isArray(raw.W2)) {
+          model = raw;
+        }
+      } catch (_) {}
+
+      function persist() {
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(model)); } catch (_) {}
+      }
+
+      function forward(x) {
+        const h = new Float32Array(HID);
+        const W1 = model.W1, b1 = model.b1;
+        for (let i = 0; i < HID; i++) {
+          let s = b1[i];
+          const row = W1[i];
+          for (let j = 0; j < IN; j++) s += row[j] * x[j];
+          h[i] = Math.tanh(s);
+        }
+        const out = new Float32Array(OUT);
+        const W2 = model.W2, b2 = model.b2;
+        for (let k = 0; k < OUT; k++) {
+          let s = b2[k];
+          const row = W2[k];
+          for (let i = 0; i < HID; i++) s += row[i] * h[i];
+          out[k] = k < 3 ? Math.tanh(s) : (1 / (1 + Math.exp(-Math.max(-12, Math.min(12, s)))));
+        }
+        return { h, out };
+      }
+
+      function train(epochs = 45, lr = 0.032) {
+        if (dataset.length < 8) return { ok: false, msg: 'NEED AT LEAST 8 RECORDED SAMPLES TO TRAIN.' };
+        const n = dataset.length;
+        const idx = Array.from({ length: n }, (_, i) => i);
+        const W1 = model.W1, b1 = model.b1, W2 = model.W2, b2 = model.b2;
+        let lastLoss = 0;
+
+        for (let ep = 0; ep < epochs; ep++) {
+          for (let i = n - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const tmp = idx[i]; idx[i] = idx[j]; idx[j] = tmp;
+          }
+          let epLoss = 0;
+          const stepLr = lr * (1 - ep / (epochs * 1.4));
+          for (let si = 0; si < n; si++) {
+            const sample = dataset[idx[si]];
+            const x = sample.x, y = sample.y;
+            const { h, out } = forward(x);
+
+            const dOut = new Float32Array(OUT);
+            for (let k = 0; k < OUT; k++) {
+              const err = out[k] - y[k];
+              epLoss += err * err;
+              dOut[k] = k < 3 ? err * (1 - out[k] * out[k]) : err * out[k] * (1 - out[k]);
+            }
+
+            const dH = new Float32Array(HID);
+            for (let i = 0; i < HID; i++) {
+              let g = 0;
+              for (let k = 0; k < OUT; k++) g += dOut[k] * W2[k][i];
+              dH[i] = g * (1 - h[i] * h[i]);
+            }
+
+            for (let k = 0; k < OUT; k++) {
+              const dk = dOut[k] * stepLr;
+              const row = W2[k];
+              b2[k] -= dk;
+              for (let i = 0; i < HID; i++) row[i] = row[i] * 0.9999 - dk * h[i];
+            }
+            for (let i = 0; i < HID; i++) {
+              const di = dH[i] * stepLr;
+              const row = W1[i];
+              b1[i] -= di;
+              for (let j = 0; j < IN; j++) row[j] = row[j] * 0.9999 - di * x[j];
+            }
+          }
+          lastLoss = epLoss / (n * OUT);
+        }
+
+        model.trained = true;
+        model.samplesCount += n;
+        model.epochs += epochs;
+        model.loss = Number(lastLoss.toFixed(4));
+        dataset = [];
+        persist();
+        syncUI();
+        return { ok: true, loss: model.loss, samples: model.samplesCount };
+      }
+
+      function buildStateVector(actor, allTargets, isLocalActor) {
+        const fwdX = isLocalActor ? -Math.sin(actor.yaw) : Math.sin(actor.yaw);
+        const fwdZ = isLocalActor ? -Math.cos(actor.yaw) : Math.cos(actor.yaw);
+        const rightX = -fwdZ;
+        const rightZ = fwdX;
+        const eyeY = actor.y + 1.4;
+
+        let bestE = null, bestED = 65;
+        const isBase = currentGameMode === 'base_defense';
+        for (const t of allTargets) {
+          if (!t || t.id === actor.id || t.dead) continue;
+          if (isBase && t.team === actor.team) continue;
+          const dx = t.x - actor.x, dy = (t.y + 1.3) - eyeY, dz = t.z - actor.z;
+          const d = Math.hypot(dx, dy, dz);
+          if (d >= bestED || d < 0.2) continue;
+          const hitD = raycastWorldDist(actor.x, eyeY, actor.z, dx / d, dy / d, dz / d, d);
+          if (hitD >= d - 0.2) { bestED = d; bestE = t; }
+        }
+
+        let eSin = 0, eCos = 0, eDist = 1, eDy = 0;
+        if (bestE) {
+          const dx = bestE.x - actor.x, dz = bestE.z - actor.z;
+          const hd = Math.max(0.01, Math.hypot(dx, dz));
+          eCos = (dx * fwdX + dz * fwdZ) / hd;
+          eSin = (dx * rightX + dz * rightZ) / hd;
+          eDist = Math.min(1, bestED / 50);
+          eDy = Math.max(-1, Math.min(1, (bestE.y - actor.y) / 10));
+        }
+
+        const wF = raycastWorldDist(actor.x, eyeY, actor.z, fwdX, 0, fwdZ, 16) / 16;
+        const lX = (fwdX - rightX) * 0.7071, lZ = (fwdZ - rightZ) * 0.7071;
+        const rX = (fwdX + rightX) * 0.7071, rZ = (fwdZ + rightZ) * 0.7071;
+        const wL = raycastWorldDist(actor.x, eyeY, actor.z, lX, 0, lZ, 16) / 16;
+        const wR = raycastWorldDist(actor.x, eyeY, actor.z, rX, 0, rZ, 16) / 16;
+        const wB = raycastWorldDist(actor.x, eyeY, actor.z, -fwdX, 0, -fwdZ, 16) / 16;
+
+        let cSin = 0, cCos = 0, cDist = 1;
+        let objX = null, objZ = null, bestObjD = 45;
+        if (isBase) {
+          const eb = baseCoreObjects.find(b => b.team === (1 - actor.team));
+          if (eb) { objX = eb.x; objZ = eb.z; bestObjD = Math.hypot(eb.x - actor.x, eb.z - actor.z); }
+        } else {
+          const nowEp = Date.now();
+          for (const ch of CHEST_DATA) {
+            if (nowEp < ch.openUntil) continue;
+            const d = Math.hypot(ch.x - actor.x, ch.z - actor.z);
+            if (d < bestObjD) { bestObjD = d; objX = ch.x; objZ = ch.z; }
+          }
+        }
+        if (objX !== null) {
+          const dx = objX - actor.x, dz = objZ - actor.z;
+          const hd = Math.max(0.01, Math.hypot(dx, dz));
+          cCos = (dx * fwdX + dz * fwdZ) / hd;
+          cSin = (dx * rightX + dz * rightZ) / hd;
+          cDist = Math.min(1, bestObjD / 45);
+        }
+
+        const x = new Float32Array(IN);
+        x[0] = bestE ? 1 : 0;
+        x[1] = eSin;
+        x[2] = eCos;
+        x[3] = eDist;
+        x[4] = eDy;
+        x[5] = Math.max(0, Math.min(1, (actor.hp || 100) / (actor.maxHp || 100)));
+        x[6] = wF;
+        x[7] = wL;
+        x[8] = wR;
+        x[9] = wB;
+        x[10] = cSin;
+        x[11] = cCos;
+        x[12] = cDist;
+        x[13] = actor.onGround === false ? 0 : 1;
+        x[14] = currentGameMode === 'ascend' ? 1 : 0;
+        x[15] = (performance.now() - (actor.lastDamagedAt || 0)) < 2500 ? 1 : 0;
+        return { x, bestEnemy: bestE, bestEnemyDist: bestED };
+      }
+
+      function trainLiveStep() {
+        const n = dataset.length;
+        if (n < 12) return;
+        const W1 = model.W1, b1 = model.b1, W2 = model.W2, b2 = model.b2;
+        const batchSize = Math.min(n, 96);
+        const lr = 0.025;
+        let lossSum = 0;
+        for (let ep = 0; ep < 3; ep++) {
+          lossSum = 0;
+          for (let b = 0; b < batchSize; b++) {
+            const sample = dataset[Math.floor(Math.random() * n)];
+            const x = sample.x, y = sample.y;
+            const { h, out } = forward(x);
+            const dOut = new Float32Array(OUT);
+            for (let k = 0; k < OUT; k++) {
+              const err = out[k] - y[k];
+              lossSum += err * err;
+              dOut[k] = k < 3 ? err * (1 - out[k] * out[k]) : err * out[k] * (1 - out[k]);
+            }
+            const dH = new Float32Array(HID);
+            for (let i = 0; i < HID; i++) {
+              let g = 0;
+              for (let k = 0; k < OUT; k++) g += dOut[k] * W2[k][i];
+              dH[i] = g * (1 - h[i] * h[i]);
+            }
+            for (let k = 0; k < OUT; k++) {
+              const dk = dOut[k] * lr;
+              const row = W2[k];
+              b2[k] -= dk;
+              for (let i = 0; i < HID; i++) row[i] = row[i] * 0.9999 - dk * h[i];
+            }
+            for (let i = 0; i < HID; i++) {
+              const di = dH[i] * lr;
+              const row = W1[i];
+              b1[i] -= di;
+              for (let j = 0; j < IN; j++) row[j] = row[j] * 0.9999 - di * x[j];
+            }
+          }
+        }
+        model.trained = true;
+        model.loss = Number((lossSum / (batchSize * OUT)).toFixed(4));
+      }
+
+      let lastLiveTrainAt = 0;
+      function recordTick(now, dt) {
+        if (activeMode !== 'record' || !isPlaying || isPaused || localPlayer.dead) return;
+        if (now - lastRecAt < 65) return;
+        const stepDt = Math.max(0.02, (now - lastRecAt) / 1000);
+        lastRecAt = now;
+
+        const allTargets = [localPlayer, ...Object.values(entities).map(e => e.data)];
+        const { x } = buildStateVector(localPlayer, allTargets, true);
+
+        const fwdIn = Math.max(-1, Math.min(1, ((keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0)) + (IS_MOBILE ? mobMoveZ : 0)));
+        const strafeIn = Math.max(-1, Math.min(1, ((keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0)) + (IS_MOBILE ? mobMoveX : 0)));
+        let dYaw = localPlayer.yaw - prevRecYaw;
+        while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+        while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        prevRecYaw = localPlayer.yaw;
+        const turnIn = Math.max(-1, Math.min(1, (-dYaw / stepDt) / 4.5));
+        const shotRecently = (now - (localPlayer.lastShot || 0)) < 240 ? 1 : 0;
+        const crouchIn = localPlayer.crouching ? 1 : 0;
+        const jumpIn = (keys['Space'] || !localPlayer.onGround) ? 1 : 0;
+
+        const y = new Float32Array([fwdIn, strafeIn, turnIn, shotRecently, crouchIn, jumpIn]);
+        if (dataset.length >= MAX_SAMPLES) dataset.shift();
+        dataset.push({ x, y });
+
+        // Live online training every 1.4s so the AI opponent adapts to you in real time!
+        if (dataset.length >= 16 && now - lastLiveTrainAt >= 1400) {
+          lastLiveTrainAt = now;
+          trainLiveStep();
+        }
+
+        const badge = document.getElementById('ailab-rec-badge');
+        if (badge) {
+          const info = getLevelInfo();
+          badge.textContent = `● LIVE TRAINING • LV ${info.level} ${info.tier} (${info.strength}%) • ${info.totalSamples} SAMPLES • ESC TO FINISH`;
+        }
+      }
+
+      const AI_TIERS = ['NOVICE', 'ROOKIE', 'TRAINEE', 'SKILLED', 'TACTICAL', 'VETERAN', 'ELITE', 'MASTER', 'CYBER ACE', 'GRANDMASTER'];
+      function getLevelInfo() {
+        const totalSamples = (model.samplesCount || 0) + dataset.length;
+        const sampleScore = Math.min(75, (totalSamples / 1800) * 75);
+        const fitScore = model.loss !== null ? Math.max(0, Math.min(25, ((0.30 - model.loss) / 0.25) * 25)) : 0;
+        const strength = Math.max(0, Math.min(100, Math.round(sampleScore + fitScore)));
+        const level = Math.max(1, Math.min(10, Math.floor(strength / 10) + 1));
+        const tier = AI_TIERS[level - 1] || 'NOVICE';
+        return { level, tier, strength, totalSamples };
+      }
+
+      function syncUI(msg = '') {
+        const nameEl = document.getElementById('ailab-name');
+        if (nameEl && document.activeElement !== nameEl) nameEl.value = model.name || 'MY_CLONE_AI';
+        const st = document.getElementById('ailab-stat-status');
+        const sp = document.getElementById('ailab-stat-samples');
+        const ls = document.getElementById('ailab-stat-loss');
+        const tierEl = document.getElementById('ailab-tier-label');
+        const pctEl = document.getElementById('ailab-strength-pct');
+        const fillEl = document.getElementById('ailab-level-fill');
+        const fightBtn = document.getElementById('btn-ailab-fight');
+        const statusMsg = document.getElementById('ailab-status');
+        const lockNote = document.getElementById('ailab-mode-lock-note');
+        const info = getLevelInfo();
+        const mMode = model.gameMode || 'ffa';
+        const mPlayers = model.maxPlayers || 6;
+        const mSize = model.mapSize || 'medium';
+        const modeMap = { ffa: 'ailab-mode-ffa', base_defense: 'ailab-mode-base', ascend: 'ailab-mode-ascend' };
+        const modeLabels = { ffa: 'LASER', base_defense: 'BASE', ascend: 'ASCEND' };
+        Object.entries(modeMap).forEach(([k, id]) => {
+          const btn = document.getElementById(id);
+          if (!btn) return;
+          btn.classList.toggle('active', k === mMode);
+          btn.disabled = !!model.modeLocked && k !== mMode;
+          btn.style.opacity = (model.modeLocked && k !== mMode) ? '0.35' : '1';
+        });
+        const playersSel = document.getElementById('ailab-players');
+        const sizeSel = document.getElementById('ailab-map-size');
+        if (playersSel) {
+          playersSel.value = String(mPlayers);
+          playersSel.disabled = !!model.modeLocked;
+          playersSel.style.opacity = model.modeLocked ? '0.55' : '1';
+        }
+        if (sizeSel) {
+          sizeSel.value = mSize;
+          sizeSel.disabled = !!model.modeLocked;
+          sizeSel.style.opacity = model.modeLocked ? '0.55' : '1';
+        }
+        if (lockNote) {
+          lockNote.textContent = model.modeLocked
+            ? `LOCKED: ${modeLabels[mMode] || 'LASER'} • ${mPlayers}P • ${mSize.toUpperCase()} (RESET TO CHANGE)`
+            : 'SELECT MODE, PLAYERS & MAP SIZE (LOCKS ON FIRST TRAINING)';
+        }
+        if (st) { st.textContent = `LV ${info.level}`; st.style.color = model.trained ? '#39ff14' : '#ffbb44'; }
+        if (sp) sp.textContent = String(model.samplesCount || 0);
+        if (ls) ls.textContent = model.loss !== null ? model.loss.toFixed(4) : '—';
+        if (tierEl) tierEl.textContent = `STRENGTH: LV ${info.level} • ${info.tier}`;
+        if (pctEl) pctEl.textContent = `${info.strength}%`;
+        if (fillEl) fillEl.style.width = `${info.strength}%`;
+        if (fightBtn) fightBtn.disabled = !model.trained;
+        if (statusMsg && msg) statusMsg.textContent = msg;
+      }
+
+      function exportJSON() {
+        const nameEl = document.getElementById('ailab-name');
+        if (nameEl) model.name = (nameEl.value || 'MY_CLONE_AI').trim().slice(0, 18) || 'MY_CLONE_AI';
+        persist();
+        const blob = new Blob([JSON.stringify(model, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${model.name.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 500);
+        syncUI(`EXPORTED ${a.download}`);
+      }
+
+      function importJSON(text) {
+        try {
+          const parsed = JSON.parse(text);
+          if (!parsed || !Array.isArray(parsed.arch) || parsed.arch[0] !== IN || parsed.arch[1] !== HID || parsed.arch[2] !== OUT ||
+              !Array.isArray(parsed.W1) || parsed.W1.length !== HID || !Array.isArray(parsed.W2) || parsed.W2.length !== OUT) {
+            syncUI('INVALID MODEL FILE (ARCHITECTURE MISMATCH).');
+            return;
+          }
+          model = parsed;
+          if (!model.gameMode) model.gameMode = 'ffa';
+          if (!model.maxPlayers) model.maxPlayers = 6;
+          if (!model.mapSize) model.mapSize = 'medium';
+          model.modeLocked = true;
+          model.trained = true;
+          dataset = [];
+          persist();
+          syncUI(`IMPORTED MODEL "${model.name}" (${model.samplesCount || 0} SAMPLES)!`);
+        } catch (_) {
+          syncUI('COULD NOT PARSE JSON FILE.');
+        }
+      }
+
+      return {
+        getMode: () => activeMode,
+        setMode: (m) => {
+          activeMode = m;
+          const badge = document.getElementById('ailab-rec-badge');
+          const stopBtn = document.getElementById('btn-stop-train');
+          if (badge) badge.style.display = m === 'record' ? 'block' : 'none';
+          if (stopBtn) stopBtn.style.display = m === 'record' ? 'inline-block' : 'none';
+          if (m === 'record') {
+            dataset = [];
+            lastRecAt = performance.now();
+            prevRecYaw = localPlayer.yaw || 0;
+            if (badge) badge.textContent = '● REC AI: 0 SAMPLES (ESC TO STOP & TRAIN)';
+          }
+        },
+        hasModel: () => !!model.trained,
+        getLevelInfo,
+        getGameMode: () => model.gameMode || 'ffa',
+        getMaxPlayers: () => model.maxPlayers || 6,
+        getMapSize: () => model.mapSize || 'medium',
+        setGameMode: (gm) => {
+          if (model.modeLocked) return;
+          model.gameMode = (gm === 'base_defense' || gm === 'ascend') ? gm : 'ffa';
+          persist();
+          syncUI();
+        },
+        setConfig: (maxPlayers, mapSize) => {
+          if (model.modeLocked) return;
+          if (maxPlayers) model.maxPlayers = Math.max(2, Math.min(10, Number(maxPlayers) || 6));
+          if (mapSize) model.mapSize = (mapSize === 'small' || mapSize === 'large') ? mapSize : 'medium';
+          persist();
+          syncUI();
+        },
+        lockMode: () => { model.modeLocked = true; persist(); syncUI(); },
+        getName: () => model.name || 'CLONE_AI',
+        setName: (n) => { model.name = (n || 'MY_CLONE_AI').trim().slice(0, 18) || 'MY_CLONE_AI'; persist(); },
+        buildStateVector,
+        forward,
+        recordTick,
+        finishRecordingAndTrain: () => {
+          const res = train(45, 0.032);
+          activeMode = null;
+          const badge = document.getElementById('ailab-rec-badge');
+          const stopBtn = document.getElementById('btn-stop-train');
+          if (badge) badge.style.display = 'none';
+          if (stopBtn) stopBtn.style.display = 'none';
+          return res;
+        },
+        reset: () => {
+          const nm = document.getElementById('ailab-name')?.value || 'MY_CLONE_AI';
+          model = freshModel(nm);
+          dataset = [];
+          persist();
+          syncUI('MODEL RESET TO FRESH WEIGHTS.');
+        },
+        exportJSON,
+        importJSON,
+        syncUI
+      };
+    })();
+
     function updateOfflineBots(dt) {
       const now = performance.now();
       const nowEpoch = Date.now();
@@ -9064,6 +9675,84 @@
             bot.hp = Math.min(bot.maxHp, bot.hp + gain);
             drawEntityHP(entities[id]);
           }
+        }
+
+        // Drive ALL bots in the match from the user's neural network during BOTH live training & duel mode!
+        if (AILAB.getMode() === 'record' || (AILAB.getMode() === 'fight' && AILAB.hasModel())) {
+          const { x, bestEnemy, bestEnemyDist } = AILAB.buildStateVector(bot, allTargets, false);
+          const { out } = AILAB.forward(x);
+          const nnFwd = out[0], nnStrafe = out[1], nnTurn = out[2];
+          const nnShoot = out[3], nnCrouch = out[4], nnJump = out[5];
+
+          const isBaseM = currentGameMode === 'base_defense';
+          const ebObj = isBaseM ? baseCoreObjects.find(b => b.team === (1 - bot.team)) : null;
+          let canHitBase = false, ebDist = Infinity, ebPt = null;
+          if (ebObj) {
+            ebPt = new THREE.Vector3(ebObj.x, ebObj.y + 2.6, ebObj.z);
+            const bx = ebPt.x - bot.x, by = ebPt.y - (bot.y + 1.4), bz = ebPt.z - bot.z;
+            ebDist = Math.hypot(bx, by, bz);
+            if (ebDist < 52 && ebDist > 0.2) {
+              const hitD = raycastWorldDist(bot.x, bot.y + 1.4, bot.z, bx / ebDist, by / ebDist, bz / ebDist, ebDist);
+              if (hitD >= ebDist - 0.25) canHitBase = true;
+            }
+          }
+
+          bot.yaw = Math.atan2(Math.sin(bot.yaw - nnTurn * 3.8 * dt), Math.cos(bot.yaw - nnTurn * 3.8 * dt));
+          if (bestEnemy) {
+            const toE = Math.atan2(bestEnemy.x - bot.x, bestEnemy.z - bot.z);
+            let diff = Math.atan2(Math.sin(toE - bot.yaw), Math.cos(toE - bot.yaw));
+            bot.yaw = Math.atan2(Math.sin(bot.yaw + diff * Math.min(1, dt * 6.5)), Math.cos(bot.yaw + diff * Math.min(1, dt * 6.5)));
+          } else if (canHitBase && ebObj) {
+            const toB = Math.atan2(ebObj.x - bot.x, ebObj.z - bot.z);
+            let diff = Math.atan2(Math.sin(toB - bot.yaw), Math.cos(toB - bot.yaw));
+            bot.yaw = Math.atan2(Math.sin(bot.yaw + diff * Math.min(1, dt * 6.0)), Math.cos(bot.yaw + diff * Math.min(1, dt * 6.0)));
+          }
+          bot.crouching = nnCrouch > 0.55 && currentGameMode !== 'ascend';
+
+          const fX = Math.sin(bot.yaw), fZ = Math.cos(bot.yaw);
+          const rX = -fZ, rZ = fX;
+          const mvX = fX * nnFwd + rX * nnStrafe;
+          const mvZ = fZ * nnFwd + rZ * nnStrafe;
+          const mvLen = Math.hypot(mvX, mvZ);
+          if (mvLen > 0.08) {
+            const spd = (bot.crouching ? 3.8 : 7.2) * dt;
+            const res = resolveHorizontalCollision(bot.x + (mvX / mvLen) * spd, bot.y, bot.z + (mvZ / mvLen) * spd, 0.55);
+            bot.x = res.x; bot.z = res.z;
+          }
+          const gY = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
+          if (currentGameMode === 'ascend') {
+            const vy = nnJump > 0.52 ? 7.5 : -5.5;
+            bot.y = Math.max(gY, Math.min(32, bot.y + vy * dt));
+          } else {
+            bot.y = gY;
+          }
+
+          if (nnShoot > 0.45 && now - (bot.lastShot || 0) > 380) {
+            if (bestEnemy) {
+              bot.lastShot = now;
+              const bOrg = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
+              const lvlInfo = AILAB.getLevelInfo();
+              const lvlFactor = (lvlInfo.level - 1) / 9;
+              const acc = bestEnemyDist < 16 ? (0.36 + lvlFactor * 0.42) : (0.18 + lvlFactor * 0.34);
+              const hit = Math.random() < acc;
+              const sp = hit ? 0.18 : 1.7;
+              const endPt = new THREE.Vector3(bestEnemy.x + (Math.random() - 0.5) * sp, bestEnemy.y + 1.3, bestEnemy.z + (Math.random() - 0.5) * sp);
+              spawnLaserBeam(bOrg, endPt, bot.color);
+              spawnWorldMuzzleFlash(bOrg, bot.color);
+              if (hit) {
+                const isH = Math.random() < 0.16;
+                const len = Math.max(0.1, Math.hypot(bestEnemy.x - bot.x, bestEnemy.z - bot.z));
+                applyOfflineDamage(bot, bestEnemy, isH ? 24 : 14, isH, { x: (bestEnemy.x - bot.x) / len * 0.85, y: 0.28, z: (bestEnemy.z - bot.z) / len * 0.85 });
+              }
+            } else if (canHitBase && ebPt) {
+              bot.lastShot = now;
+              const bOrg = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
+              spawnLaserBeam(bOrg, ebPt, bot.color);
+              spawnWorldMuzzleFlash(bOrg, bot.color);
+              applyOfflineBaseDamage(bot, 1 - bot.team, 22);
+            }
+          }
+          continue;
         }
 
         const BOT_FOV_COS = Math.cos(65 * Math.PI / 180);
@@ -10304,9 +10993,88 @@
 
     document.getElementById('btn-offline').addEventListener('click', () => {
       initAudio();
+      AILAB.setMode(null);
       document.getElementById('menu').style.display = 'none';
       document.getElementById('offline-setup').style.display = 'flex';
     });
+
+    // AI LAB UI handlers (mode, player count & map size all lock upon first creation/training)
+    document.getElementById('ailab-mode-ffa').addEventListener('click', () => AILAB.setGameMode('ffa'));
+    document.getElementById('ailab-mode-base').addEventListener('click', () => AILAB.setGameMode('base_defense'));
+    document.getElementById('ailab-mode-ascend').addEventListener('click', () => AILAB.setGameMode('ascend'));
+    document.getElementById('ailab-players').addEventListener('change', (e) => AILAB.setConfig(e.target.value, null));
+    document.getElementById('ailab-map-size').addEventListener('change', (e) => AILAB.setConfig(null, e.target.value));
+    AILAB.syncUI();
+
+    document.getElementById('btn-ai-lab').addEventListener('click', () => {
+      initAudio();
+      AILAB.syncUI();
+      document.getElementById('menu').style.display = 'none';
+      document.getElementById('ai-lab-setup').style.display = 'flex';
+    });
+    document.getElementById('btn-ailab-back').addEventListener('click', () => {
+      document.getElementById('ai-lab-setup').style.display = 'none';
+      document.getElementById('menu').style.display = 'flex';
+    });
+    document.getElementById('ailab-name').addEventListener('input', (e) => {
+      AILAB.setName(e.target.value);
+    });
+    document.getElementById('btn-ailab-record').addEventListener('click', () => {
+      initAudio();
+      AILAB.setConfig(document.getElementById('ailab-players')?.value, document.getElementById('ailab-map-size')?.value);
+      AILAB.lockMode();
+      const gm = AILAB.getGameMode();
+      const mSize = AILAB.getMapSize();
+      const maxP = AILAB.getMaxPlayers();
+      document.getElementById('ai-lab-setup').style.display = 'none';
+      startOfflineMode(gm, mSize, maxP);
+      AILAB.setMode('record');
+      const mName = AILAB.getName();
+      let ci = 1;
+      for (const id in entities) {
+        entities[id].data.name = maxP === 2 ? `${mName} [LIVE]` : `${mName} #${ci++}`;
+        drawEntityHP(entities[id]);
+      }
+      updateHUD();
+      showBanner('LIVE TRAINING ACTIVE — ALL BOTS LEARN YOUR STYLE IN REAL TIME!', '#ff5588');
+    });
+    document.getElementById('btn-ailab-fight').addEventListener('click', () => {
+      if (!AILAB.hasModel()) { AILAB.syncUI('RECORD OR IMPORT A MODEL FIRST!'); return; }
+      initAudio();
+      const gm = AILAB.getGameMode();
+      const mSize = AILAB.getMapSize();
+      const maxP = AILAB.getMaxPlayers();
+      document.getElementById('ai-lab-setup').style.display = 'none';
+      startOfflineMode(gm, mSize, maxP);
+      AILAB.setMode('fight');
+      const mName = AILAB.getName();
+      let ci = 1;
+      for (const id in entities) {
+        entities[id].data.name = maxP === 2 ? mName : `${mName} #${ci++}`;
+        drawEntityHP(entities[id]);
+      }
+      updateHUD();
+      showBanner(`PLAYING AGAINST YOUR TRAINED AI: ${mName}`, '#d488ff');
+    });
+    document.getElementById('btn-stop-train').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const res = AILAB.finishRecordingAndTrain();
+      returnToMainMenu('');
+      document.getElementById('menu').style.display = 'none';
+      document.getElementById('ai-lab-setup').style.display = 'flex';
+      AILAB.syncUI(res.ok ? `TRAINED! LOSS: ${res.loss} (${res.samples} TOTAL SAMPLES)` : res.msg);
+    });
+    document.getElementById('btn-ailab-export').addEventListener('click', () => AILAB.exportJSON());
+    document.getElementById('btn-ailab-import').addEventListener('click', () => document.getElementById('ailab-file-input').click());
+    document.getElementById('ailab-file-input').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => AILAB.importJSON(String(reader.result || ''));
+      reader.readAsText(f);
+      e.target.value = '';
+    });
+    document.getElementById('btn-ailab-reset').addEventListener('click', () => AILAB.reset());
 
     document.getElementById('btn-offline-back').addEventListener('click', () => {
       document.getElementById('offline-setup').style.display = 'none';
@@ -10673,6 +11441,7 @@
         if (!isPaused && isPlaying) {
           if (mouseDown) tryShoot();
           updateLocalPhysics(dt);
+          if (mode === 'offline' && AILAB.getMode() === 'record') AILAB.recordTick(now, dt);
           if (mode === 'offline') {
             // Small passive heals over time for local player when out of combat
             if (!localPlayer.dead && localPlayer.hp < localPlayer.maxHp && now - (localPlayer.lastDamagedAt || 0) >= 3500) {
