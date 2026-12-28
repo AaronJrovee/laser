@@ -4489,9 +4489,9 @@
     let mobLbMaxRows = 4;
 
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 240);
-    const renderer = new THREE.WebGLRenderer({ antialias: !IS_MOBILE, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.0 : 1.35));
+    renderer.setPixelRatio(IS_MOBILE ? Math.min(window.devicePixelRatio || 1, 3) : Math.min(window.devicePixelRatio || 1, 1.5));
     document.body.appendChild(renderer.domElement);
 
     // Lighting (moody neon laser tag arena across all 3 floors — optimized light count for high FPS)
@@ -7184,9 +7184,10 @@
       });
       joyBase.addEventListener('touchcancel', resetJoy);
 
-      // Full Right-Half Free-Look Surface: 1:1 mouse-like drag anywhere on open right half
+      // Full Right-Half Free-Look Surface: 1:1 mouse-like drag to look, short stationary tap to fire!
       let lookTouchId = null;
       let lookLastX = 0, lookLastY = 0;
+      let lookTotalMove = 0, lookStartAt = 0;
 
       lookZone.addEventListener('touchstart', (e) => {
         e.preventDefault();
@@ -7196,6 +7197,8 @@
         lookTouchId = t.identifier;
         lookLastX = t.clientX;
         lookLastY = t.clientY;
+        lookTotalMove = 0;
+        lookStartAt = performance.now();
       }, { passive: false });
 
       lookZone.addEventListener('touchmove', (e) => {
@@ -7208,6 +7211,7 @@
           lookLastX = t.clientX;
           lookLastY = t.clientY;
           const stepDist = Math.hypot(dx, dy);
+          lookTotalMove += stepDist;
           // Smooth mouse-like free-look across the entire right half with gentle flick acceleration
           const flickMult = 1.0 + Math.min(0.75, stepDist * 0.02);
           const sens = BASE_MOUSE_SENS * 4.8 * flickMult * settings.sens;
@@ -7219,7 +7223,12 @@
 
       const endLookZone = (e) => {
         for (const t of e.changedTouches) {
-          if (t.identifier === lookTouchId) lookTouchId = null;
+          if (t.identifier !== lookTouchId) continue;
+          const elapsed = performance.now() - lookStartAt;
+          if (lookTotalMove < 14 && elapsed < 230 && isPlaying && !isPaused && !localPlayer.dead) {
+            tryShoot();
+          }
+          lookTouchId = null;
         }
       };
       lookZone.addEventListener('touchend', endLookZone);
