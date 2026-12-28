@@ -2687,11 +2687,11 @@
   <div id="online-count-badge"><span class="online-dot"></span><span id="online-count-num">1</span> ONLINE</div>
 
   <!-- AI LAB: IMITATION LEARNING ("WATCH ME PLAY") + IMPORT / EXPORT -->
-  <div id="ai-lab-setup" class="setup-screen">
-    <div class="setup-title" style="color:#d488ff; text-shadow:0 0 22px rgba(190,80,255,0.6);">AI LAB &mdash; WATCH ME PLAY</div>
-    <div class="setup-card" style="width:490px; border-color:rgba(190,100,255,0.5);">
-      <h3>TRAIN YOUR PERSONAL AI CLONE</h3>
-      <p style="font-size:12.5px; color:#b7d0ea; line-height:1.45; margin:0 0 10px;">Play a match while the neural network records your movement, aiming, crouching, jumping, and shooting&mdash;then trains via live JS backpropagation so it learns your exact playstyle!</p>
+  <div id="ai-lab-setup" class="setup-screen" style="padding-top:26px; overflow-y:auto; justify-content:flex-start;">
+    <div class="setup-title" style="color:#d488ff; text-shadow:0 0 24px rgba(190,80,255,0.7); margin-top:12px; margin-bottom:14px;">AI LAB</div>
+    <div class="setup-card" style="width:490px; border-color:rgba(190,100,255,0.5); padding-top:20px;">
+      <h3 style="margin-bottom:12px;">TRAIN YOUR PERSONAL AI CLONE</h3>
+      <p style="font-size:12.5px; color:#b7d0ea; line-height:1.5; margin:10px 0 16px;">Play a match while the neural network records your movement, aiming, crouching, jumping, and shooting&mdash;then trains via live JS backpropagation so it learns your exact playstyle!</p>
       <div class="setup-row">
         <label for="ailab-name">MODEL NAME</label>
         <input id="ailab-name" type="text" maxlength="18" value="MY_CLONE_AI" style="width:185px; padding:6px 10px; background:#0b1322; border:1px solid #446; color:#fff; border-radius:6px; font-family:Orbitron,sans-serif; font-size:12px;" />
@@ -6907,7 +6907,10 @@
       const quitBtn = document.getElementById('btn-quit');
       if (titleEl) titleEl.textContent = inMatch ? 'CLICK TO PLAY' : 'SETTINGS';
       if (resumeBtn) resumeBtn.textContent = inMatch ? 'RESUME' : 'CLOSE';
-      if (quitBtn) quitBtn.style.display = inMatch ? '' : 'none';
+      if (quitBtn) {
+        quitBtn.style.display = inMatch ? '' : 'none';
+        quitBtn.textContent = (typeof inAiLabMatch !== 'undefined' && inAiLabMatch) ? 'QUIT TO AI LAB' : 'QUIT TO MENU';
+      }
       overlay.style.display = 'flex';
       MUSIC.stop();
       SFX.setBooster(0);
@@ -8750,8 +8753,20 @@
       }
     });
 
+    let inAiLabMatch = false;
     function returnToMainMenu(statusText = '') {
       const wasOnline = (mode === 'online');
+      const wasAiLab = inAiLabMatch || (typeof AILAB !== 'undefined' && !!AILAB.getMode());
+      let aiTrainMsg = '';
+      if (typeof AILAB !== 'undefined') {
+        if (AILAB.getMode() === 'record') {
+          const res = AILAB.finishRecordingAndTrain();
+          aiTrainMsg = res.ok ? `TRAINED! LOSS: ${res.loss} (${res.samples} TOTAL SAMPLES)` : res.msg;
+        } else {
+          AILAB.setMode(null);
+        }
+      }
+      inAiLabMatch = false;
       isPlaying = false;
       isPaused = false;
       inWaitingLobby = false;
@@ -8817,8 +8832,14 @@
       document.getElementById('pause-overlay').style.display = 'none';
       document.getElementById('lobby-screen').style.display = 'none';
       document.getElementById('offline-setup').style.display = 'none';
+      document.getElementById('ai-lab-setup').style.display = 'none';
       if (wasOnline) {
         openLobbyBrowser(statusText);
+      } else if (wasAiLab) {
+        document.getElementById('online-setup').style.display = 'none';
+        document.getElementById('menu').style.display = 'none';
+        document.getElementById('ai-lab-setup').style.display = 'flex';
+        if (typeof AILAB !== 'undefined') AILAB.syncUI(aiTrainMsg || statusText);
       } else {
         document.getElementById('online-setup').style.display = 'none';
         document.getElementById('menu').style.display = 'flex';
@@ -9361,11 +9382,20 @@
         const wR = raycastWorldDist(actor.x, eyeY, actor.z, rX, 0, rZ, 16) / 16;
         const wB = raycastWorldDist(actor.x, eyeY, actor.z, -fwdX, 0, -fwdZ, 16) / 16;
 
-        let cSin = 0, cCos = 0, cDist = 1;
+        let cSin = 0, cCos = 0, cDist = 1, canSeeEnemyBase = 0;
         let objX = null, objZ = null, bestObjD = 45;
         if (isBase) {
           const eb = baseCoreObjects.find(b => b.team === (1 - actor.team));
-          if (eb) { objX = eb.x; objZ = eb.z; bestObjD = Math.hypot(eb.x - actor.x, eb.z - actor.z); }
+          if (eb) {
+            objX = eb.x; objZ = eb.z;
+            bestObjD = Math.hypot(eb.x - actor.x, eb.z - actor.z);
+            const bDx = eb.x - actor.x, bDy = (eb.y + 2.6) - eyeY, bDz = eb.z - actor.z;
+            const bDist3 = Math.hypot(bDx, bDy, bDz);
+            if (bDist3 < 58 && bDist3 > 0.2) {
+              const hitD = raycastWorldDist(actor.x, eyeY, actor.z, bDx / bDist3, bDy / bDist3, bDz / bDist3, bDist3);
+              if (hitD >= bDist3 - 0.25) canSeeEnemyBase = 1;
+            }
+          }
         } else {
           const nowEp = Date.now();
           for (const ch of CHEST_DATA) {
@@ -9379,7 +9409,7 @@
           const hd = Math.max(0.01, Math.hypot(dx, dz));
           cCos = (dx * fwdX + dz * fwdZ) / hd;
           cSin = (dx * rightX + dz * rightZ) / hd;
-          cDist = Math.min(1, bestObjD / 45);
+          cDist = Math.min(1, bestObjD / 75);
         }
 
         const x = new Float32Array(IN);
@@ -9397,7 +9427,8 @@
         x[11] = cCos;
         x[12] = cDist;
         x[13] = actor.onGround === false ? 0 : 1;
-        x[14] = currentGameMode === 'ascend' ? 1 : 0;
+        // In Ascend: 1; in Base Defense: 1 when enemy Base Core is in clear line-of-sight!
+        x[14] = currentGameMode === 'ascend' ? 1 : canSeeEnemyBase;
         x[15] = (performance.now() - (actor.lastDamagedAt || 0)) < 2500 ? 1 : 0;
         return { x, bestEnemy: bestE, bestEnemyDist: bestED };
       }
@@ -9711,13 +9742,31 @@
 
           const fX = Math.sin(bot.yaw), fZ = Math.cos(bot.yaw);
           const rX = -fZ, rZ = fX;
-          const mvX = fX * nnFwd + rX * nnStrafe;
-          const mvZ = fZ * nnFwd + rZ * nnStrafe;
+          let mvX = fX * nnFwd + rX * nnStrafe;
+          let mvZ = fZ * nnFwd + rZ * nnStrafe;
+          // In Base Defense, bias movement smoothly toward the enemy base lane when no close enemy is blocking
+          if (isBaseM && ebObj && !bestEnemy) {
+            const toBx = ebObj.x - bot.x, toBz = ebObj.z - bot.z;
+            const toBLen = Math.max(0.1, Math.hypot(toBx, toBz));
+            if (toBLen > 16) {
+              mvX += (toBx / toBLen) * 0.45;
+              mvZ += (toBz / toBLen) * 0.45;
+            }
+          }
           const mvLen = Math.hypot(mvX, mvZ);
           if (mvLen > 0.08) {
-            const spd = (bot.crouching ? 3.8 : 7.2) * dt;
-            const res = resolveHorizontalCollision(bot.x + (mvX / mvLen) * spd, bot.y, bot.z + (mvZ / mvLen) * spd, 0.55);
-            bot.x = res.x; bot.z = res.z;
+            const spd = (bot.crouching ? 3.8 : 7.4) * dt;
+            const dirX = mvX / mvLen, dirZ = mvZ / mvLen;
+            const res = resolveHorizontalCollision(bot.x + dirX * spd, bot.y, bot.z + dirZ * spd, 0.55);
+            // Smooth wall-slide assist so neural-net bots never get stuck on walls while pushing to the enemy base
+            if (Math.hypot(res.x - bot.x, res.z - bot.z) < spd * 0.4) {
+              const side = (slotNum % 2 === 0 ? 1 : -1);
+              const altX = -dirZ * side, altZ = dirX * side;
+              const altRes = resolveHorizontalCollision(bot.x + altX * spd, bot.y, bot.z + altZ * spd, 0.55);
+              bot.x = altRes.x; bot.z = altRes.z;
+            } else {
+              bot.x = res.x; bot.z = res.z;
+            }
           }
           const gY = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
           if (currentGameMode === 'ascend') {
@@ -9727,12 +9776,50 @@
             bot.y = gY;
           }
 
-          if (nnShoot > 0.45 && now - (bot.lastShot || 0) > 380) {
-            if (bestEnemy) {
+          // Allow AI Lab bots to open nearby chests & pick up weapons/hearts on touch
+          for (const ch of CHEST_DATA) {
+            if (nowEpoch < ch.openUntil) continue;
+            if (Math.hypot(bot.x - ch.x, bot.y - ch.y, bot.z - ch.z) < 3.4) {
+              ch.openUntil = nowEpoch + 18000;
+              spawnChestBurst(ch.x, ch.y, ch.z);
+              const wIdx = rollOfflineChestWeapon(ch.highTier);
+              const dId = `off_${offlineDropSeq++}`;
+              addDroppedWeaponVisual({ id: dId, weaponIdx: wIdx, x: ch.dropX, y: ch.y, z: ch.dropZ, fromChest: true, createdAt: nowEpoch }, { x: ch.x, y: ch.y + 0.9, z: ch.z });
+              break;
+            }
+          }
+          for (const dropId of Object.keys(droppedWeapons)) {
+            const d = droppedWeapons[dropId].data;
+            if (!Array.isArray(bot.inventory)) bot.inventory = [0, 7];
+            if (Math.hypot(bot.x - d.x, bot.y - d.y, bot.z - d.z) >= 2.4) continue;
+            if (d.weaponIdx === -1) {
+              if (bot.hp < bot.maxHp) { bot.hp = Math.min(bot.maxHp, bot.hp + 50); removeDroppedWeaponVisual(dropId); drawEntityHP(entities[id]); break; }
+              continue;
+            }
+            if (d.weaponIdx !== 0 && d.weaponIdx !== 7 && !bot.inventory.includes(d.weaponIdx)) {
+              bot.inventory.push(d.weaponIdx);
+              bot.weaponIdx = pickBestWeapon(bot.inventory);
+              removeDroppedWeaponVisual(dropId);
+              break;
+            }
+          }
+
+          const lvlInfo = AILAB.getLevelInfo();
+          const lvlFactor = (lvlInfo.level - 1) / 9;
+          const aiW = WEAPONS[bot.weaponIdx || 0] || WEAPONS[0];
+          const fireCd = Math.max(240, (aiW.fireRate || 280) * (1.35 - lvlFactor * 0.25));
+          const wantBaseFocus = isBaseM && canHitBase && (!bestEnemy || bestEnemyDist > 14);
+          if ((nnShoot > 0.42 || (wantBaseFocus && nnShoot > 0.28)) && now - (bot.lastShot || 0) > fireCd) {
+            if (wantBaseFocus && ebPt) {
               bot.lastShot = now;
               const bOrg = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
-              const lvlInfo = AILAB.getLevelInfo();
-              const lvlFactor = (lvlInfo.level - 1) / 9;
+              spawnLaserBeam(bOrg, ebPt, bot.color);
+              spawnWorldMuzzleFlash(bOrg, bot.color);
+              const baseDmg = Math.min(48, Math.round((aiW.damage || 18) * (1.05 + lvlFactor * 0.45)));
+              applyOfflineBaseDamage(bot, 1 - bot.team, baseDmg);
+            } else if (bestEnemy) {
+              bot.lastShot = now;
+              const bOrg = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
               const acc = bestEnemyDist < 16 ? (0.36 + lvlFactor * 0.42) : (0.18 + lvlFactor * 0.34);
               const hit = Math.random() < acc;
               const sp = hit ? 0.18 : 1.7;
@@ -9740,16 +9827,10 @@
               spawnLaserBeam(bOrg, endPt, bot.color);
               spawnWorldMuzzleFlash(bOrg, bot.color);
               if (hit) {
-                const isH = Math.random() < 0.16;
+                const isH = Math.random() < (0.12 + lvlFactor * 0.12);
                 const len = Math.max(0.1, Math.hypot(bestEnemy.x - bot.x, bestEnemy.z - bot.z));
                 applyOfflineDamage(bot, bestEnemy, isH ? 24 : 14, isH, { x: (bestEnemy.x - bot.x) / len * 0.85, y: 0.28, z: (bestEnemy.z - bot.z) / len * 0.85 });
               }
-            } else if (canHitBase && ebPt) {
-              bot.lastShot = now;
-              const bOrg = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
-              spawnLaserBeam(bOrg, ebPt, bot.color);
-              spawnWorldMuzzleFlash(bOrg, bot.color);
-              applyOfflineBaseDamage(bot, 1 - bot.team, 22);
             }
           }
           continue;
@@ -11028,6 +11109,7 @@
       const maxP = AILAB.getMaxPlayers();
       document.getElementById('ai-lab-setup').style.display = 'none';
       startOfflineMode(gm, mSize, maxP);
+      inAiLabMatch = true;
       AILAB.setMode('record');
       const mName = AILAB.getName();
       let ci = 1;
@@ -11046,6 +11128,7 @@
       const maxP = AILAB.getMaxPlayers();
       document.getElementById('ai-lab-setup').style.display = 'none';
       startOfflineMode(gm, mSize, maxP);
+      inAiLabMatch = true;
       AILAB.setMode('fight');
       const mName = AILAB.getName();
       let ci = 1;
@@ -11058,11 +11141,7 @@
     });
     document.getElementById('btn-stop-train').addEventListener('click', (e) => {
       e.stopPropagation();
-      const res = AILAB.finishRecordingAndTrain();
       returnToMainMenu('');
-      document.getElementById('menu').style.display = 'none';
-      document.getElementById('ai-lab-setup').style.display = 'flex';
-      AILAB.syncUI(res.ok ? `TRAINED! LOSS: ${res.loss} (${res.samples} TOTAL SAMPLES)` : res.msg);
     });
     document.getElementById('btn-ailab-export').addEventListener('click', () => AILAB.exportJSON());
     document.getElementById('btn-ailab-import').addEventListener('click', () => document.getElementById('ailab-file-input').click());
