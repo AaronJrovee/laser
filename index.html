@@ -3984,7 +3984,7 @@
         { id: 'emote_diamond', emoji: '💎', name: 'DIAMOND', cost: 110, tier: 'LEGENDARY', desc: 'Pure precision and prestige.' },
         { id: 'emote_bolt', emoji: '⚡', name: 'HIGH VOLTAGE', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Quick Draw', desc: 'Electric speed and reflexes.' },
         { id: 'emote_trophy', emoji: '🏆', name: 'TROPHY', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Hat Trick', desc: 'Winner-exclusive championship flex.' },
-        { id: 'emote_wings', emoji: '🪽', name: 'WINGS', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Sky Dweller', desc: 'Earned by staying airborne for 1 minute.' },
+        { id: 'emote_wings', emoji: '🪽', name: 'WINGS', cost: null, tier: 'ACHIEVEMENT', unlockHint: 'Unlock via Sky Dweller', desc: 'Earned by staying airborne for 1 minute consecutively.' },
         { id: 'emote_meteor', emoji: '☄️', name: 'METEOR', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Immortal', desc: 'Ultra-rare 25 KO streak flex.' },
         { id: 'emote_ghost', emoji: '👻', name: 'PHANTOM', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Ghost Protocol', desc: 'Earned by hitting a 35 KO streak.' },
         { id: 'emote_cyclone', emoji: '🌀', name: 'VORTEX', cost: null, tier: 'MYTHIC', unlockHint: 'Unlock via Sky Sovereign', desc: 'Master of the Ascend skies.' },
@@ -4000,7 +4000,7 @@
         { id: 'd_base_300', name: 'CORE ASSAULT', desc: 'Deal 300 Base Core damage', stat: 'baseDmg', target: 300, reward: 10 },
         { id: 'd_win_1', name: 'DAILY VICTOR', desc: 'Win 1 match', stat: 'wins', target: 1, reward: 10 },
         { id: 'd_streak_4', name: 'HOT STREAK', desc: 'Get 4 KOs in a row', stat: 'maxStreak', target: 4, reward: 10 },
-        { id: 'd_air_30', name: 'SKY FLIGHT', desc: 'Stay airborne for 30 seconds', stat: 'airSeconds', target: 30, reward: 10 }
+        { id: 'd_air_30', name: 'SKY FLIGHT', desc: 'Stay airborne for 30s consecutively', stat: 'airSeconds', target: 30, reward: 10 }
       ];
 
       const ACHIEVEMENTS = [
@@ -4028,12 +4028,12 @@
         { id: 'ach_siegebreaker', name: 'SIEGEBREAKER', desc: 'Deal 10,000 Base Core damage', stat: 'baseDmg', target: 10000, rewardType: 'crystal', rewardVal: 300, rewardLabel: '+300 CRYSTAL' },
         { id: 'ach_warlord', name: 'WARLORD', desc: 'Score 500 total KOs', stat: 'kos', target: 500, rewardType: 'music', rewardVal: 'apex_singularity', rewardLabel: 'MUSIC: APEX SINGULARITY' },
         { id: 'ach_immortal', name: 'IMMORTAL', desc: 'Reach a 25 KO streak', stat: 'maxStreak', target: 25, rewardType: 'emote', rewardVal: 'emote_meteor', rewardLabel: 'EMOTE: ☄️' },
-        { id: 'ach_sky_dweller', name: 'SKY DWELLER', desc: 'Stay airborne for 1 minute (60s)', stat: 'airSeconds', target: 60, rewardType: 'emote', rewardVal: 'emote_wings', rewardLabel: 'EMOTE: 🪽' },
+        { id: 'ach_sky_dweller', name: 'SKY DWELLER', desc: 'Stay airborne for 1:00 consecutively (60s)', stat: 'airSeconds', target: 60, rewardType: 'emote', rewardVal: 'emote_wings', rewardLabel: 'EMOTE: 🪽' },
         { id: 'ach_ascended_champ', name: 'ASCENDED CHAMPION', desc: 'Win Ascend 10 times', stat: 'ascendWins', target: 10, rewardType: 'pose', rewardVal: 'seraph_wings', rewardLabel: 'POSE: SERAPH WINGS' },
         { id: 'ach_arena_god', name: 'ARENA GOD', desc: 'Win 50 matches', stat: 'wins', target: 50, rewardType: 'pose', rewardVal: 'supernova_ascension', rewardLabel: 'POSE: SUPERNOVA' },
         { id: 'ach_hs_100', name: 'LASER SURGEON', desc: 'Land 100 headshots total', stat: 'headshots', target: 100, rewardType: 'crystal', rewardVal: 125, rewardLabel: '+125 CRYSTAL' },
         { id: 'ach_slayer_250', name: 'CYBER SLAYER', desc: 'Score 250 total KOs', stat: 'kos', target: 250, rewardType: 'crystal', rewardVal: 150, rewardLabel: '+150 CRYSTAL' },
-        { id: 'ach_air_300', name: 'CLOUD RUNNER', desc: 'Stay airborne for 5 minutes (300s)', stat: 'airSeconds', target: 300, rewardType: 'crystal', rewardVal: 150, rewardLabel: '+150 CRYSTAL' },
+        { id: 'ach_air_300', name: 'CLOUD RUNNER', desc: 'Stay airborne for 2:00 consecutively (120s)', stat: 'airSeconds', target: 120, rewardType: 'crystal', rewardVal: 150, rewardLabel: '+150 CRYSTAL' },
         { id: 'ach_streak_20', name: 'LIGHTNING REFLEXES', desc: 'Reach a 20 KO streak', stat: 'maxStreak', target: 20, rewardType: 'pose', rewardVal: 'hyper_dash', rewardLabel: 'POSE: HYPER DASH' },
         { id: 'ach_wins_25', name: 'CONQUEROR', desc: 'Win 25 matches', stat: 'wins', target: 25, rewardType: 'crystal', rewardVal: 250, rewardLabel: '+250 CRYSTAL' },
         { id: 'ach_weapons_200', name: 'ARSENAL OVERLORD', desc: 'Collect 200 dropped weapons', stat: 'weapons', target: 200, rewardType: 'crystal', rewardVal: 250, rewardLabel: '+250 CRYSTAL' },
@@ -4042,7 +4042,7 @@
         { id: 'ach_base_25000', name: 'FORTRESS CRUSHER', desc: 'Deal 25,000 Base Core damage', stat: 'baseDmg', target: 25000, rewardType: 'crystal', rewardVal: 350, rewardLabel: '+350 CRYSTAL' },
         { id: 'ach_hs_500', name: 'PHANTOM SNIPER', desc: 'Land 500 headshots total', stat: 'headshots', target: 500, rewardType: 'crystal', rewardVal: 350, rewardLabel: '+350 CRYSTAL' },
         { id: 'ach_slayer_1000', name: 'THOUSAND CUTS', desc: 'Score 1,000 total KOs', stat: 'kos', target: 1000, rewardType: 'pose', rewardVal: 'plasma_flurry', rewardLabel: 'POSE: PLASMA FLURRY' },
-        { id: 'ach_air_1800', name: 'VOID WALKER', desc: 'Stay airborne for 30 minutes (1,800s)', stat: 'airSeconds', target: 1800, rewardType: 'music', rewardVal: 'void_requiem', rewardLabel: 'MUSIC: VOID REQUIEM' },
+        { id: 'ach_air_1800', name: 'VOID WALKER', desc: 'Stay airborne for 2:30 consecutively (150s)', stat: 'airSeconds', target: 150, rewardType: 'music', rewardVal: 'void_requiem', rewardLabel: 'MUSIC: VOID REQUIEM' },
         { id: 'ach_streak_35', name: 'GHOST PROTOCOL', desc: 'Reach a 35 KO streak', stat: 'maxStreak', target: 35, rewardType: 'emote', rewardVal: 'emote_ghost', rewardLabel: 'EMOTE: 👻' },
         { id: 'ach_ascend_50', name: 'SKY SOVEREIGN', desc: 'Win Ascend 50 times', stat: 'ascendWins', target: 50, rewardType: 'emote', rewardVal: 'emote_cyclone', rewardLabel: 'EMOTE: 🌀' },
         { id: 'ach_base_50000', name: 'TITAN ANNIHILATOR', desc: 'Deal 50,000 Base Core damage', stat: 'baseDmg', target: 50000, rewardType: 'crystal', rewardVal: 500, rewardLabel: '+500 CRYSTAL' },
@@ -4508,10 +4508,13 @@
         },
         recordMax(stat, val) {
           ensureToday();
-          if (val > (state.lifetime[stat] || 0)) state.lifetime[stat] = val;
-          if (val > (state.dailyProgress[stat] || 0)) state.dailyProgress[stat] = val;
-          save();
-          checkUnlocks();
+          let changed = false;
+          if (val > (state.lifetime[stat] || 0)) { state.lifetime[stat] = val; changed = true; }
+          if (val > (state.dailyProgress[stat] || 0)) { state.dailyProgress[stat] = val; changed = true; }
+          if (changed) {
+            save();
+            checkUnlocks();
+          }
         },
         getEquippedPose() { return state.equippedPose || 'hero_stance'; },
         getEquippedMusic() { return state.equippedMusic || 'neon_synthwave'; },
@@ -6585,6 +6588,8 @@
       localPlayer.rollCooldown = 0;
       stanceBadgeEl.style.display = 'none';
       localKOStreak = 0;
+      localPlayer._airStreak = 0;
+      localPlayer._airStreakWhole = 0;
       cancelReload();
       clearBurstTimers();
       mouseDown = false;
@@ -8368,14 +8373,16 @@
         localPlayer.vy = 0;
         localPlayer.onGround = true;
         localPlayer.peakY = groundY;
+        localPlayer._airStreak = 0;
+        localPlayer._airStreakWhole = 0;
       } else {
         localPlayer.onGround = false;
-        // Track airborne seconds for Sky Dweller achievement & daily task
-        localPlayer._airAccum = (localPlayer._airAccum || 0) + dt;
-        if (localPlayer._airAccum >= 1.0) {
-          const whole = Math.floor(localPlayer._airAccum);
-          localPlayer._airAccum -= whole;
-          PROGRESSION.record('airSeconds', whole);
+        // Track consecutive airborne seconds for airborne achievements & daily task
+        localPlayer._airStreak = (localPlayer._airStreak || 0) + dt;
+        const whole = Math.floor(localPlayer._airStreak);
+        if (whole > (localPlayer._airStreakWhole || 0)) {
+          localPlayer._airStreakWhole = whole;
+          PROGRESSION.recordMax('airSeconds', whole);
         }
       }
 
@@ -8942,6 +8949,8 @@
         fxLights[i].light.intensity = 0;
       }
       localKOStreak = 0;
+      localPlayer._airStreak = 0;
+      localPlayer._airStreakWhole = 0;
       document.getElementById('ko-declaration').classList.remove('show');
 
       mode = null;
