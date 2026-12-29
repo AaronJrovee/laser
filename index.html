@@ -10048,7 +10048,46 @@
           const rX = -fZ, rZ = fX;
           let mvX = fX * nnFwd + rX * nnStrafe;
           let mvZ = fZ * nnFwd + rZ * nnStrafe;
-          if (aiShouldDefend && baseThreat) {
+
+          // Universal anti-corner / stuck watchdog for all AI Lab modes (Laser, Base, Ascend)
+          const activelyFiring = (isBaseM && canHitBase && !aiShouldDefend) || (!!bestEnemy && bestEnemyDist < 26);
+          if (bot._aiWatchAt === undefined) {
+            bot._aiWatchX = bot.x; bot._aiWatchZ = bot.z; bot._aiWatchAt = now;
+          } else if (now - bot._aiWatchAt > 1100) {
+            const movedDist = Math.hypot(bot.x - bot._aiWatchX, bot.z - bot._aiWatchZ);
+            if (movedDist < 2.2 && !activelyFiring) {
+              // Pick an escape waypoint pulled toward open arena interior + randomized lateral offset
+              const toCenterX = -bot.x, toCenterZ = -bot.z;
+              const cLen = Math.max(1, Math.hypot(toCenterX, toCenterZ));
+              const perpSign = (Math.random() < 0.5 ? -1 : 1);
+              const px = -toCenterZ / cLen, pz = toCenterX / cLen;
+              const escDist = 14 + Math.random() * 10;
+              bot._aiEscX = Math.max(-(currentMapHalfSize - 6), Math.min(currentMapHalfSize - 6, bot.x + (toCenterX / cLen) * escDist + px * perpSign * 10));
+              bot._aiEscZ = Math.max(-(currentMapHalfSize - 6), Math.min(currentMapHalfSize - 6, bot.z + (toCenterZ / cLen) * escDist + pz * perpSign * 10));
+              bot._aiUnstickUntil = now + 1700;
+              if (isBaseM) {
+                const laneOff = Math.round(currentMapHalfSize * 0.38);
+                bot._aiLane = (bot._aiLane || 0) === 0 ? (perpSign * laneOff) : -bot._aiLane;
+              }
+            }
+            bot._aiWatchX = bot.x; bot._aiWatchZ = bot.z; bot._aiWatchAt = now;
+          }
+
+          if (bot._aiUnstickUntil && now < bot._aiUnstickUntil) {
+            const ex = (bot._aiEscX || 0) - bot.x, ez = (bot._aiEscZ || 0) - bot.z;
+            const eLen = Math.hypot(ex, ez);
+            if (eLen < 2.5) {
+              bot._aiUnstickUntil = 0;
+            } else {
+              mvX = ex / eLen;
+              mvZ = ez / eLen;
+              if (!bestEnemy) {
+                const escYaw = Math.atan2(mvX, mvZ);
+                const diff = Math.atan2(Math.sin(escYaw - bot.yaw), Math.cos(escYaw - bot.yaw));
+                bot.yaw = Math.atan2(Math.sin(bot.yaw + diff * Math.min(1, dt * 8.0)), Math.cos(bot.yaw + diff * Math.min(1, dt * 8.0)));
+              }
+            }
+          } else if (aiShouldDefend && baseThreat) {
             // Route directly (including climbing stairs/balconies!) to stop the base attacker
             const wp = getOfflineBotRampWaypoint(bot, baseThreat.x, baseThreat.y, baseThreat.z);
             const dx = wp.x - bot.x, dz = wp.z - bot.z;
@@ -10058,16 +10097,8 @@
           } else if (isBaseM && ebObj && !canHitBase && (!bestEnemy || bestEnemyDist > 16)) {
             // Route around central fortifications along flanking lanes toward enemy Base Core
             if (bot._aiLane === undefined) {
-              const laneOff = Math.round(ARENA_HALF * 0.38);
+              const laneOff = Math.round(currentMapHalfSize * 0.38);
               bot._aiLane = (slotNum % 3 === 0) ? -laneOff : ((slotNum % 3 === 1) ? laneOff : 0);
-              bot._aiProgX = bot.x; bot._aiProgZ = bot.z; bot._aiProgAt = now;
-            }
-            if (now - (bot._aiProgAt || 0) > 1200) {
-              if (Math.hypot(bot.x - (bot._aiProgX || 0), bot.z - (bot._aiProgZ || 0)) < 2.2) {
-                const laneOff = Math.round(ARENA_HALF * 0.38);
-                bot._aiLane = bot._aiLane === 0 ? ((Math.random() < 0.5 ? -1 : 1) * laneOff) : -bot._aiLane;
-              }
-              bot._aiProgX = bot.x; bot._aiProgZ = bot.z; bot._aiProgAt = now;
             }
             const distToEnemyBaseZ = Math.abs(bot.z - ebObj.z);
             const nearEnemyBase = distToEnemyBaseZ < 24;
@@ -10078,7 +10109,20 @@
             const pushW = 0.75 + tactics.baseFocusRate * 0.55;
             mvX = mvX * 0.3 + (toBx / toBLen) * pushW;
             mvZ = mvZ * 0.3 + (toBz / toBLen) * pushW;
+          } else if (!bestEnemy && Math.hypot(mvX, mvZ) < 0.25) {
+            // Prevent idling when NN outputs near-zero motion with no enemy visible: roam toward nearest rival or center
+            let huntT = null, huntD = Infinity;
+            for (const t of allTargets) {
+              if (!t || t.id === bot.id || t.dead) continue;
+              if (isBaseM && t.team === bot.team) continue;
+              const d = Math.hypot(t.x - bot.x, t.z - bot.z);
+              if (d < huntD) { huntD = d; huntT = t; }
+            }
+            const gx = huntT ? huntT.x : 0, gz = huntT ? huntT.z : 0;
+            const dx = gx - bot.x, dz = gz - bot.z, dLen = Math.max(0.1, Math.hypot(dx, dz));
+            mvX = dx / dLen; mvZ = dz / dLen;
           }
+
           const mvLen = Math.hypot(mvX, mvZ);
           if (mvLen > 0.08) {
             const spd = (bot.crouching ? 3.8 : (aiShouldDefend ? 7.8 : 7.4)) * dt;
@@ -10086,17 +10130,28 @@
             const res = resolveHorizontalCollision(bot.x + dirX * spd, bot.y, bot.z + dirZ * spd, 0.55);
             const onRamp = RAMPS.some(r => bot.x >= r.minX && bot.x <= r.maxX && bot.z >= r.minZ && bot.z <= r.maxZ);
             if (!onRamp && Math.hypot(res.x - bot.x, res.z - bot.z) < spd * 0.4) {
+              // Try both perpendicular slide directions + diagonal back-out so 90-degree corners never trap the bot
               const side = (slotNum % 2 === 0 ? 1 : -1);
-              const altX = -dirZ * side, altZ = dirX * side;
-              const altRes = resolveHorizontalCollision(bot.x + altX * spd, bot.y, bot.z + altZ * spd, 0.55);
-              bot.x = altRes.x; bot.z = altRes.z;
+              const tries = [
+                [-dirZ * side, dirX * side],
+                [dirZ * side, -dirX * side],
+                [-dirX * 0.55 - dirZ * side * 0.83, -dirZ * 0.55 + dirX * side * 0.83]
+              ];
+              let bestRes = res, bestMove = Math.hypot(res.x - bot.x, res.z - bot.z);
+              for (const [ax, az] of tries) {
+                const cand = resolveHorizontalCollision(bot.x + ax * spd, bot.y, bot.z + az * spd, 0.55);
+                const cm = Math.hypot(cand.x - bot.x, cand.z - bot.z);
+                if (cm > bestMove) { bestMove = cm; bestRes = cand; }
+              }
+              bot.x = bestRes.x; bot.z = bestRes.z;
             } else {
               bot.x = res.x; bot.z = res.z;
             }
           }
           const gY = getGroundHeight(bot.x, bot.y + 0.5, bot.z);
           if (currentGameMode === 'ascend') {
-            const vy = nnJump > 0.52 ? 7.5 : -5.5;
+            const unstickFly = (bot._aiUnstickUntil && now < bot._aiUnstickUntil);
+            const vy = (nnJump > 0.52 || unstickFly) ? 7.5 : -5.5;
             bot.y = Math.max(gY, Math.min(32, bot.y + vy * dt));
           } else {
             bot.y = gY;
