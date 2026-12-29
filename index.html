@@ -6800,6 +6800,7 @@
     let walkBobPhase = 0;
     const keys = {};
     let mouseDown = false;
+    let mobRapidFireOn = false;
 
     function requestOptimalPointerLock() {
       if (IS_MOBILE) {
@@ -7300,9 +7301,37 @@
         joyKnob.style.transform = 'translate(0px, 0px)';
       };
 
+      const touchStillActive = (touches, id) => {
+        if (id === null || !touches) return false;
+        for (let i = 0; i < touches.length; i++) {
+          if (touches[i].identifier === id) return true;
+        }
+        return false;
+      };
+
+      const syncMobFireBtn = () => {
+        const active = mobRapidFireOn || fireTouchId !== null;
+        fireBtn.classList.toggle('active', active);
+        fireBtn.textContent = mobRapidFireOn ? 'HOLD ●' : 'FIRE';
+      };
+
+      const resetAllMobileTouches = (clearRapid = true) => {
+        resetJoy();
+        lookTouchId = null;
+        lookLastTapAt = 0;
+        fireTouchId = null;
+        jumpTouchId = null;
+        keys['Space'] = false;
+        jumpBtn.classList.remove('active');
+        if (clearRapid) mobRapidFireOn = false;
+        mouseDown = mobRapidFireOn;
+        syncMobFireBtn();
+      };
+
       joyBase.addEventListener('touchstart', (e) => {
         e.preventDefault();
         initAudio();
+        if (joyTouchId !== null && !touchStillActive(e.touches, joyTouchId)) resetJoy();
         if (joyTouchId !== null) return;
         const t = e.changedTouches[0];
         joyTouchId = t.identifier;
@@ -7339,21 +7368,27 @@
         }
       }, { passive: false });
 
-      joyBase.addEventListener('touchend', (e) => {
+      window.addEventListener('touchend', (e) => {
         for (const t of e.changedTouches) {
           if (t.identifier === joyTouchId) resetJoy();
         }
       });
-      joyBase.addEventListener('touchcancel', resetJoy);
+      window.addEventListener('touchcancel', (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === joyTouchId) resetJoy();
+        }
+      });
 
-      // Full Right-Half Free-Look Surface: 1:1 mouse-like drag to look, short stationary tap to fire!
+      // Full Right-Half Free-Look Surface: 1:1 mouse-like drag to look, short tap to fire, double-tap to toggle hold-fire!
       let lookTouchId = null;
       let lookLastX = 0, lookLastY = 0;
       let lookTotalMove = 0, lookStartAt = 0;
+      let lookLastTapAt = 0, lookLastTapX = 0, lookLastTapY = 0;
 
       lookZone.addEventListener('touchstart', (e) => {
         e.preventDefault();
         initAudio();
+        if (lookTouchId !== null && !touchStillActive(e.touches, lookTouchId)) lookTouchId = null;
         if (lookTouchId !== null) return;
         const t = e.changedTouches[0];
         lookTouchId = t.identifier;
@@ -7385,17 +7420,37 @@
       }, { passive: false });
 
       const endLookZone = (e) => {
+        if (lookTouchId === null) return;
         for (const t of e.changedTouches) {
           if (t.identifier !== lookTouchId) continue;
-          const elapsed = performance.now() - lookStartAt;
-          if (lookTotalMove < 14 && elapsed < 230 && isPlaying && !isPaused && !localPlayer.dead) {
-            tryShoot();
+          const nowT = performance.now();
+          const elapsed = nowT - lookStartAt;
+          if (lookTotalMove < 16 && elapsed < 240 && isPlaying && !isPaused && !localPlayer.dead) {
+            const sincePrev = nowT - lookLastTapAt;
+            const tapDelta = Math.hypot(t.clientX - lookLastTapX, t.clientY - lookLastTapY);
+            if (sincePrev < 340 && tapDelta < 70) {
+              // Double-tap toggles continuous hold-fire (persists through reloads until next double-tap!)
+              mobRapidFireOn = !mobRapidFireOn;
+              lookLastTapAt = 0;
+              mouseDown = mobRapidFireOn || fireTouchId !== null;
+              syncMobFireBtn();
+              if (mobRapidFireOn) tryShoot();
+            } else {
+              lookLastTapAt = nowT;
+              lookLastTapX = t.clientX;
+              lookLastTapY = t.clientY;
+              if (!mobRapidFireOn) tryShoot();
+            }
           }
           lookTouchId = null;
         }
       };
-      lookZone.addEventListener('touchend', endLookZone);
-      lookZone.addEventListener('touchcancel', () => { lookTouchId = null; });
+      window.addEventListener('touchend', endLookZone);
+      window.addEventListener('touchcancel', (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === lookTouchId) lookTouchId = null;
+        }
+      });
 
       // Reload button (next to Fire)
       reloadBtn.addEventListener('touchstart', (e) => {
@@ -7413,28 +7468,37 @@
         e.preventDefault();
         e.stopPropagation();
         initAudio();
+        if (fireTouchId !== null && !touchStillActive(e.touches, fireTouchId)) {
+          fireTouchId = null;
+          mouseDown = mobRapidFireOn;
+          syncMobFireBtn();
+        }
         if (fireTouchId !== null) return;
         fireTouchId = e.changedTouches[0].identifier;
         if (isPlaying && !isPaused && !localPlayer.dead) {
           mouseDown = true;
           tryShoot();
         }
-        fireBtn.classList.add('active');
+        syncMobFireBtn();
       }, { passive: false });
       const releaseFire = (e) => {
         for (const t of e.changedTouches) {
           if (t.identifier === fireTouchId) {
             fireTouchId = null;
-            mouseDown = false;
-            fireBtn.classList.remove('active');
+            mouseDown = mobRapidFireOn;
+            syncMobFireBtn();
           }
         }
       };
       window.addEventListener('touchend', releaseFire);
-      window.addEventListener('touchcancel', () => {
-        fireTouchId = null;
-        mouseDown = false;
-        fireBtn.classList.remove('active');
+      window.addEventListener('touchcancel', (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === fireTouchId) {
+            fireTouchId = null;
+            mouseDown = mobRapidFireOn;
+            syncMobFireBtn();
+          }
+        }
       });
 
       // Dedicated Holdable Jump / Fly button (tap to jump in Laser/Base, hold to fly smoothly in Ascend!)
@@ -7443,6 +7507,11 @@
         e.preventDefault();
         e.stopPropagation();
         initAudio();
+        if (jumpTouchId !== null && !touchStillActive(e.touches, jumpTouchId)) {
+          jumpTouchId = null;
+          keys['Space'] = false;
+          jumpBtn.classList.remove('active');
+        }
         if (jumpTouchId !== null) return;
         jumpTouchId = e.changedTouches[0].identifier;
         keys['Space'] = true;
@@ -7458,10 +7527,23 @@
         }
       };
       window.addEventListener('touchend', releaseJump);
-      window.addEventListener('touchcancel', () => {
-        jumpTouchId = null;
-        keys['Space'] = false;
-        jumpBtn.classList.remove('active');
+      window.addEventListener('touchcancel', (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === jumpTouchId) {
+            jumpTouchId = null;
+            keys['Space'] = false;
+            jumpBtn.classList.remove('active');
+          }
+        }
+      });
+
+      // Cleanly reset all touch state whenever leaving/returning to the page so touch IDs never desync
+      window.addEventListener('blur', () => resetAllMobileTouches(true));
+      window.addEventListener('focus', () => { resetAllMobileTouches(true); setTimeout(layoutMobileUI, 100); });
+      window.addEventListener('pageshow', () => { resetAllMobileTouches(true); setTimeout(layoutMobileUI, 100); });
+      document.addEventListener('visibilitychange', () => {
+        resetAllMobileTouches(true);
+        if (!document.hidden) setTimeout(layoutMobileUI, 120);
       });
 
       // Top-right Pause button
@@ -11406,6 +11488,10 @@
     function enterGame() {
       isPlaying = true;
       isPaused = false;
+      mobRapidFireOn = false;
+      mouseDown = false;
+      const mFireBtn = document.getElementById('mob-fire-btn');
+      if (mFireBtn) { mFireBtn.classList.remove('active'); mFireBtn.textContent = 'FIRE'; }
       document.getElementById('menu').style.display = 'none';
       document.getElementById('offline-setup').style.display = 'none';
       document.getElementById('online-setup').style.display = 'none';
@@ -11983,7 +12069,7 @@
         }
 
         if (!isPaused && isPlaying) {
-          if (mouseDown) tryShoot();
+          if (mouseDown || (IS_MOBILE && mobRapidFireOn)) tryShoot();
           updateLocalPhysics(dt);
           if (mode === 'offline' && AILAB.getMode() === 'record') AILAB.recordTick(now, dt);
           if (mode === 'offline') {
