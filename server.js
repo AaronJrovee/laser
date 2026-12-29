@@ -285,15 +285,20 @@ function generateMapLayout(seed, opts = {}) {
 
     // Ground spawn points in open maze clearings
     const spOff = Math.round(halfSize - 8 * S);
+    const spEdge = Math.round(halfSize * 0.45);
     const spPts = [
       [0, -spOff], [0, spOff], [-spOff, 0], [spOff, 0],
+      [-spOff, -spEdge], [spOff, spEdge], [-spOff, spEdge], [spOff, -spEdge],
       [-Math.round(halfSize * 0.35), -Math.round(halfSize * 0.2)],
       [ Math.round(halfSize * 0.35),  Math.round(halfSize * 0.2)],
       [-Math.round(halfSize * 0.35),  Math.round(halfSize * 0.2)],
       [ Math.round(halfSize * 0.35), -Math.round(halfSize * 0.2)],
       [0, 0]
     ];
-    for (const [sx, sz] of spPts) pushSpawn(sx, 0, sz);
+    for (const [sx, sz] of spPts) {
+      pushSpawn(sx, 0, sz);
+      clearZones.push({ minX: sx - 3.2, maxX: sx + 3.2, minZ: sz - 3.2, maxZ: sz + 3.2 });
+    }
 
     // Procedural interlocking gray-brick ground maze corridors
     const cell = Math.round(13 * S);
@@ -599,15 +604,23 @@ function generateMapLayout(seed, opts = {}) {
     clearZones.push({ minX: bx - 7, maxX: bx + 7, minZ: bz - 7, maxZ: bz + 7 });
   }
 
-  // 10 Spawns
+  // 16 Spawns (12 first-floor + 4 balcony for respawns)
   const spDiag = Math.round(25 * S);
   const spNS = Math.round(halfSize - 14 * S);
-  pushSpawn(0, 0, -spNS);
-  pushSpawn(0, 0, spNS);
-  pushSpawn(-spDiag, 0, -spDiag);
-  pushSpawn(spDiag, 0, spDiag);
-  pushSpawn(spDiag, 0, -spDiag);
-  pushSpawn(-spDiag, 0, spDiag);
+  const spEW = Math.round(halfSize - 16 * S);
+  const spMidX = Math.round(18 * S);
+  const ffaGroundSpawns = [
+    [0, -spNS], [0, spNS],
+    [-spEW, 0], [spEW, 0],
+    [-spDiag, -spDiag], [spDiag, spDiag],
+    [spDiag, -spDiag], [-spDiag, spDiag],
+    [-spMidX, -spNS], [spMidX, spNS],
+    [spMidX, -spNS], [-spMidX, spNS]
+  ];
+  for (const [sx, sz] of ffaGroundSpawns) {
+    pushSpawn(sx, 0, sz);
+    clearZones.push({ minX: sx - 3.5, maxX: sx + 3.5, minZ: sz - 3.5, maxZ: sz + 3.5 });
+  }
   pushSpawn(-sideBalcX, 6, -Math.round(9 * S));
   pushSpawn(sideBalcX, 6, Math.round(9 * S));
   pushSpawn(-Math.round(7 * S), 6, -nsBalcZ);
@@ -1235,10 +1248,66 @@ function removeDroppedWeapon(lobby, dropId) {
   return true;
 }
 
-function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false) {
+function pickSpreadFirstFloorSpawns(spawns, count) {
+  const ground = spawns.filter(s => Math.abs(s.y || 0) < 0.25);
+  const pool = ground.length > 0 ? ground : spawns;
+  if (pool.length === 0 || count <= 0) return [];
+  const remaining = pool.slice();
+  let maxOriginD2 = -1;
+  for (const s of remaining) {
+    const d2 = s.x * s.x + s.z * s.z;
+    if (d2 > maxOriginD2) maxOriginD2 = d2;
+  }
+  const outerIndices = [];
+  for (let i = 0; i < remaining.length; i++) {
+    const d2 = remaining[i].x * remaining[i].x + remaining[i].z * remaining[i].z;
+    if (d2 >= maxOriginD2 * 0.78) outerIndices.push(i);
+  }
+  const firstIdx = outerIndices.length > 0
+    ? outerIndices[Math.floor(Math.random() * outerIndices.length)]
+    : Math.floor(Math.random() * remaining.length);
+  const chosen = [remaining.splice(firstIdx, 1)[0]];
+
+  while (chosen.length < count) {
+    if (remaining.length === 0) {
+      chosen.push(pool[chosen.length % pool.length]);
+      continue;
+    }
+    let bestIdx = 0;
+    let bestMinD2 = -1;
+    let bestSumD = -1;
+    for (let i = 0; i < remaining.length; i++) {
+      const cand = remaining[i];
+      let minD2 = Infinity;
+      let sumD = 0;
+      for (const u of chosen) {
+        const dx = cand.x - u.x;
+        const dz = cand.z - u.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD2) minD2 = d2;
+        sumD += Math.sqrt(d2);
+      }
+      if (minD2 > bestMinD2 + 1e-3 || (Math.abs(minD2 - bestMinD2) <= 1e-3 && sumD > bestSumD)) {
+        bestMinD2 = minD2;
+        bestSumD = sumD;
+        bestIdx = i;
+      }
+    }
+    chosen.push(remaining.splice(bestIdx, 1)[0]);
+  }
+
+  for (let i = chosen.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [chosen[i], chosen[j]] = [chosen[j], chosen[i]];
+  }
+  return chosen;
+}
+
+function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false, preassignedSpawns = null) {
   let botCounter = Object.values(lobby.players).filter(p => p.isBot).length;
   const spawns = lobby.map.spawns;
   let spawnIdxCursor = 0;
+  let preCursor = 0;
 
   while (Object.keys(lobby.players).length < lobby.maxPlayers) {
     const slot = allocateSlot(lobby);
@@ -1247,6 +1316,8 @@ function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false) {
     let spawn;
     if (team === 0 || team === 1) {
       spawn = randomSpawn(lobby.map, team);
+    } else if (preassignedSpawns && preCursor < preassignedSpawns.length) {
+      spawn = { ...preassignedSpawns[preCursor++] };
     } else {
       while (usedSpawnIndices.has(spawnIdxCursor) && spawnIdxCursor < spawns.length) spawnIdxCursor++;
       spawn = spawnIdxCursor < spawns.length ? { ...spawns[spawnIdxCursor++] } : randomSpawn(lobby.map);
@@ -1261,7 +1332,7 @@ function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false) {
       x: spawn.x,
       y: spawn.y,
       z: spawn.z,
-      yaw: team === 0 ? 0 : (team === 1 ? Math.PI : Math.random() * Math.PI * 2),
+      yaw: team === 0 ? 0 : (team === 1 ? Math.PI : Math.atan2(-spawn.x, -spawn.z)),
       hp: 100,
       maxHp: 100,
       score: 0,
@@ -1303,7 +1374,9 @@ function startLobbyMatch(lobby) {
 
   const usedSpawnIndices = new Set();
   const teamCursors = [0, 0];
-  const shuffledFfa = lobby.map.spawns.map((_, idx) => idx).sort(() => Math.random() - 0.5);
+  const spreadFfaSpawns = lobby.gameMode === 'base_defense'
+    ? null
+    : pickSpreadFirstFloorSpawns(lobby.map.spawns, lobby.maxPlayers);
 
   humans.forEach((p, idx) => {
     let sp;
@@ -1313,9 +1386,7 @@ function startLobbyMatch(lobby) {
       sp = tList[teamCursors[t]++ % tList.length];
       p.yaw = t === 0 ? Math.PI : 0; // Face center arena
     } else {
-      const spIdx = shuffledFfa[idx % shuffledFfa.length];
-      usedSpawnIndices.add(spIdx);
-      sp = lobby.map.spawns[spIdx];
+      sp = spreadFfaSpawns[idx % spreadFfaSpawns.length];
       p.yaw = Math.atan2(-sp.x, -sp.z);
     }
     p.x = sp.x; p.y = sp.y; p.z = sp.z;
@@ -1334,7 +1405,8 @@ function startLobbyMatch(lobby) {
     p._lf = 0;
   });
 
-  fillLobbyWithBots(lobby, usedSpawnIndices, false);
+  const botSpreadSpawns = spreadFfaSpawns ? spreadFfaSpawns.slice(humans.length) : null;
+  fillLobbyWithBots(lobby, usedSpawnIndices, false, botSpreadSpawns);
 
   const publicPlayers = {};
   for (const [id, p] of Object.entries(lobby.players)) {
@@ -1876,7 +1948,13 @@ io.on('connection', (socket) => {
     io.to(lobby.id).emit('co', [chest.id, chest.openUntil]);
 
     const weaponIdx = rollChestWeapon(chest.highTier);
-    spawnDroppedWeapon(lobby, weaponIdx, chest.dropX, chest.y, chest.dropZ, true);
+    const dx = p.x - chest.x;
+    const dz = p.z - chest.z;
+    const dLen = Math.hypot(dx, dz);
+    const dropDist = dLen > 0.2 ? Math.max(0.5, dLen - 0.35) : 0;
+    const dropX = dLen > 0.2 ? (chest.x + (dx / dLen) * dropDist) : p.x;
+    const dropZ = dLen > 0.2 ? (chest.z + (dz / dLen) * dropDist) : p.z;
+    spawnDroppedWeapon(lobby, weaponIdx, dropX, p.y, dropZ, true);
   });
 
   socket.on('pw', (dropId) => {
@@ -2031,7 +2109,13 @@ function botOpenChestIfNear(lobby, bot, now) {
       chest.openUntil = now + 18000;
       io.to(lobby.id).emit('co', [chest.id, chest.openUntil]);
       const weaponIdx = rollChestWeapon(chest.highTier);
-      spawnDroppedWeapon(lobby, weaponIdx, chest.dropX, chest.y, chest.dropZ, true);
+      const dx = bot.x - chest.x;
+      const dz = bot.z - chest.z;
+      const dLen = Math.hypot(dx, dz);
+      const dropDist = dLen > 0.2 ? Math.max(0.5, dLen - 0.35) : 0;
+      const dropX = dLen > 0.2 ? (chest.x + (dx / dLen) * dropDist) : bot.x;
+      const dropZ = dLen > 0.2 ? (chest.z + (dz / dLen) * dropDist) : bot.z;
+      spawnDroppedWeapon(lobby, weaponIdx, dropX, bot.y, dropZ, true);
       return true;
     }
   }

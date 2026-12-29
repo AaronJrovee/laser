@@ -2276,7 +2276,7 @@
       transform-origin: top center;
     }
     body.is-mobile #killfeed {
-      top: calc(8px + 72px * var(--mob-hud-scale));
+      top: calc(8px + 72px * var(--mob-hud-scale) + 48px);
       left: 8px;
       transform: scale(var(--mob-hud-scale));
       transform-origin: top left;
@@ -2406,6 +2406,32 @@
     #mob-crouch-btn.active {
       background: rgba(205, 218, 234, 0.42);
       border-color: rgba(245, 250, 255, 0.8);
+      color: #ffffff;
+    }
+    #mob-scope-btn {
+      position: fixed;
+      top: calc(8px + 72px * var(--mob-hud-scale));
+      left: max(8px, env(safe-area-inset-left, 0px));
+      z-index: 66;
+      width: 86px;
+      height: 40px;
+      border-radius: 10px;
+      background: rgba(130, 144, 162, 0.26);
+      border: 1.5px solid rgba(215, 226, 240, 0.38);
+      color: rgba(240, 246, 252, 0.9);
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(9px, 2.2vmin, 11px);
+      font-weight: 800;
+      letter-spacing: 1.6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #mob-scope-btn.active {
+      background: rgba(205, 218, 234, 0.46);
+      border-color: rgba(245, 250, 255, 0.85);
       color: #ffffff;
     }
     #mob-joy-base {
@@ -2577,10 +2603,10 @@
       <div class="welcome-step active" data-step="0">
         <div class="welcome-kicker">STEP 1 OF 5 &bull; IDENTITY</div>
         <h2 class="welcome-title">WELCOME TO LASER</h2>
-        <p class="welcome-sub">Step into a fast-paced 3D neon laser-tag arena. First, pick your callsign so other players see your name in lobbies, chat, and on the victory stage.</p>
-        <input id="welcome-name-input" type="text" maxlength="16" placeholder="ENTER CALLSIGN" autocomplete="off" />
+        <p class="welcome-sub">Step into a fast-paced 3D neon laser-tag arena. First, pick your username so other players see your name in lobbies, chat, and on the victory stage.</p>
+        <input id="welcome-name-input" type="text" maxlength="16" placeholder="ENTER USERNAME" autocomplete="off" />
         <div id="welcome-name-err"></div>
-        <p style="font-size:12px; color:#7ea3c7; margin:0;">You can change your callsign anytime on the title screen.</p>
+        <p style="font-size:12px; color:#7ea3c7; margin:0;">You can change your username anytime on the title screen.</p>
       </div>
 
       <!-- STEP 2: GAME SUMMARY & CORE MECHANICS -->
@@ -2689,7 +2715,7 @@
     </div>
     <div id="menu-bottom-center">
       <div id="username-wrap" style="margin-bottom:10px;">
-        <label for="username-input">CALLSIGN / USERNAME</label>
+        <label for="username-input">USERNAME</label>
         <input id="username-input" type="text" maxlength="16" placeholder="ENTER USERNAME" autocomplete="off" />
       </div>
       <button class="menu-btn" id="btn-online">PLAY</button>
@@ -3084,6 +3110,7 @@
     <!-- MOBILE TOUCH CONTROLS (VISIBLE ONLY ON TOUCH DEVICES) -->
     <div id="mobile-controls">
       <div id="mob-look-zone"></div>
+      <div id="mob-scope-btn">SCOPE</div>
       <button id="mob-pause-btn" aria-label="Pause" style="z-index:66;">&#10074;&#10074;</button>
       <div id="mob-edge-actions">
         <div id="mob-fire-btn">FIRE</div>
@@ -4926,15 +4953,20 @@
         }
 
         const spOff = Math.round(halfSize - 8 * S);
+        const spEdge = Math.round(halfSize * 0.45);
         const spPts = [
           [0, -spOff], [0, spOff], [-spOff, 0], [spOff, 0],
+          [-spOff, -spEdge], [spOff, spEdge], [-spOff, spEdge], [spOff, -spEdge],
           [-Math.round(halfSize * 0.35), -Math.round(halfSize * 0.2)],
           [ Math.round(halfSize * 0.35),  Math.round(halfSize * 0.2)],
           [-Math.round(halfSize * 0.35),  Math.round(halfSize * 0.2)],
           [ Math.round(halfSize * 0.35), -Math.round(halfSize * 0.2)],
           [0, 0]
         ];
-        for (const [sx, sz] of spPts) pushSpawn(sx, 0, sz);
+        for (const [sx, sz] of spPts) {
+          pushSpawn(sx, 0, sz);
+          clearZones.push({ minX: sx - 3.2, maxX: sx + 3.2, minZ: sz - 3.2, maxZ: sz + 3.2 });
+        }
 
         const cell = Math.round(13 * S);
         const gridN = Math.max(3, Math.floor((halfSize - 10) / cell));
@@ -5206,12 +5238,20 @@
 
       const spDiag = Math.round(25 * S);
       const spNS = Math.round(halfSize - 14 * S);
-      pushSpawn(0, 0, -spNS);
-      pushSpawn(0, 0, spNS);
-      pushSpawn(-spDiag, 0, -spDiag);
-      pushSpawn(spDiag, 0, spDiag);
-      pushSpawn(spDiag, 0, -spDiag);
-      pushSpawn(-spDiag, 0, spDiag);
+      const spEW = Math.round(halfSize - 16 * S);
+      const spMidX = Math.round(18 * S);
+      const ffaGroundSpawns = [
+        [0, -spNS], [0, spNS],
+        [-spEW, 0], [spEW, 0],
+        [-spDiag, -spDiag], [spDiag, spDiag],
+        [spDiag, -spDiag], [-spDiag, spDiag],
+        [-spMidX, -spNS], [spMidX, spNS],
+        [spMidX, -spNS], [-spMidX, spNS]
+      ];
+      for (const [sx, sz] of ffaGroundSpawns) {
+        pushSpawn(sx, 0, sz);
+        clearZones.push({ minX: sx - 3.5, maxX: sx + 3.5, minZ: sz - 3.5, maxZ: sz + 3.5 });
+      }
       pushSpawn(-sideBalcX, 6, -Math.round(9 * S));
       pushSpawn(sideBalcX, 6, Math.round(9 * S));
       pushSpawn(-Math.round(7 * S), 6, -nsBalcZ);
@@ -7142,11 +7182,33 @@
       const joyBase = document.getElementById('mob-joy-base');
       const joyKnob = document.getElementById('mob-joy-knob');
       const crouchBtn = document.getElementById('mob-crouch-btn');
+      const scopeBtn = document.getElementById('mob-scope-btn');
       const lookZone = document.getElementById('mob-look-zone');
       const reloadBtn = document.getElementById('mob-reload-btn');
       const fireBtn = document.getElementById('mob-fire-btn');
       const jumpBtn = document.getElementById('mob-jump-btn');
       const pauseBtn = document.getElementById('mob-pause-btn');
+
+      const syncMobScopeBtn = () => {
+        if (!scopeBtn) return;
+        scopeBtn.classList.toggle('active', !!adsDown);
+        scopeBtn.textContent = adsDown ? 'SCOPED' : 'SCOPE';
+      };
+      if (scopeBtn) {
+        scopeBtn.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          initAudio();
+          if (!isPlaying || isPaused || localPlayer.dead) return;
+          if (localPlayer.weapon && localPlayer.weapon.isMelee) {
+            adsDown = false;
+            syncMobScopeBtn();
+            return;
+          }
+          adsDown = !adsDown;
+          syncMobScopeBtn();
+        }, { passive: false });
+      }
 
       let mobCrouchOn = false;
       const setMobCrouch = (on) => {
@@ -7194,7 +7256,7 @@
         const lbScale = Math.max(0.46, Math.min(hudScale * 0.88, 0.72));
         const lbMaxH = Math.max(54, Math.round(availLbH / lbScale));
         mobLbMaxRows = Math.max(1, Math.min(10, Math.floor((availLbH - 34 * lbScale) / (22 * lbScale))));
-        const kfMaxH = Math.max(40, Math.round((vh - leftClusterH - 18 - 72 * hudScale) / hudScale));
+        const kfMaxH = Math.max(32, Math.round((vh - leftClusterH - 18 - 72 * hudScale - 48) / hudScale));
         const wbarMaxH = Math.max(84, Math.round(vh - pauseSz - 102));
 
         // Fit weapon-box cleanly in bottom-center if there's room, otherwise lift it above controls
@@ -7314,7 +7376,8 @@
           lookTotalMove += stepDist;
           // Smooth mouse-like free-look across the entire right half with gentle flick acceleration
           const flickMult = 1.0 + Math.min(0.75, stepDist * 0.02);
-          const sens = BASE_MOUSE_SENS * 4.8 * flickMult * settings.sens;
+          const adsSensMult = 1 - adsAmt * 0.45;
+          const sens = BASE_MOUSE_SENS * 4.8 * flickMult * settings.sens * adsSensMult;
           localPlayer.yaw -= dx * sens;
           const ySign = settings.invertY ? -1 : 1;
           localPlayer.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, localPlayer.pitch - dy * sens * 0.78 * ySign));
@@ -7700,14 +7763,20 @@
 
       if (mode === 'online' && socket) {
         socket.emit('oc', ch.data.id);
-        showBanner('CHEST OPENED! Walk over the drop to collect', '#ffdd44');
+        showBanner('CHEST OPENED!', '#ffdd44');
       } else {
         const rolledIdx = rollOfflineChestWeapon(ch.data.highTier);
+        const dx = localPlayer.x - ch.data.x;
+        const dz = localPlayer.z - ch.data.z;
+        const dist = Math.hypot(dx, dz);
+        const dropDist = dist > 0.2 ? Math.max(0.5, dist - 0.35) : 0;
+        const dropX = dist > 0.2 ? (ch.data.x + (dx / dist) * dropDist) : localPlayer.x;
+        const dropZ = dist > 0.2 ? (ch.data.z + (dz / dist) * dropDist) : localPlayer.z;
         spawnOfflineDroppedWeapon(
           rolledIdx,
-          ch.data.dropX,
-          ch.data.y,
-          ch.data.dropZ,
+          dropX,
+          localPlayer.y,
+          dropZ,
           { x: ch.data.x, y: ch.data.y + 0.9, z: ch.data.z }
         );
         if (rolledIdx === -1) {
@@ -8478,7 +8547,7 @@
       function commitWelcomeName() {
         const cleaned = nameIn.value.replace(/[^a-zA-Z0-9_\-\s]/g, '').trim().slice(0, 16);
         if (!cleaned) {
-          nameErr.textContent = 'PLEASE ENTER A CALLSIGN TO CONTINUE';
+          nameErr.textContent = 'PLEASE ENTER A USERNAME TO CONTINUE';
           nameIn.focus();
           return false;
         }
@@ -9024,21 +9093,26 @@
       gunAccentMat.color.set(localPlayer.color);
       setLocalWeapon(0, [0], true);
 
-      const sp = gameMode === 'base_defense' ? TEAM_SPAWNS[0][0] : SPAWN_POINTS[0];
-      localPlayer.x = sp.x; localPlayer.y = sp.y; localPlayer.z = sp.z;
-      localPlayer.yaw = gameMode === 'base_defense' ? Math.PI : 0;
-      localPlayer.peakY = sp.y;
-
       const totalPlayers = Math.max(2, Math.min(10, Number(maxPlayers) || 10));
       const botCount = totalPlayers - 1;
       const cyanBotCount = Math.floor(botCount / 2);
+
+      // For FFA & Ascend, place everyone on the first floor as far apart from each other as possible
+      const spreadSpawns = gameMode === 'base_defense'
+        ? null
+        : pickSpreadFirstFloorSpawns(SPAWN_POINTS, totalPlayers);
+
+      const sp = gameMode === 'base_defense' ? TEAM_SPAWNS[0][0] : spreadSpawns[0];
+      localPlayer.x = sp.x; localPlayer.y = sp.y; localPlayer.z = sp.z;
+      localPlayer.yaw = gameMode === 'base_defense' ? Math.PI : Math.atan2(-sp.x, -sp.z);
+      localPlayer.peakY = sp.y;
 
       for (let i = 0; i < botCount; i++) {
         // Balanced teams in Base Defense (e.g. 2->1v1, 4->2v2, 10->5v5)
         const botTeam = gameMode === 'base_defense' ? (i < cyanBotCount ? 0 : 1) : null;
         const spawn = gameMode === 'base_defense'
           ? TEAM_SPAWNS[botTeam][(i + 1) % TEAM_SPAWNS[botTeam].length]
-          : SPAWN_POINTS[(i + 1) % SPAWN_POINTS.length];
+          : spreadSpawns[i + 1];
         const bot = {
           id: 'bot_' + i,
           name: BOT_NAMES[i],
@@ -9046,7 +9120,7 @@
           team: botTeam,
           color: gameMode === 'base_defense' ? TEAM_COLORS[botTeam] : NEON_COLORS[(i + 1) % NEON_COLORS.length],
           x: spawn.x, y: spawn.y, z: spawn.z,
-          yaw: Math.random() * Math.PI * 2,
+          yaw: gameMode === 'base_defense' ? (botTeam === 0 ? Math.PI : 0) : Math.atan2(-spawn.x, -spawn.z),
           hp: 100, maxHp: 100,
           score: 0, kos: 0, deaths: 0, dead: false,
           lastDamagedAt: 0, healAccum: 0,
@@ -9065,6 +9139,61 @@
       } else if (gameMode === 'ascend') {
         showBanner('ASCEND — HOLD SPACE FOR NEON FOOT PROPULSION!', '#ffdd44');
       }
+    }
+
+    function pickSpreadFirstFloorSpawns(spawns, count) {
+      const ground = spawns.filter(s => Math.abs(s.y || 0) < 0.25);
+      const pool = ground.length > 0 ? ground : spawns;
+      if (pool.length === 0 || count <= 0) return [];
+      const remaining = pool.slice();
+      let maxOriginD2 = -1;
+      for (const s of remaining) {
+        const d2 = s.x * s.x + s.z * s.z;
+        if (d2 > maxOriginD2) maxOriginD2 = d2;
+      }
+      const outerIndices = [];
+      for (let i = 0; i < remaining.length; i++) {
+        const d2 = remaining[i].x * remaining[i].x + remaining[i].z * remaining[i].z;
+        if (d2 >= maxOriginD2 * 0.78) outerIndices.push(i);
+      }
+      const firstIdx = outerIndices.length > 0
+        ? outerIndices[Math.floor(Math.random() * outerIndices.length)]
+        : Math.floor(Math.random() * remaining.length);
+      const chosen = [remaining.splice(firstIdx, 1)[0]];
+
+      while (chosen.length < count) {
+        if (remaining.length === 0) {
+          chosen.push(pool[chosen.length % pool.length]);
+          continue;
+        }
+        let bestIdx = 0;
+        let bestMinD2 = -1;
+        let bestSumD = -1;
+        for (let i = 0; i < remaining.length; i++) {
+          const cand = remaining[i];
+          let minD2 = Infinity;
+          let sumD = 0;
+          for (const u of chosen) {
+            const dx = cand.x - u.x;
+            const dz = cand.z - u.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < minD2) minD2 = d2;
+            sumD += Math.sqrt(d2);
+          }
+          if (minD2 > bestMinD2 + 1e-3 || (Math.abs(minD2 - bestMinD2) <= 1e-3 && sumD > bestSumD)) {
+            bestMinD2 = minD2;
+            bestSumD = sumD;
+            bestIdx = i;
+          }
+        }
+        chosen.push(remaining.splice(bestIdx, 1)[0]);
+      }
+
+      for (let i = chosen.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [chosen[i], chosen[j]] = [chosen[j], chosen[i]];
+      }
+      return chosen;
     }
 
     function startOfflineSuddenDeath() {
@@ -9534,11 +9663,13 @@
           if (eb) {
             objX = eb.x; objZ = eb.z;
             bestObjD = Math.hypot(eb.x - actor.x, eb.z - actor.z);
-            const bDx = eb.x - actor.x, bDy = (eb.y + 2.6) - eyeY, bDz = eb.z - actor.z;
-            const bDist3 = Math.hypot(bDx, bDy, bDz);
-            if (bDist3 < 58 && bDist3 > 0.2) {
-              const hitD = raycastWorldDist(actor.x, eyeY, actor.z, bDx / bDist3, bDy / bDist3, bDz / bDist3, bDist3);
-              if (hitD >= bDist3 - 0.25) canSeeEnemyBase = 1;
+            if (bestObjD < 62 && bestObjD > 0.2) {
+              for (const ty of [eb.y + 2.6, eb.y + 1.5, eb.y + 3.4]) {
+                const bDx = eb.x - actor.x, bDy = ty - eyeY, bDz = eb.z - actor.z;
+                const bDist3 = Math.hypot(bDx, bDy, bDz);
+                const hitD = raycastWorldDist(actor.x, eyeY, actor.z, bDx / bDist3, bDy / bDist3, bDz / bDist3, bDist3);
+                if (hitD >= bDist3 - 0.35) { canSeeEnemyBase = 1; break; }
+              }
             }
           }
         } else {
@@ -9924,15 +10055,29 @@
             const dLen = Math.max(0.1, Math.hypot(dx, dz));
             mvX = mvX * 0.25 + (dx / dLen) * 1.0;
             mvZ = mvZ * 0.25 + (dz / dLen) * 1.0;
-          } else if (isBaseM && ebObj && !bestEnemy) {
-            // Push toward enemy Base Core scaled by learned baseFocusRate
-            const toBx = ebObj.x - bot.x, toBz = ebObj.z - bot.z;
-            const toBLen = Math.max(0.1, Math.hypot(toBx, toBz));
-            if (toBLen > 16) {
-              const pushW = 0.45 + tactics.baseFocusRate * 0.55;
-              mvX += (toBx / toBLen) * pushW;
-              mvZ += (toBz / toBLen) * pushW;
+          } else if (isBaseM && ebObj && !canHitBase && (!bestEnemy || bestEnemyDist > 16)) {
+            // Route around central fortifications along flanking lanes toward enemy Base Core
+            if (bot._aiLane === undefined) {
+              const laneOff = Math.round(ARENA_HALF * 0.38);
+              bot._aiLane = (slotNum % 3 === 0) ? -laneOff : ((slotNum % 3 === 1) ? laneOff : 0);
+              bot._aiProgX = bot.x; bot._aiProgZ = bot.z; bot._aiProgAt = now;
             }
+            if (now - (bot._aiProgAt || 0) > 1200) {
+              if (Math.hypot(bot.x - (bot._aiProgX || 0), bot.z - (bot._aiProgZ || 0)) < 2.2) {
+                const laneOff = Math.round(ARENA_HALF * 0.38);
+                bot._aiLane = bot._aiLane === 0 ? ((Math.random() < 0.5 ? -1 : 1) * laneOff) : -bot._aiLane;
+              }
+              bot._aiProgX = bot.x; bot._aiProgZ = bot.z; bot._aiProgAt = now;
+            }
+            const distToEnemyBaseZ = Math.abs(bot.z - ebObj.z);
+            const nearEnemyBase = distToEnemyBaseZ < 24;
+            const navX = nearEnemyBase ? (ebObj.x + Math.sign(bot._aiLane || (slotNum % 2 ? 1 : -1)) * 7) : bot._aiLane;
+            const navZ = nearEnemyBase ? (ebObj.z + (bot.team === 0 ? -12 : 12)) : (ebObj.z + (bot.team === 0 ? -16 : 16));
+            const toBx = navX - bot.x, toBz = navZ - bot.z;
+            const toBLen = Math.max(0.1, Math.hypot(toBx, toBz));
+            const pushW = 0.75 + tactics.baseFocusRate * 0.55;
+            mvX = mvX * 0.3 + (toBx / toBLen) * pushW;
+            mvZ = mvZ * 0.3 + (toBz / toBLen) * pushW;
           }
           const mvLen = Math.hypot(mvX, mvZ);
           if (mvLen > 0.08) {
@@ -9990,8 +10135,10 @@
           const aiW = WEAPONS[bot.weaponIdx || 0] || WEAPONS[0];
           const fireCd = Math.max(240, (aiW.fireRate || 280) * (1.35 - lvlFactor * 0.25));
           const focusDistThresh = 10 + (1 - tactics.baseFocusRate) * 14;
-          const wantBaseFocus = isBaseM && !aiShouldDefend && canHitBase && (!bestEnemy || bestEnemyDist > focusDistThresh);
-          if ((nnShoot > 0.40 || (wantBaseFocus && nnShoot > (0.45 - tactics.baseFocusRate * 0.25)) || (aiShouldDefend && bestEnemy)) && now - (bot.lastShot || 0) > fireCd) {
+          const dBaseCore = ebObj ? Math.hypot(ebObj.x - bot.x, ebObj.z - bot.z) : Infinity;
+          const baseInRange = ebObj && dBaseCore <= (aiW.range || 55) + 6;
+          const wantBaseFocus = isBaseM && !aiShouldDefend && canHitBase && baseInRange && (!bestEnemy || bestEnemyDist > focusDistThresh);
+          if ((wantBaseFocus || nnShoot > 0.40 || (aiShouldDefend && bestEnemy)) && now - (bot.lastShot || 0) > fireCd) {
             if (wantBaseFocus && ebPt) {
               bot.lastShot = now;
               const bOrg = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
@@ -10879,7 +11026,7 @@
       document.getElementById('online-err').textContent = errMsg;
       const badge = document.getElementById('browser-callsign-badge');
       const chosen = usernameInputEl.value.trim();
-      if (badge) badge.textContent = chosen ? `CALLSIGN: ${chosen}` : '';
+      if (badge) badge.textContent = chosen ? `USERNAME: ${chosen}` : '';
       requestLobbyListUpdate(true);
     }
 
@@ -11996,8 +12143,19 @@
           }
         }
 
-        // Smooth Right-Click ADS Zoom (FOV + centered gun viewmodel + crosshair zoom; disabled for melee/roll/reload)
-        const wantAds = adsDown && pointerLocked && !isPaused && !localPlayer.dead && !localPlayer.reloading && localPlayer.rollTimer <= 0 && !localPlayer.weapon.isMelee;
+        // Smooth Right-Click / Mobile Toggle ADS Zoom (FOV + centered gun viewmodel + crosshair zoom; disabled for melee/roll/reload)
+        if (IS_MOBILE) {
+          if (localPlayer.dead || isPaused || localPlayer.weapon.isMelee) adsDown = false;
+          const sBtn = document.getElementById('mob-scope-btn');
+          if (sBtn) {
+            const on = !!adsDown;
+            if (sBtn.classList.contains('active') !== on) {
+              sBtn.classList.toggle('active', on);
+              sBtn.textContent = on ? 'SCOPED' : 'SCOPE';
+            }
+          }
+        }
+        const wantAds = adsDown && (pointerLocked || IS_MOBILE) && !isPaused && !localPlayer.dead && !localPlayer.reloading && localPlayer.rollTimer <= 0 && !localPlayer.weapon.isMelee;
         adsAmt += ((wantAds ? 1 : 0) - adsAmt) * Math.min(1, dt * 13);
         const zoomFov = localPlayer.weaponIdx === 4 ? 34 : (localPlayer.weaponIdx === 6 ? 42 : 50);
         const targetFov = 75 - (75 - zoomFov) * adsAmt;
