@@ -11898,6 +11898,9 @@
           winnerStage.wingR.visible = false;
         }
 
+        const smooth01 = (t) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+        const lerpN = (a, b, t) => a + (b - a) * t;
+
         // Note on rig axes: Left limbs (x < 0) swing OUTWARD with NEGATIVE z; Right limbs (x > 0) swing OUTWARD with POSITIVE z.
         if (activePose === 'cyber_shuffle') {
           const beat = Math.sin(p * 4.8);
@@ -11922,26 +11925,23 @@
           lR.rotation.x = 0.10; lR.rotation.z = 0.10;
         } else if (activePose === 'backflip_spin') {
           const cyc = (p % 2.4) / 2.4;
-          if (cyc < 0.50) {
-            const u = cyc / 0.50;
-            const arc = Math.sin(u * Math.PI);
-            bp.position.y = 0.85 + arc * 0.95;
-            bp.rotation.x = -u * Math.PI * 2;
-            aL.rotation.x = -1.25; aL.rotation.z = -0.38;
-            aR.rotation.x = -1.25; aR.rotation.z = 0.38;
-            lL.rotation.x = 0.45; lL.rotation.z = -0.08;
-            lR.rotation.x = 0.45; lR.rotation.z = 0.08;
+          // Smooth tuck blend (0 = grounded stance, 1 = mid-air backflip tuck)
+          let flipU = 0, tuck = 0, settle = 0;
+          if (cyc < 0.52) {
+            flipU = smooth01(cyc / 0.52);
+            tuck = Math.sin(flipU * Math.PI);
           } else {
-            // Clean superhero landing & recovery stance
-            const settle = Math.sin(Math.min(1, (cyc - 0.50) / 0.25) * Math.PI);
-            bp.position.y = 0.85 - settle * 0.12 + breath * 0.015;
-            bp.rotation.y = 0.24;
-            bp.rotation.x = settle * 0.12;
-            aL.rotation.x = -0.35; aL.rotation.z = -0.28;
-            aR.rotation.x = -1.55; aR.rotation.z = 0.20;
-            lL.rotation.x = -0.18; lL.rotation.z = -0.14;
-            lR.rotation.x = 0.16; lR.rotation.z = 0.14;
+            const landU = (cyc - 0.52) / 0.48;
+            settle = Math.sin(Math.min(1, landU / 0.45) * Math.PI) * (landU < 0.45 ? 1 : 0);
           }
+          const stance = 1 - tuck;
+          bp.position.y = 0.85 + tuck * 0.95 - settle * 0.12 + breath * 0.015 * stance;
+          bp.rotation.x = -flipU * Math.PI * 2 + settle * 0.12;
+          bp.rotation.y = 0.24 * stance;
+          aL.rotation.x = lerpN(-0.35, -1.25, tuck); aL.rotation.z = lerpN(-0.28, -0.38, tuck);
+          aR.rotation.x = lerpN(-1.55, -1.25, tuck); aR.rotation.z = lerpN(0.20, 0.38, tuck);
+          lL.rotation.x = lerpN(-0.18, 0.45, tuck); lL.rotation.z = lerpN(-0.14, -0.08, tuck);
+          lR.rotation.x = lerpN(0.16, 0.45, tuck); lR.rotation.z = lerpN(0.14, 0.08, tuck);
         } else if (activePose === 'neon_breakdance') {
           const hop = Math.abs(Math.sin(p * 4.5));
           bp.position.set(Math.cos(p * 2.25) * 0.16, 0.85 + hop * 0.16, Math.sin(p * 2.25) * 0.12);
@@ -11992,7 +11992,7 @@
           lR.rotation.x = -0.16; lR.rotation.z = 0.14;
         } else if (activePose === 'phantom_hover') {
           const cyc = p % 2.6;
-          const burst = cyc < 0.65 ? Math.pow(cyc / 0.65, 2) * Math.PI * 2 : 0;
+          const burst = cyc < 0.72 ? (0.5 - 0.5 * Math.cos((cyc / 0.72) * Math.PI)) * Math.PI * 2 : 0;
           bp.position.y = 1.28 + Math.sin(p * 3.2) * 0.14;
           bp.rotation.y = 0.28 + burst;
           bp.rotation.x = 0.10 * Math.sin(p * 2.0);
@@ -12052,9 +12052,6 @@
           const cyc = (p * 1.45) % 4;
           const seg = Math.floor(cyc);
           const u = cyc - seg;
-          const snap = 1 - Math.pow(1 - Math.min(1, u * 3.2), 3);
-          const spots = [[-0.85, 0.35, 0.55], [0.85, 0.25, -0.55], [-0.55, -0.45, 0.35], [0.0, 0.15, 0.0]];
-          const prev = spots[(seg + 3) % 4], cur = spots[seg];
           bp.position.set(prev[0] + (cur[0] - prev[0]) * snap, 0.85 + Math.sin(snap * Math.PI) * 0.28, prev[1] + (cur[1] - prev[1]) * snap);
           bp.rotation.y = prev[2] + (cur[2] - prev[2]) * snap;
           bp.rotation.x = 0.24 * Math.sin(snap * Math.PI);
@@ -12065,54 +12062,55 @@
           lL.rotation.x = Math.sin(p * 18) * 0.65; lL.rotation.z = -0.12;
           lR.rotation.x = -Math.sin(p * 18) * 0.65; lR.rotation.z = 0.12;
         } else if (activePose === 'plasma_flurry') {
-          // Blistering high-speed martial arts shadow-boxing & rapid spin-kick combo
+          // Blistering high-speed martial arts shadow-boxing & smooth spin-kick combo
           const punch = Math.sin(p * 18.0);
           const kickCyc = (p * 1.1) % 1;
-          const spinBurst = kickCyc > 0.68 ? ((kickCyc - 0.68) / 0.32) : 0;
-          bp.position.y = 0.85 + Math.sin(spinBurst * Math.PI) * 0.55 + Math.abs(punch) * 0.06;
-          bp.rotation.y = spinBurst * Math.PI * 2 + punch * 0.32;
-          bp.rotation.x = 0.10 - spinBurst * 0.22;
-          hp.rotation.y = -punch * 0.25;
-          aL.rotation.x = -1.45 + punch * 0.85; aL.rotation.z = -0.35;
-          aR.rotation.x = -1.45 - punch * 0.85; aR.rotation.z = 0.35;
+          const spinU = kickCyc > 0.64 ? ((kickCyc - 0.64) / 0.36) : 0;
+          const spinSmooth = smooth01(spinU);
+          const spinEnv = Math.sin(spinU * Math.PI);
+          bp.position.y = 0.85 + spinEnv * 0.55 + Math.abs(punch) * 0.06 * (1 - spinEnv);
+          bp.rotation.y = spinSmooth * Math.PI * 2 + punch * 0.32 * (1 - spinEnv);
+          bp.rotation.x = 0.10 - spinEnv * 0.24;
+          hp.rotation.y = -punch * 0.25 * (1 - spinEnv);
+          aL.rotation.x = -1.45 + punch * 0.85; aL.rotation.z = -0.35 - spinEnv * 0.25;
+          aR.rotation.x = -1.45 - punch * 0.85; aR.rotation.z = 0.35 + spinEnv * 0.25;
           if (aL.userData.forearm) aL.userData.forearm.rotation.set(-0.95 + Math.max(0, punch) * 0.75, 0, 0.25);
           if (aR.userData.forearm) aR.userData.forearm.rotation.set(-0.95 + Math.max(0, -punch) * 0.75, 0, -0.25);
-          lL.rotation.x = spinBurst > 0 ? -1.15 * Math.sin(spinBurst * Math.PI) : (punch * 0.32); lL.rotation.z = -0.18;
-          lR.rotation.x = spinBurst > 0 ? 0.45 : (-punch * 0.32); lR.rotation.z = 0.18;
+          lL.rotation.x = lerpN(punch * 0.32, -1.15, spinEnv); lL.rotation.z = -0.18;
+          lR.rotation.x = lerpN(-punch * 0.32, 0.45, spinEnv); lR.rotation.z = 0.18;
         } else if (activePose === 'warp_blitz') {
-          // Ultra-fast phase-snap hero poses + double-flip surge + neon energy wing flares!
+          // Ultra-fast phase-snap hero poses + smooth double-flip surge + neon energy wing flares!
           const cyc = (p * 0.95) % 2.0;
-          if (cyc < 0.72) {
-            const u = cyc / 0.72;
-            bp.position.y = 0.92 + Math.sin(u * Math.PI) * 1.15;
-            bp.rotation.x = -u * Math.PI * 4; // Double front/back flip!
-            bp.rotation.y = u * Math.PI * 2;
-            aL.rotation.x = -1.8; aL.rotation.z = -0.85;
-            aR.rotation.x = -1.8; aR.rotation.z = 0.85;
-            lL.rotation.x = 0.55; lL.rotation.z = -0.10;
-            lR.rotation.x = 0.55; lR.rotation.z = 0.10;
-          } else {
-            const phaseIdx = Math.floor((cyc - 0.72) * 3.8) % 3;
-            const angles = [0.55, -0.55, 0.12];
-            bp.position.set(phaseIdx === 0 ? -0.45 : (phaseIdx === 1 ? 0.45 : 0), 0.90 + Math.abs(Math.sin(p * 12)) * 0.10, 0);
-            bp.rotation.y = angles[phaseIdx];
-            bp.rotation.x = 0.08;
-            hp.rotation.y = -angles[phaseIdx] * 0.6;
-            aL.rotation.x = phaseIdx === 2 ? -2.4 : -1.25; aL.rotation.z = -0.45;
-            aR.rotation.x = -1.65; aR.rotation.z = 0.25;
-            lL.rotation.x = -0.25; lL.rotation.z = -0.18;
-            lR.rotation.x = 0.25; lR.rotation.z = 0.18;
-          }
-          if (winnerStage.wingL && winnerStage.wingR) {
-            const flare = cyc < 0.72;
-            winnerStage.wingL.visible = flare;
-            winnerStage.wingR.visible = flare;
-            if (flare) {
-              winnerStage.wingL.scale.setScalar(1.05);
-              winnerStage.wingR.scale.setScalar(1.05);
+          if (cyc < 0.78) {
+            const u = cyc / 0.78;
+            const su = smooth01(u);
+            const arc = Math.sin(u * Math.PI);
+            bp.position.set(0, 0.90 + arc * 1.15, 0);
+            bp.rotation.x = -su * Math.PI * 4; // Smoothly eased double flip!
+            bp.rotation.y = su * Math.PI * 2;
+            aL.rotation.x = lerpN(-1.25, -1.8, arc); aL.rotation.z = lerpN(-0.45, -0.85, arc);
+            aR.rotation.x = lerpN(-1.65, -1.8, arc); aR.rotation.z = lerpN(0.25, 0.85, arc);
+            lL.rotation.x = lerpN(-0.25, 0.55, arc); lL.rotation.z = lerpN(-0.18, -0.10, arc);
+            lR.rotation.x = lerpN(0.25, 0.55, arc); lR.rotation.z = lerpN(0.18, 0.10, arc);
+            if (winnerStage.wingL && winnerStage.wingR) {
+              winnerStage.wingL.visible = arc > 0.02;
+              winnerStage.wingR.visible = arc > 0.02;
+              winnerStage.wingL.scale.setScalar(Math.max(0.01, arc * 1.08));
+              winnerStage.wingR.scale.setScalar(Math.max(0.01, arc * 1.08));
               winnerStage.wingL.rotation.y = 0.55 + Math.sin(p * 18) * 0.35;
               winnerStage.wingR.rotation.y = -0.55 - Math.sin(p * 18) * 0.35;
             }
+          } else {
+            const phaseIdx = Math.floor((cyc - 0.78) / (1.22 / 3)) % 3;
+            const angles = [0.55, -0.55, 0.0];
+            bp.position.set(phaseIdx === 0 ? -0.45 : (phaseIdx === 1 ? 0.45 : 0), 0.90 + Math.abs(Math.sin(p * 12)) * 0.08, 0);
+            bp.rotation.y = angles[phaseIdx];
+            bp.rotation.x = 0.06;
+            hp.rotation.y = -angles[phaseIdx] * 0.6;
+            aL.rotation.x = phaseIdx === 2 ? -1.45 : -1.25; aL.rotation.z = -0.45;
+            aR.rotation.x = -1.65; aR.rotation.z = 0.25;
+            lL.rotation.x = -0.25; lL.rotation.z = -0.18;
+            lR.rotation.x = 0.25; lR.rotation.z = 0.18;
           }
         } else if (activePose === 'zero_g_orbit') {
           // Smooth weightless side-barrel roll and floating thruster hover
@@ -12142,62 +12140,58 @@
           lL.rotation.x = Math.sin(beat) * 0.55; lL.rotation.z = -0.10;
           lR.rotation.x = -Math.sin(beat) * 0.55; lR.rotation.z = 0.10;
         } else if (activePose === 'ion_overload') {
-          // Crouched ground-charge erupting into a skyward power surge with wing flash
+          // Seamless loop: crouched ground-charge -> smooth skyward power surge with wing flash -> smooth descent back to crouch
           const cyc = (p * 0.72) % 2.4;
-          if (cyc < 0.95) {
-            const charge = cyc / 0.95;
-            const vib = Math.sin(p * 42) * 0.025 * charge;
-            bp.position.set(vib, 0.58 - charge * 0.08, 0);
-            bp.rotation.x = 0.42;
-            bp.rotation.y = 0.12;
-            hp.rotation.x = -0.25;
-            aL.rotation.x = -0.65; aL.rotation.z = -0.55 - charge * 0.25;
-            aR.rotation.x = -0.65; aR.rotation.z = 0.55 + charge * 0.25;
-            lL.rotation.x = -0.68; lL.rotation.z = -0.22;
-            lR.rotation.x = 0.48; lR.rotation.z = 0.22;
+          let charge = 0, surge = 0, spinU = 0;
+          if (cyc < 0.90) {
+            charge = Math.sin((cyc / 0.90) * Math.PI);
           } else {
-            const u = Math.min(1, (cyc - 0.95) / 1.45);
-            const lift = Math.sin(u * Math.PI);
-            bp.position.set(0, 0.90 + lift * 0.95, 0);
-            bp.rotation.x = -0.18 * lift;
-            bp.rotation.y = u * Math.PI * 2;
-            hp.rotation.x = -0.28 * lift;
-            aL.rotation.x = -2.65; aL.rotation.z = -0.75;
-            aR.rotation.x = -2.65; aR.rotation.z = 0.75;
-            lL.rotation.x = 0.18; lL.rotation.z = -0.16;
-            lR.rotation.x = -0.12; lR.rotation.z = 0.16;
-            if (winnerStage.wingL && winnerStage.wingR) {
-              winnerStage.wingL.visible = true;
-              winnerStage.wingR.visible = true;
-              winnerStage.wingL.scale.setScalar(0.95 + lift * 0.35);
-              winnerStage.wingR.scale.setScalar(0.95 + lift * 0.35);
+            const u = (cyc - 0.90) / 1.50;
+            surge = Math.sin(u * Math.PI);
+            spinU = smooth01(u);
+          }
+          const vib = Math.sin(p * 42) * 0.022 * charge;
+          bp.position.set(vib, lerpN(0.58 - charge * 0.07, 1.85, surge), 0);
+          bp.rotation.x = lerpN(0.42, -0.18, surge);
+          bp.rotation.y = 0.12 + spinU * Math.PI * 2;
+          hp.rotation.x = lerpN(-0.22, -0.28, surge);
+          aL.rotation.x = lerpN(-0.65, -2.65, surge); aL.rotation.z = lerpN(-0.55 - charge * 0.22, -0.78, surge);
+          aR.rotation.x = lerpN(-0.65, -2.65, surge); aR.rotation.z = lerpN(0.55 + charge * 0.22, 0.78, surge);
+          lL.rotation.x = lerpN(-0.68, 0.18, surge); lL.rotation.z = lerpN(-0.22, -0.16, surge);
+          lR.rotation.x = lerpN(0.48, -0.12, surge); lR.rotation.z = lerpN(0.22, 0.16, surge);
+          if (winnerStage.wingL && winnerStage.wingR) {
+            winnerStage.wingL.visible = surge > 0.02;
+            winnerStage.wingR.visible = surge > 0.02;
+            if (surge > 0.02) {
+              const ws = Math.max(0.01, surge * 1.25);
+              winnerStage.wingL.scale.setScalar(ws);
+              winnerStage.wingR.scale.setScalar(ws);
               winnerStage.wingL.rotation.y = 0.45 + Math.sin(p * 16) * 0.25;
               winnerStage.wingR.rotation.y = -0.45 - Math.sin(p * 16) * 0.25;
             }
           }
         } else if (activePose === 'comet_strike') {
-          // High-velocity mid-air tuck-dive into a three-point superhero landing
-          const cyc = (p * 0.78) % 2.4;
-          if (cyc < 0.85) {
-            const u = cyc / 0.85;
-            bp.position.set(0, 0.95 + Math.sin(u * Math.PI) * 1.35, 0);
-            bp.rotation.x = u * Math.PI * 2;
-            bp.rotation.y = u * Math.PI * 2;
-            aL.rotation.x = -1.6; aL.rotation.z = -0.65;
-            aR.rotation.x = -1.6; aR.rotation.z = 0.65;
-            lL.rotation.x = 0.55; lR.rotation.x = 0.55;
+          // Seamless loop: superhero crouch -> spring takeoff into 360 dive-flip -> cushioned return to exact superhero crouch
+          const cyc = (p * 0.75) % 2.4;
+          let air = 0, flipU = 0, scan = 0;
+          if (cyc < 1.0) {
+            const u = cyc / 1.0;
+            air = Math.sin(u * Math.PI);
+            flipU = smooth01(u);
           } else {
-            const hold = Math.min(1, (cyc - 0.85) / 0.35);
-            bp.position.set(0, 0.60 + (1 - hold) * 0.22, 0);
-            bp.rotation.x = 0.45;
-            bp.rotation.y = -0.28 + Math.sin(p * 1.4) * 0.08;
-            hp.rotation.x = -0.38;
-            hp.rotation.y = 0.28 + Math.sin(p * 2.2) * 0.22;
-            aL.rotation.x = -1.35; aL.rotation.z = -0.28;
-            aR.rotation.x = 0.55; aR.rotation.z = 0.55;
-            lL.rotation.x = -0.78; lL.rotation.z = -0.22;
-            lR.rotation.x = 0.62; lR.rotation.z = 0.22;
+            const holdU = (cyc - 1.0) / 1.4;
+            scan = Math.sin(holdU * Math.PI * 2) * Math.sin(holdU * Math.PI);
           }
+          const ground = 1 - air;
+          bp.position.set(0, lerpN(0.62, 2.15, air), 0);
+          bp.rotation.x = 0.42 * ground + flipU * Math.PI * 2;
+          bp.rotation.y = -0.26 * ground + flipU * Math.PI * 2;
+          hp.rotation.x = lerpN(-0.36, -0.10, air);
+          hp.rotation.y = (0.26 + scan * 0.26) * ground;
+          aL.rotation.x = lerpN(-1.35, -1.65, air); aL.rotation.z = lerpN(-0.28, -0.68, air);
+          aR.rotation.x = lerpN(0.52, -1.65, air); aR.rotation.z = lerpN(0.52, 0.68, air);
+          lL.rotation.x = lerpN(-0.76, 0.55, air); lL.rotation.z = lerpN(-0.22, -0.10, air);
+          lR.rotation.x = lerpN(0.60, 0.55, air); lR.rotation.z = lerpN(0.22, 0.10, air);
         } else if (activePose === 'quantum_shadow') {
           // Rapid teleport-flicker stances with razor-sharp combat guards
           const slot = Math.floor(p * 3.1) % 4;
