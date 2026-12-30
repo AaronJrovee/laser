@@ -5,8 +5,11 @@ const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
+let PgPool = null;
+try { ({ Pool: PgPool } = require('pg')); } catch (_) {}
 
 const app = express();
+app.use(express.json({ limit: '512kb' }));
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*' },
@@ -69,6 +72,194 @@ app.get(['/favicon.png', '/favicon.ico'], (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=86400');
   if (req.headers['if-none-match'] === faviconEtag) return res.status(304).end();
   return res.send(faviconBuf);
+});
+
+// =========================================================
+// CLOUD ACCOUNTS & MULTI-DEVICE SYNC (POSTGRES / NEON / SUPABASE)
+// =========================================================
+const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
+const AUTH_SECRET = process.env.AUTH_SECRET || crypto
+  .createHash('sha256')
+  .update((DATABASE_URL || 'laser_local_dev') + ':laser_auth_secret_v1')
+  .digest('hex');
+
+let dbPool = null;
+let dbReady = false;
+
+if (DATABASE_URL && PgPool) {
+  const isLocalDb = DATABASE_URL.includes('localhost') || DATABASE_URL.includes('127.0.0.1');
+  dbPool = new PgPool({
+    connectionString: DATABASE_URL,
+    ssl: isLocalDb ? false : { rejectUnauthorized: false },
+    max: 5,
+    idleTimeoutMillis: 30000
+  });
+  dbPool.on('error', (err) => console.error('[DB] Pool error:', err.message));
+  dbPool.query(`
+    CREATE TABLE IF NOT EXISTS laser_accounts (
+      id SERIAL PRIMARY KEY,
+      username TEXT NOT NULL,
+      username_lower TEXT UNIQUE NOT NULL,
+      pass_hash TEXT NOT NULL,
+      profile JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `).then(() => {
+    dbReady = true;
+    console.log('[DB] Cloud accounts ready (laser_accounts table verified)');
+  }).catch((err) => {
+    console.error('[DB] Init failed:', err.message);
+  });
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  const parts = String(stored || '').split(':');
+  if (parts.length !== 2) return false;
+  const [salt, keyHex] = parts;
+  const derived = crypto.scryptSync(String(password), salt, 64);
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function signAuthToken(userId, username) {
+  const payload = Buffer.from(JSON.stringify({
+    uid: userId,
+    u: username,
+    exp: Date.now() + 90 * 24 * 60 * 60 * 1000 // 90 days
+  })).toString('base64url');
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAuthToken(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expected = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || !data.uid || Date.now() > data.exp) return null;
+    return data;
+  } catch (_) {
+    return null;
+  }
+}
+
+function getBearerUser(req) {
+  const hdr = String(req.headers.authorization || '');
+  if (!hdr.startsWith('Bearer ')) return null;
+  return verifyAuthToken(hdr.slice(7).trim());
+}
+
+function cleanAccountUsername(raw) {
+  return String(raw || '').replace(/[^a-zA-Z0-9_\- ]/g, '').trim().slice(0, 16);
+}
+
+app.get('/api/auth/status', (req, res) => {
+  res.json({ enabled: !!(dbPool && dbReady) });
+});
+
+app.post('/api/auth/register', async (req, res) => {
+  if (!dbPool || !dbReady) return res.status(503).json({ error: 'Cloud accounts not connected yet.' });
+  const username = cleanAccountUsername(req.body?.username);
+  const password = String(req.body?.password || '');
+  const guestProfile = (req.body?.guestProfile && typeof req.body.guestProfile === 'object') ? req.body.guestProfile : {};
+
+  if (username.length < 2) return res.status(400).json({ error: 'Username must be at least 2 characters.' });
+  if (password.length < 4) return res.status(400).json({ error: 'Password must be at least 4 characters.' });
+
+  try {
+    const lower = username.toLowerCase();
+    const passHash = hashPassword(password);
+    const result = await dbPool.query(
+      `INSERT INTO laser_accounts (username, username_lower, pass_hash, profile, updated_at)
+       VALUES ($1, $2, $3, $4::jsonb, NOW())
+       RETURNING id, username, profile, updated_at`,
+      [username, lower, passHash, JSON.stringify(guestProfile)]
+    );
+    const row = result.rows[0];
+    const token = signAuthToken(row.id, row.username);
+    return res.json({ ok: true, token, username: row.username, profile: row.profile || {}, updatedAt: row.updated_at });
+  } catch (err) {
+    if (err && err.code === '23505') {
+      return res.status(409).json({ error: 'That username is already taken. Try logging in!' });
+    }
+    console.error('[DB] Register error:', err.message);
+    return res.status(500).json({ error: 'Could not create account. Please try again.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  if (!dbPool || !dbReady) return res.status(503).json({ error: 'Cloud accounts not connected yet.' });
+  const username = cleanAccountUsername(req.body?.username);
+  const password = String(req.body?.password || '');
+  if (!username || !password) return res.status(400).json({ error: 'Enter username and password.' });
+
+  try {
+    const result = await dbPool.query(
+      `SELECT id, username, pass_hash, profile, updated_at FROM laser_accounts WHERE username_lower = $1`,
+      [username.toLowerCase()]
+    );
+    const row = result.rows[0];
+    if (!row || !verifyPassword(password, row.pass_hash)) {
+      return res.status(401).json({ error: 'Invalid username or password.' });
+    }
+    const token = signAuthToken(row.id, row.username);
+    return res.json({ ok: true, token, username: row.username, profile: row.profile || {}, updatedAt: row.updated_at });
+  } catch (err) {
+    console.error('[DB] Login error:', err.message);
+    return res.status(500).json({ error: 'Login failed. Please try again.' });
+  }
+});
+
+app.get('/api/auth/me', async (req, res) => {
+  if (!dbPool || !dbReady) return res.status(503).json({ error: 'Cloud accounts not connected yet.' });
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Session expired.' });
+
+  try {
+    const result = await dbPool.query(
+      `SELECT id, username, profile, updated_at FROM laser_accounts WHERE id = $1`,
+      [auth.uid]
+    );
+    const row = result.rows[0];
+    if (!row) return res.status(401).json({ error: 'Account not found.' });
+    return res.json({ ok: true, username: row.username, profile: row.profile || {}, updatedAt: row.updated_at });
+  } catch (err) {
+    console.error('[DB] Me error:', err.message);
+    return res.status(500).json({ error: 'Could not load account.' });
+  }
+});
+
+app.post('/api/auth/sync', async (req, res) => {
+  if (!dbPool || !dbReady) return res.status(503).json({ error: 'Cloud accounts not connected yet.' });
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Session expired.' });
+  const profile = (req.body?.profile && typeof req.body.profile === 'object') ? req.body.profile : null;
+  if (!profile) return res.status(400).json({ error: 'Missing profile payload.' });
+
+  try {
+    const result = await dbPool.query(
+      `UPDATE laser_accounts SET profile = $1::jsonb, updated_at = NOW() WHERE id = $2 RETURNING updated_at`,
+      [JSON.stringify(profile), auth.uid]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Account not found.' });
+    return res.json({ ok: true, updatedAt: result.rows[0].updated_at });
+  } catch (err) {
+    console.error('[DB] Sync error:', err.message);
+    return res.status(500).json({ error: 'Sync failed.' });
+  }
 });
 
 const NEON_COLORS = [
