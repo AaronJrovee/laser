@@ -11551,7 +11551,7 @@
       document.getElementById('online-setup').style.display = 'flex';
       document.getElementById('online-err').textContent = errMsg;
       const badge = document.getElementById('browser-callsign-badge');
-      const chosen = usernameInputEl.value.trim();
+      const chosen = (usernameInput ? usernameInput.value : (localStorage.getItem('laser_username') || '')).trim();
       if (badge) badge.textContent = chosen ? `USERNAME: ${chosen}` : '';
       requestLobbyListUpdate(true);
     }
@@ -12097,10 +12097,6 @@
       if (pendingPrivateLobbyId) {
         connectOnlineWithAction('joinLobbyById', { lobbyId: pendingPrivateLobbyId, code });
       } else {
-        connectOnlineWithAction('joinPrivateLobby', { code });
-      }
-    });
-
     // =========================================================
     // MAIN GAME LOOP
     // =========================================================
@@ -12108,6 +12104,7 @@
     let netSyncTimer = 0;
     let animFrameId = null;
     let isUnloading = false;
+    const crosshairEl = document.getElementById('crosshair');
 
     function cleanShutdown() {
       if (isUnloading) return;
