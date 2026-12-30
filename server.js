@@ -292,6 +292,61 @@ app.post('/api/auth/sync', async (req, res) => {
   }
 });
 
+app.post('/api/auth/update', async (req, res) => {
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: dbLastError ? `DB error: ${dbLastError}` : 'Cloud accounts not connected yet.' });
+  }
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Session expired.' });
+
+  const newUsernameRaw = req.body?.newUsername;
+  const currentPassword = req.body?.currentPassword;
+  const newPassword = req.body?.newPassword;
+
+  try {
+    const curRes = await dbPool.query(
+      `SELECT id, username, pass_hash FROM laser_accounts WHERE id = $1`,
+      [auth.uid]
+    );
+    const row = curRes.rows[0];
+    if (!row) return res.status(404).json({ error: 'Account not found.' });
+
+    let updatedUsername = row.username;
+    let updatedPassHash = row.pass_hash;
+
+    if (typeof newUsernameRaw === 'string' && newUsernameRaw.trim().length > 0) {
+      const cleaned = cleanAccountUsername(newUsernameRaw);
+      if (cleaned.length < 2) return res.status(400).json({ error: 'Username must be at least 2 characters.' });
+      updatedUsername = cleaned;
+    }
+
+    if (typeof newPassword === 'string' && newPassword.length > 0) {
+      if (newPassword.length < 4) return res.status(400).json({ error: 'New password must be at least 4 characters.' });
+      if (!verifyPassword(String(currentPassword || ''), row.pass_hash)) {
+        return res.status(401).json({ error: 'Current password is incorrect.' });
+      }
+      updatedPassHash = hashPassword(newPassword);
+    }
+
+    const upd = await dbPool.query(
+      `UPDATE laser_accounts
+       SET username = $1, username_lower = $2, pass_hash = $3, updated_at = NOW()
+       WHERE id = $4
+       RETURNING id, username`,
+      [updatedUsername, updatedUsername.toLowerCase(), updatedPassHash, row.id]
+    );
+    const saved = upd.rows[0];
+    const freshToken = signAuthToken(saved.id, saved.username);
+    return res.json({ ok: true, token: freshToken, username: saved.username });
+  } catch (err) {
+    if (err && err.code === '23505') {
+      return res.status(409).json({ error: 'That username is already taken.' });
+    }
+    console.error('[DB] Update error:', err.message);
+    return res.status(500).json({ error: 'Could not update account.' });
+  }
+});
+
 const NEON_COLORS = [
   '#00ffff', '#ff00ff', '#39ff14', '#ff6600', '#0088ff',
   '#ffff00', '#ff0055', '#aa00ff', '#00ffaa', '#ff3399'

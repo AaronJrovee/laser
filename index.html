@@ -2711,6 +2711,48 @@
       text-align: center;
       letter-spacing: 0.6px;
     }
+    .acct-section {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(100, 160, 220, 0.22);
+      text-align: left;
+    }
+    .acct-section-lbl {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: #7ea8cc;
+      margin-bottom: 6px;
+    }
+    .acct-inline-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .acct-inline-row .acct-field { margin-bottom: 0; flex: 1; min-width: 0; }
+    #btn-welcome-login {
+      position: fixed;
+      top: 18px;
+      right: 20px;
+      z-index: 230;
+      padding: 8px 16px;
+      border-radius: 10px;
+      background: rgba(10, 20, 38, 0.88);
+      border: 1.5px solid rgba(0, 212, 255, 0.65);
+      color: #ccf4ff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    #btn-welcome-login:hover {
+      border-color: #00ffff;
+      box-shadow: 0 0 18px rgba(0, 255, 255, 0.38);
+      color: #ffffff;
+    }
     @media (max-width: 780px), (max-height: 520px) {
       #btn-open-account {
         left: 10px;
@@ -2726,6 +2768,7 @@
 
   <!-- FIRST-TIME WELCOME ONBOARDING SCREEN (SHOWN WHEN NO USERNAME SAVED) -->
   <div id="welcome-overlay">
+    <button id="btn-welcome-login" type="button">LOG IN</button>
     <div id="welcome-card">
       <div class="welcome-dots" id="welcome-dots">
         <span class="welcome-dot active"></span>
@@ -2742,7 +2785,7 @@
         <p class="welcome-sub">Step into a fast-paced 3D neon laser-tag arena. First, pick your username so other players see your name in lobbies, chat, and on the victory stage.</p>
         <input id="welcome-name-input" type="text" maxlength="16" placeholder="ENTER USERNAME" autocomplete="off" />
         <div id="welcome-name-err"></div>
-        <p style="font-size:12px; color:#7ea3c7; margin:0;">You can change your username anytime on the title screen.</p>
+        <p style="font-size:12px; color:#7ea3c7; margin:0;">You can change your username anytime from the Account button in the bottom-left.</p>
       </div>
 
       <!-- STEP 2: GAME SUMMARY & CORE MECHANICS -->
@@ -2850,21 +2893,25 @@
       <div id="menu-tagline">NEON ARENA FPS</div>
     </div>
     <div id="menu-bottom-center">
-      <div id="username-wrap" style="margin-bottom:10px;">
-        <label for="username-input">USERNAME</label>
-        <input id="username-input" type="text" maxlength="16" placeholder="ENTER USERNAME" autocomplete="off" />
-      </div>
+      <input id="username-input" type="hidden" maxlength="16" value="" />
       <button class="menu-btn" id="btn-online">PLAY</button>
       <div id="status-msg"></div>
     </div>
     <button id="btn-open-account"><span class="acct-dot"></span><span id="acct-btn-label">ACCOUNT (GUEST)</span></button>
   </div>
 
-  <!-- CLOUD ACCOUNT MODAL (CREATE ACCOUNT / LOG IN / MULTI-DEVICE SYNC) -->
+  <!-- CLOUD ACCOUNT MODAL (CREATE ACCOUNT / LOG IN / EDIT / MULTI-DEVICE SYNC) -->
   <div id="account-modal">
-    <div class="acct-card">
-      <div class="acct-title">CLOUD ACCOUNT</div>
+    <div class="acct-card" style="max-height:92vh; overflow-y:auto;">
+      <div class="acct-title">ACCOUNT</div>
       <div id="acct-signed-out-view">
+        <div class="acct-section" style="margin-top:0; padding-top:0; border-top:none; margin-bottom:14px;">
+          <div class="acct-section-lbl">GUEST USERNAME (NO PASSWORD)</div>
+          <div class="acct-inline-row">
+            <input id="acct-guest-name-input" class="acct-field" type="text" maxlength="16" placeholder="GUEST USERNAME" autocomplete="off" />
+            <button class="menu-btn" id="btn-acct-save-guest" type="button" style="font-size:11px; padding:8px 14px; white-space:nowrap;">SAVE</button>
+          </div>
+        </div>
         <div class="acct-tabs">
           <button class="acct-tab active" id="acct-tab-login" type="button">LOG IN</button>
           <button class="acct-tab" id="acct-tab-register" type="button">CREATE ACCOUNT</button>
@@ -2878,11 +2925,26 @@
       </div>
       <div id="acct-signed-in-view" style="display:none; text-align:center;">
         <div style="font-size:12px; color:#8fb2d4; letter-spacing:1.4px; margin-bottom:4px;">SIGNED IN AS</div>
-        <div id="acct-signed-name" style="font-family:'Orbitron',sans-serif; font-size:20px; font-weight:900; color:#39ff88; letter-spacing:2px; margin-bottom:10px;"></div>
-        <div id="acct-sync-meta" style="font-size:12px; color:#8ccae8; margin-bottom:14px;">Multi-device cloud sync is active.</div>
+        <div id="acct-signed-name" style="font-family:'Orbitron',sans-serif; font-size:20px; font-weight:900; color:#39ff88; letter-spacing:2px; margin-bottom:8px;"></div>
+        <div id="acct-sync-meta" style="font-size:12px; color:#8ccae8; margin-bottom:12px;">Multi-device cloud sync is active.</div>
         <div style="display:flex; gap:10px;">
           <button class="menu-btn" id="btn-acct-sync-now" style="flex:1; font-size:12px; padding:10px 12px;">SYNC NOW</button>
           <button class="menu-btn leave" id="btn-acct-logout" style="flex:1; font-size:12px; padding:10px 12px;">LOG OUT</button>
+        </div>
+        <div class="acct-section">
+          <div class="acct-section-lbl">CHANGE USERNAME</div>
+          <div class="acct-inline-row">
+            <input id="acct-edit-user-input" class="acct-field" type="text" maxlength="16" placeholder="NEW USERNAME" autocomplete="username" />
+            <button class="menu-btn" id="btn-acct-save-user" type="button" style="font-size:11px; padding:8px 14px; white-space:nowrap;">SAVE</button>
+          </div>
+        </div>
+        <div class="acct-section">
+          <div class="acct-section-lbl">CHANGE PASSWORD</div>
+          <input id="acct-cur-pass-input" class="acct-field" type="password" maxlength="64" placeholder="CURRENT PASSWORD" autocomplete="current-password" />
+          <div class="acct-inline-row">
+            <input id="acct-new-pass-input" class="acct-field" type="password" maxlength="64" placeholder="NEW PASSWORD (MIN 4)" autocomplete="new-password" />
+            <button class="menu-btn" id="btn-acct-save-pass" type="button" style="font-size:11px; padding:8px 14px; white-space:nowrap;">UPDATE</button>
+          </div>
         </div>
       </div>
       <div class="acct-status" id="acct-status-msg"></div>
@@ -6953,6 +7015,9 @@
       cancelReload();
       clearBurstTimers();
       mouseDown = false;
+      mobRapidFireOn = false;
+      const mFireBtnKo = document.getElementById('mob-fire-btn');
+      if (mFireBtnKo) { mFireBtnKo.classList.remove('active'); mFireBtnKo.textContent = 'FIRE'; }
       localKOStart = performance.now();
       localKODuration = durationMs;
       muzzleFlashLife = 0;
@@ -8956,6 +9021,7 @@
         nameErr.textContent = '';
         localStorage.setItem('laser_username', cleaned);
         usernameInput.value = cleaned;
+        if (typeof window.refreshAccountUI === 'function') window.refreshAccountUI();
         nameSpans.forEach(s => { s.textContent = cleaned; });
         return true;
       }
@@ -12036,81 +12102,6 @@
     // =========================================================
     // MAIN GAME LOOP
     // =========================================================
-    let lastTime = performance.now();
-    let netSyncTimer = 0;
-    let animFrameId = null;
-    let isUnloading = false;
-    const crosshairEl = document.getElementById('crosshair');
-
-    function cleanShutdown() {
-      if (isUnloading) return;
-      isUnloading = true;
-      isPlaying = false;
-      isPaused = false;
-      inWaitingLobby = false;
-      mouseDown = false;
-      if (animFrameId !== null) { cancelAnimationFrame(animFrameId); animFrameId = null; }
-      clearInterval(lobbyClockInterval); lobbyClockInterval = null;
-      clearInterval(lobbyRefreshTimer); lobbyRefreshTimer = null;
-      try { clearInterval(onlineCountInterval); } catch (_) {}
-      for (const t of offlineRespawnTimers) clearTimeout(t);
-      offlineRespawnTimers.clear();
-      try { SFX.setBooster(false); } catch (_) {}
-      try { MUSIC.stop(); } catch (_) {}
-      if (socket) {
-        try {
-          if (socket.io && socket.io.opts) socket.io.opts.reconnection = false;
-          socket.removeAllListeners();
-          socket.close();
-        } catch (_) {}
-        socket = null;
-      }
-      // Note: Do NOT synchronously call renderer.dispose(), audioCtx.close(), or exitPointerLock()
-      // during pagehide/unload — Chromium's GPU & audio processes reclaim them asynchronously
-      // without stalling the tab close/reload.
-    }
-    window.addEventListener('pagehide', cleanShutdown);
-
-    function animate() {
-      if (isUnloading) return;
-      animFrameId = requestAnimationFrame(animate);
-      const now = performance.now();
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
-
-      const onTitleMenu = !isPlaying && !winnerScreenActive && !inWaitingLobby &&
-        (document.getElementById('menu').style.display !== 'none' || !!previewPoseId);
-      updateOnlineBadgeVisibility();
-
-      if (onTitleMenu && !winnerStage) {
-        buildWinnerStage('#00ffff');
-        gunGroup.visible = false;
-      }
-
-      if ((winnerScreenActive || onTitleMenu) && winnerStage) {
-        if (Math.abs(camera.fov - 75) > 0.1) {
-          camera.fov = 75;
-          camera.updateProjectionMatrix();
-        }
-        adsDown = false;
-        adsAmt = 0;
-        winnerPhase += dt;
-        const p = winnerPhase;
-        const activePose = winnerScreenActive ? winnerActivePoseId : (previewPoseId || PROGRESSION.getEquippedPose());
-        const breath = Math.sin(p * 1.9);
-        const bp = winnerStage.bodyPivot;
-        const hp = winnerStage.headPivot;
-        const aL = winnerStage.armL, aR = winnerStage.armR;
-        const lL = winnerStage.legL, lR = winnerStage.legR;
-
-        bp.position.set(0, 0.85, 0);
-        bp.rotation.set(0, 0, 0);
-        hp.rotation.set(0, 0, 0);
-        aL.rotation.set(0, 0, 0); aR.rotation.set(0, 0, 0);
-        if (aL.userData.forearm) aL.userData.forearm.rotation.set(0, 0, 0);
-        if (aR.userData.forearm) aR.userData.forearm.rotation.set(0, 0, 0);
-        lL.rotation.set(0, 0, 0); lR.rotation.set(0, 0, 0);
-        if (winnerStage.wingL && winnerStage.wingR) {
           winnerStage.wingL.visible = false;
           winnerStage.wingR.visible = false;
         }
@@ -12970,12 +12961,22 @@
 
       function refreshUI() {
         const signedIn = !!(token && accountUser);
+        const guestName = (document.getElementById('username-input')?.value || localStorage.getItem('laser_username') || '').trim();
         if (openBtn) openBtn.classList.toggle('signed-in', signedIn);
-        if (btnLabel) btnLabel.textContent = signedIn ? `ACCOUNT: ${accountUser}` : 'ACCOUNT (GUEST)';
+        if (btnLabel) {
+          btnLabel.textContent = signedIn
+            ? `ACCOUNT: ${accountUser}`
+            : (guestName ? `GUEST: ${guestName}` : 'ACCOUNT (GUEST)');
+        }
         if (outView) outView.style.display = signedIn ? 'none' : 'block';
         if (inView) inView.style.display = signedIn ? 'block' : 'none';
         if (signedNameEl) signedNameEl.textContent = accountUser || '';
+        const guestInp = document.getElementById('acct-guest-name-input');
+        if (guestInp && document.activeElement !== guestInp) guestInp.value = guestName;
+        const editUserInp = document.getElementById('acct-edit-user-input');
+        if (editUserInp && document.activeElement !== editUserInp) editUserInp.value = accountUser || '';
       }
+      window.refreshAccountUI = refreshUI;
 
       function setMode(m) {
         authMode = m === 'register' ? 'register' : 'login';
@@ -13066,6 +13067,10 @@
             await pushSync(false);
           }
           refreshUI();
+          const wOverlay = document.getElementById('welcome-overlay');
+          if (wOverlay && wOverlay.classList.contains('open')) {
+            wOverlay.classList.remove('open');
+          }
           setStatus(authMode === 'register' ? 'Account created & guest progress saved!' : 'Logged in! Progress loaded from cloud.', '#39ff88');
         } catch (_) {
           setStatus('Server unreachable — try again when online.', '#ff5577');
@@ -13085,6 +13090,80 @@
           if (modal) modal.classList.add('open');
         });
       }
+      const welcomeLoginBtn = document.getElementById('btn-welcome-login');
+      if (welcomeLoginBtn) {
+        welcomeLoginBtn.addEventListener('click', () => {
+          initAudio();
+          setMode('login');
+          setStatus('');
+          refreshUI();
+          if (modal) modal.classList.add('open');
+        });
+      }
+      document.getElementById('btn-acct-save-guest')?.addEventListener('click', () => {
+        const inp = document.getElementById('acct-guest-name-input');
+        const cleaned = (inp?.value || '').replace(/[^a-zA-Z0-9_\- ]/g, '').trim().slice(0, 16);
+        if (cleaned.length < 2) { setStatus('Username must be at least 2 characters.', '#ff5577'); return; }
+        localStorage.setItem('laser_username', cleaned);
+        const uEl = document.getElementById('username-input');
+        if (uEl) uEl.value = cleaned;
+        if (inp) inp.value = cleaned;
+        refreshUI();
+        setStatus(`Guest username updated to ${cleaned}!`, '#39ff88');
+      });
+      document.getElementById('btn-acct-save-user')?.addEventListener('click', async () => {
+        if (!token) return;
+        const inp = document.getElementById('acct-edit-user-input');
+        const newU = (inp?.value || '').replace(/[^a-zA-Z0-9_\- ]/g, '').trim().slice(0, 16);
+        if (newU.length < 2) { setStatus('Username must be at least 2 characters.', '#ff5577'); return; }
+        setStatus('Updating username...', '#7ceeff');
+        try {
+          const resp = await fetch('/api/auth/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({ newUsername: newU })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) { setStatus(data.error || 'Could not update username.', '#ff5577'); return; }
+          token = data.token;
+          accountUser = data.username;
+          localStorage.setItem(TOKEN_KEY, token);
+          localStorage.setItem(USER_KEY, accountUser);
+          localStorage.setItem('laser_username', accountUser);
+          const uEl = document.getElementById('username-input');
+          if (uEl) uEl.value = accountUser;
+          refreshUI();
+          scheduleSync();
+          setStatus(`Username changed to ${accountUser}!`, '#39ff88');
+        } catch (_) {
+          setStatus('Server unreachable — try again when online.', '#ff5577');
+        }
+      });
+      document.getElementById('btn-acct-save-pass')?.addEventListener('click', async () => {
+        if (!token) return;
+        const curP = document.getElementById('acct-cur-pass-input')?.value || '';
+        const newP = document.getElementById('acct-new-pass-input')?.value || '';
+        if (!curP) { setStatus('Enter your current password.', '#ff5577'); return; }
+        if (newP.length < 4) { setStatus('New password must be at least 4 characters.', '#ff5577'); return; }
+        setStatus('Updating password...', '#7ceeff');
+        try {
+          const resp = await fetch('/api/auth/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({ currentPassword: curP, newPassword: newP })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) { setStatus(data.error || 'Could not update password.', '#ff5577'); return; }
+          if (data.token) { token = data.token; localStorage.setItem(TOKEN_KEY, token); }
+          const cEl = document.getElementById('acct-cur-pass-input');
+          const nEl = document.getElementById('acct-new-pass-input');
+          if (cEl) cEl.value = '';
+          if (nEl) nEl.value = '';
+          setStatus('Password updated!', '#39ff88');
+        } catch (_) {
+          setStatus('Server unreachable — try again when online.', '#ff5577');
+        }
+      });
       document.getElementById('btn-acct-close')?.addEventListener('click', () => modal?.classList.remove('open'));
       modal?.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
       tabLogin?.addEventListener('click', () => setMode('login'));
