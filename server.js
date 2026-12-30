@@ -28,38 +28,45 @@ const BASE_MAX_HP = 1000;
 const TICK_MS = 83; // ~12 Hz bandwidth-optimized network tick
 
 // =========================================================
-// PRE-COMPRESSED STATIC INDEX.HTML (BROTLI + GZIP + ETAG)
+// PRE-COMPRESSED STATIC ASSETS (BROTLI + GZIP + ETAG)
 // =========================================================
-const indexPath = path.join(__dirname, 'index.html');
-const rawHtml = fs.readFileSync(indexPath);
-const htmlEtag = `"${crypto.createHash('sha1').update(rawHtml).digest('hex').slice(0, 16)}"`;
-const htmlBrotli = zlib.brotliCompressSync(rawHtml, {
-  params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 }
-});
-const htmlGzip = zlib.gzipSync(rawHtml, { level: 9 });
+function mountCompressedAsset(routePaths, fileName, contentType) {
+  const fullPath = path.join(__dirname, fileName);
+  if (!fs.existsSync(fullPath)) return;
+  const raw = fs.readFileSync(fullPath);
+  const etag = `"${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16)}"`;
+  const br = zlib.brotliCompressSync(raw, {
+    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 }
+  });
+  const gz = zlib.gzipSync(raw, { level: 9 });
+
+  app.get(routePaths, (req, res) => {
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+    res.setHeader('Vary', 'Accept-Encoding');
+
+    if (req.headers['if-none-match'] === etag) {
+      return res.status(304).end();
+    }
+    const accept = String(req.headers['accept-encoding'] || '');
+    if (accept.includes('br')) {
+      res.setHeader('Content-Encoding', 'br');
+      return res.send(br);
+    }
+    if (accept.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip');
+      return res.send(gz);
+    }
+    return res.send(raw);
+  });
+}
 
 app.disable('x-powered-by');
-app.get('/', (req, res) => {
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('ETag', htmlEtag);
-  res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
-  res.setHeader('Vary', 'Accept-Encoding');
-
-  if (req.headers['if-none-match'] === htmlEtag) {
-    return res.status(304).end();
-  }
-
-  const accept = String(req.headers['accept-encoding'] || '');
-  if (accept.includes('br')) {
-    res.setHeader('Content-Encoding', 'br');
-    return res.send(htmlBrotli);
-  }
-  if (accept.includes('gzip')) {
-    res.setHeader('Content-Encoding', 'gzip');
-    return res.send(htmlGzip);
-  }
-  return res.send(rawHtml);
-});
+mountCompressedAsset(['/', '/index.html'], 'index.html', 'text/html; charset=utf-8');
+mountCompressedAsset('/styles.css', 'styles.css', 'text/css; charset=utf-8');
+mountCompressedAsset('/game-content.js', 'game-content.js', 'application/javascript; charset=utf-8');
+mountCompressedAsset('/game.js', 'game.js', 'application/javascript; charset=utf-8');
 
 const faviconPath = path.join(__dirname, 'favicon.png');
 const faviconBuf = fs.existsSync(faviconPath) ? fs.readFileSync(faviconPath) : null;
