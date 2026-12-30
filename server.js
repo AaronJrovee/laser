@@ -85,6 +85,8 @@ const AUTH_SECRET = process.env.AUTH_SECRET || crypto
 
 let dbPool = null;
 let dbReady = false;
+let dbInitPromise = null;
+let dbLastError = !DATABASE_URL ? 'DATABASE_URL env var not set' : (!PgPool ? 'pg package not installed (push package.json)' : '');
 
 if (DATABASE_URL && PgPool) {
   const isLocalDb = DATABASE_URL.includes('localhost') || DATABASE_URL.includes('127.0.0.1');
@@ -92,26 +94,45 @@ if (DATABASE_URL && PgPool) {
     connectionString: DATABASE_URL,
     ssl: isLocalDb ? false : { rejectUnauthorized: false },
     max: 5,
-    idleTimeoutMillis: 30000
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000
   });
-  dbPool.on('error', (err) => console.error('[DB] Pool error:', err.message));
-  dbPool.query(`
-    CREATE TABLE IF NOT EXISTS laser_accounts (
-      id SERIAL PRIMARY KEY,
-      username TEXT NOT NULL,
-      username_lower TEXT UNIQUE NOT NULL,
-      pass_hash TEXT NOT NULL,
-      profile JSONB NOT NULL DEFAULT '{}'::jsonb,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `).then(() => {
-    dbReady = true;
-    console.log('[DB] Cloud accounts ready (laser_accounts table verified)');
-  }).catch((err) => {
-    console.error('[DB] Init failed:', err.message);
+  dbPool.on('error', (err) => {
+    dbLastError = err.message;
+    console.error('[DB] Pool error:', err.message);
   });
 }
+
+async function ensureDbReady() {
+  if (dbReady) return true;
+  if (!dbPool) return false;
+  if (!dbInitPromise) {
+    dbInitPromise = dbPool.query(`
+      CREATE TABLE IF NOT EXISTS laser_accounts (
+        id SERIAL PRIMARY KEY,
+        username TEXT NOT NULL,
+        username_lower TEXT UNIQUE NOT NULL,
+        pass_hash TEXT NOT NULL,
+        profile JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `).then(() => {
+      dbReady = true;
+      dbLastError = '';
+      console.log('[DB] Cloud accounts ready (laser_accounts table verified)');
+      return true;
+    }).catch((err) => {
+      dbLastError = err.code ? `${err.code}: ${err.message}` : err.message;
+      console.error('[DB] Init failed:', dbLastError);
+      dbInitPromise = null;
+      return false;
+    });
+  }
+  return dbInitPromise;
+}
+
+if (dbPool) ensureDbReady();
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -166,12 +187,15 @@ function cleanAccountUsername(raw) {
   return String(raw || '').replace(/[^a-zA-Z0-9_\- ]/g, '').trim().slice(0, 16);
 }
 
-app.get('/api/auth/status', (req, res) => {
-  res.json({ enabled: !!(dbPool && dbReady) });
+app.get('/api/auth/status', async (req, res) => {
+  const ok = await ensureDbReady();
+  res.json({ enabled: ok, reason: ok ? '' : dbLastError });
 });
 
 app.post('/api/auth/register', async (req, res) => {
-  if (!dbPool || !dbReady) return res.status(503).json({ error: 'Cloud accounts not connected yet.' });
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: dbLastError ? `DB error: ${dbLastError}` : 'Cloud accounts not connected yet.' });
+  }
   const username = cleanAccountUsername(req.body?.username);
   const password = String(req.body?.password || '');
   const guestProfile = (req.body?.guestProfile && typeof req.body.guestProfile === 'object') ? req.body.guestProfile : {};
@@ -201,7 +225,9 @@ app.post('/api/auth/register', async (req, res) => {
 });
 
 app.post('/api/auth/login', async (req, res) => {
-  if (!dbPool || !dbReady) return res.status(503).json({ error: 'Cloud accounts not connected yet.' });
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: dbLastError ? `DB error: ${dbLastError}` : 'Cloud accounts not connected yet.' });
+  }
   const username = cleanAccountUsername(req.body?.username);
   const password = String(req.body?.password || '');
   if (!username || !password) return res.status(400).json({ error: 'Enter username and password.' });
@@ -224,7 +250,9 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 app.get('/api/auth/me', async (req, res) => {
-  if (!dbPool || !dbReady) return res.status(503).json({ error: 'Cloud accounts not connected yet.' });
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: dbLastError ? `DB error: ${dbLastError}` : 'Cloud accounts not connected yet.' });
+  }
   const auth = getBearerUser(req);
   if (!auth) return res.status(401).json({ error: 'Session expired.' });
 
@@ -243,7 +271,9 @@ app.get('/api/auth/me', async (req, res) => {
 });
 
 app.post('/api/auth/sync', async (req, res) => {
-  if (!dbPool || !dbReady) return res.status(503).json({ error: 'Cloud accounts not connected yet.' });
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: dbLastError ? `DB error: ${dbLastError}` : 'Cloud accounts not connected yet.' });
+  }
   const auth = getBearerUser(req);
   if (!auth) return res.status(401).json({ error: 'Session expired.' });
   const profile = (req.body?.profile && typeof req.body.profile === 'object') ? req.body.profile : null;
