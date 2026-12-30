@@ -3053,5 +3053,5 @@ process.on('SIGTERM', gracefulServerShutdown);
 process.on('SIGINT', gracefulServerShutdown);
 
 server.listen(PORT, () => {
-  console.log(`LASER server running on port ${PORT} (HTML: ${rawHtml.length}B raw -> ${htmlBrotli.length}B br / ${htmlGzip.length}B gzip)`);
+  console.log(`LASER server running on port ${PORT}`);
 });
