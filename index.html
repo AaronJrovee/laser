@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LASER</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="shortcut icon" type="image/png" href="favicon.png" />
+  <link rel="apple-touch-icon" href="favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -6023,6 +6026,47 @@
           if (tmin > 0.05) closest = tmin;
         }
       }
+      // Also occlude rays against staircases / ramps (RAMPS) so players under or behind stairs are properly hidden
+      for (let i = 0, n = RAMPS.length; i < n; i++) {
+        const r = RAMPS[i];
+        let t1 = (r.minX - ox) * invX;
+        let t2 = (r.maxX - ox) * invX;
+        let tmin = t1 < t2 ? t1 : t2;
+        let tmax = t1 > t2 ? t1 : t2;
+        if (tmax < 0.05 || tmin >= closest) continue;
+
+        t1 = (r.minZ - oz) * invZ;
+        t2 = (r.maxZ - oz) * invZ;
+        const tzmin = t1 < t2 ? t1 : t2;
+        const tzmax = t1 > t2 ? t1 : t2;
+        if (tzmin > tmin) tmin = tzmin;
+        if (tzmax < tmax) tmax = tzmax;
+        if (tmax < 0.05 || tmin > tmax || tmin >= closest) continue;
+
+        const tEnter = tmin > 0.05 ? tmin : 0.05;
+        const tExit = tmax < closest ? tmax : closest;
+        const span = r.endVal - r.startVal;
+        if (Math.abs(span) < 1e-5) continue;
+        const slopeRate = (r.endY - r.startY) / span;
+        const oCoord = r.axis === 'z' ? oz : ox;
+        const dCoord = r.axis === 'z' ? dz : dx;
+        // f(t) = rayY(t) - rampTopY(t) = f0 + fSlope * t; stair slab occupies [-0.65, 0.08]
+        const f0 = oy - (r.startY + (oCoord - r.startVal) * slopeRate);
+        const fSlope = dy - dCoord * slopeRate;
+        const lo = -0.65, hi = 0.08;
+        if (Math.abs(fSlope) < 1e-7) {
+          if (f0 >= lo && f0 <= hi) closest = tEnter;
+        } else {
+          let ta = (lo - f0) / fSlope;
+          let tb = (hi - f0) / fSlope;
+          if (ta > tb) { const tmp = ta; ta = tb; tb = tmp; }
+          const hitEnter = ta > tEnter ? ta : tEnter;
+          const hitExit = tb < tExit ? tb : tExit;
+          if (hitEnter <= hitExit && hitEnter < closest) {
+            closest = hitEnter;
+          }
+        }
+      }
       return closest;
     }
 
@@ -6456,8 +6500,9 @@
         return false;
       }
 
-      // Fast AABB line-of-sight against world geometry (head, chest, lower torso)
-      const offsets = [2.08, 1.42, 0.90];
+      // Fast AABB + stair-slab line-of-sight against world geometry (strictly inside actual body height)
+      const isCrouched = !!(ent.data.crouching || ent.crouchAmt > 0.35);
+      const offsets = isCrouched ? [1.36, 0.95, 0.58] : [1.92, 1.32, 0.78];
       const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
       for (let i = 0; i < 3; i++) {
         const dx = gx - cx;

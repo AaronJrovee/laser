@@ -58,6 +58,19 @@ app.get('/', (req, res) => {
   return res.send(rawHtml);
 });
 
+const faviconPath = path.join(__dirname, 'favicon.png');
+const faviconBuf = fs.existsSync(faviconPath) ? fs.readFileSync(faviconPath) : null;
+const faviconEtag = faviconBuf ? `"${crypto.createHash('sha1').update(faviconBuf).digest('hex').slice(0, 16)}"` : null;
+
+app.get(['/favicon.png', '/favicon.ico'], (req, res) => {
+  if (!faviconBuf) return res.status(404).end();
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('ETag', faviconEtag);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  if (req.headers['if-none-match'] === faviconEtag) return res.status(304).end();
+  return res.send(faviconBuf);
+});
+
 const NEON_COLORS = [
   '#00ffff', '#ff00ff', '#39ff14', '#ff6600', '#0088ff',
   '#ffff00', '#ff0055', '#aa00ff', '#00ffaa', '#ff3399'
