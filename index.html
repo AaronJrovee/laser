@@ -3134,6 +3134,15 @@
 
   <script>
   (() => {
+    window.addEventListener('error', (ev) => {
+      try {
+        const st = document.getElementById('status-msg');
+        if (st && !st.textContent && ev && ev.message) {
+          st.style.color = '#ff5577';
+          st.textContent = `ERR: ${ev.message}`;
+        }
+      } catch (_) {}
+    });
     // =========================================================
     // 10 WEAPONS (DIFFERENT RANGES, DAMAGE, RELOAD & SHOTS PER FIRE)
     // =========================================================
@@ -4614,7 +4623,26 @@
     let mobLbMaxRows = 4;
 
     const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 240);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    let renderer = null;
+    const rendererTries = [
+      { antialias: true, powerPreference: 'high-performance' },
+      { antialias: false, powerPreference: 'default' },
+      { antialias: false, failIfMajorPerformanceCaveat: false }
+    ];
+    for (const opts of rendererTries) {
+      try {
+        renderer = new THREE.WebGLRenderer(opts);
+        break;
+      } catch (_) {}
+    }
+    if (!renderer) {
+      const st = document.getElementById('status-msg');
+      if (st) {
+        st.style.color = '#ff5577';
+        st.textContent = 'WebGL failed to start in this browser — restart Chrome or enable Hardware Acceleration in chrome://settings/system.';
+      }
+      return;
+    }
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(IS_MOBILE ? Math.min(window.devicePixelRatio || 1, 3) : Math.min(window.devicePixelRatio || 1, 1.5));
     document.body.appendChild(renderer.domElement);
