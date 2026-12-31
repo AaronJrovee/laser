@@ -1255,26 +1255,38 @@
       transition: border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
     }
     #hp-container.immune {
-      border-color: rgba(140, 245, 255, 0.92);
-      box-shadow: 0 0 18px rgba(100, 230, 255, 0.48);
-      opacity: 0.76;
+      border-color: #7cf6ff;
+      box-shadow: 0 0 22px rgba(0, 240, 255, 0.78), inset 0 0 12px rgba(124, 246, 255, 0.35);
+      animation: immuneBarPulse 0.9s ease-in-out infinite alternate;
+    }
+    #hp-container.immune #hp-label {
+      color: #9bfaff;
+      text-shadow: 0 0 10px rgba(0, 240, 255, 0.85);
+    }
+    #hp-container.immune #hp-fill {
+      background: linear-gradient(90deg, #00b8ff, #8cfaff, #ffffff);
+      box-shadow: 0 0 16px #66f4ff;
+    }
+    @keyframes immuneBarPulse {
+      from { box-shadow: 0 0 14px rgba(0, 230, 255, 0.55), inset 0 0 8px rgba(124, 246, 255, 0.25); }
+      to   { box-shadow: 0 0 28px rgba(120, 250, 255, 0.95), inset 0 0 16px rgba(180, 252, 255, 0.5); }
     }
     #immune-pill {
       display: none;
-      margin-top: 5px;
-      padding: 2px 6px;
-      border-radius: 4px;
-      background: rgba(110, 235, 255, 0.18);
-      border: 1px solid rgba(140, 245, 255, 0.68);
-      color: #ccf9ff;
+      position: absolute;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 22, 36, 0.35);
+      color: #ffffff;
       font-family: 'Orbitron', sans-serif;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 1.8px;
-      text-align: center;
-      text-shadow: 0 0 8px rgba(120, 240, 255, 0.85);
+      font-size: 10.5px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-shadow: 0 0 10px #00ffff, 0 0 18px #ffffff, 0 1px 2px rgba(0, 0, 0, 0.95);
+      pointer-events: none;
     }
-    #immune-pill.active { display: block; }
+    #immune-pill.active { display: flex; }
     #hp-label {
       display: flex; justify-content: space-between;
       font-family: 'Orbitron', sans-serif;
@@ -1282,6 +1294,7 @@
       margin-bottom: 4px; letter-spacing: 1.5px;
     }
     #hp-track {
+      position: relative;
       width: 100%; height: 18px;
       background: #14281a; border-radius: 3px; overflow: hidden;
     }

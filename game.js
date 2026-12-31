@@ -1888,17 +1888,39 @@
       hpCtx.fillText(data.name, w / 2, 26);
       hpCtx.shadowBlur = 0;
 
-      // Bold neon HP bar underneath
+      // Bold neon HP bar underneath (glowing cyan IMMUNE overlay while spawn-protected)
+      const isImm = isEntityImmune(data);
       hpCtx.fillStyle = 'rgba(0, 0, 0, 0.85)';
       hpCtx.fillRect(18, 54, w - 36, 22);
 
       const pct = Math.max(0, Math.min(1, data.hp / (data.maxHp || 100)));
-      hpCtx.fillStyle = data.color;
-      hpCtx.fillRect(22, 58, (w - 44) * pct, 14);
+      if (isImm) {
+        const grad = hpCtx.createLinearGradient(22, 58, w - 22, 58);
+        grad.addColorStop(0, '#00b8ff');
+        grad.addColorStop(0.5, '#8cfaff');
+        grad.addColorStop(1, '#ffffff');
+        hpCtx.fillStyle = grad;
+        hpCtx.shadowColor = '#00f0ff';
+        hpCtx.shadowBlur = 12;
+        hpCtx.fillRect(22, 58, (w - 44) * pct, 14);
+        hpCtx.strokeStyle = '#9bfaff';
+        hpCtx.lineWidth = 3;
+        hpCtx.strokeRect(18, 54, w - 36, 22);
+        hpCtx.shadowBlur = 10;
+        hpCtx.fillStyle = '#021622';
+        hpCtx.font = '900 14px Orbitron, Rajdhani, sans-serif';
+        hpCtx.textAlign = 'center';
+        hpCtx.textBaseline = 'middle';
+        hpCtx.fillText('IMMUNE', w / 2, 65.5);
+        hpCtx.shadowBlur = 0;
+      } else {
+        hpCtx.fillStyle = data.color;
+        hpCtx.fillRect(22, 58, (w - 44) * pct, 14);
 
-      hpCtx.strokeStyle = data.color;
-      hpCtx.lineWidth = 3;
-      hpCtx.strokeRect(18, 54, w - 36, 22);
+        hpCtx.strokeStyle = data.color;
+        hpCtx.lineWidth = 3;
+        hpCtx.strokeRect(18, 54, w - 36, 22);
+      }
 
       // Equipped weapon badge & label underneath HP bar
       const wDef = WEAPONS[data.weaponIdx || 0] || WEAPONS[0];
@@ -7836,15 +7858,19 @@
             e.upperGroup.position.y = -e.crouchAmt * 0.56;
             e.upperGroup.scale.y = 1 - e.crouchAmt * 0.14;
 
-            // Simple transparency immunity visual for spawned/respawned players & bots
+            // Simple transparency immunity visual + glowing overhead HP bar badge
             const entImmune = isEntityImmune(e.data, now);
             if (entImmune) {
               const immAlpha = 0.34 + Math.sin(now * 0.015) * 0.07;
               for (const m of e.materials) m.opacity = immAlpha;
-              e._wasImmuneVis = true;
+              if (!e._wasImmuneVis) {
+                e._wasImmuneVis = true;
+                drawEntityHP(e);
+              }
             } else if (e._wasImmuneVis) {
               for (const m of e.materials) m.opacity = 1;
               e._wasImmuneVis = false;
+              drawEntityHP(e);
             }
 
             // Keep remote/bot 3D carried weapon synchronized
