@@ -2179,6 +2179,12 @@
       SFX.setBooster(0);
     }
 
+    const SPAWN_IMMUNITY_MS = 3000;
+    function isEntityImmune(data, nowMs = performance.now()) {
+      if (!data) return false;
+      return !!data.immune || nowMs < (data.immuneUntil || 0);
+    }
+
     function endLocalKO() {
       localPlayer.dead = false;
       if (isPlaying) MUSIC.setMode('combat');
@@ -3103,7 +3109,11 @@
     let hitBannerTimer = null;
     function showHitText(dmg) {
       const el = document.getElementById('hit-banner');
-      el.textContent = dmg ? `HIT! -${dmg}` : 'HIT!';
+      if (typeof dmg === 'string') {
+        el.textContent = dmg;
+      } else {
+        el.textContent = dmg ? `HIT! -${dmg}` : 'HIT!';
+      }
       el.style.opacity = 1;
       el.style.transform = 'translate(-50%, -50%) scale(1.16)';
       clearTimeout(hitBannerTimer);
@@ -3626,6 +3636,11 @@
             PROGRESSION.record('baseDmg', dmg);
           } else {
             const { entityId, part } = ud;
+            const targetEnt = entities[entityId];
+            if (targetEnt && isEntityImmune(targetEnt.data)) {
+              showHitText('IMMUNE');
+              spawnSparkBurst(hit.point.x, hit.point.y, hit.point.z, '#88eeff', 6, 2.4, 4.0, 0.055, 0.22, 0.6);
+            } else {
             const isHead = part === 'head';
             const dmg = Math.round(w.damage * (isHead ? w.headMult : 1));
             const kb = { x: dir.x * w.knockback, y: 0.25 * w.knockback, z: dir.z * w.knockback };
@@ -3657,6 +3672,7 @@
               }
             } else {
               applyOfflineDamage(localPlayer, entities[entityId].data, dmg, isHead, kb);
+            }
             }
           }
         }
@@ -3703,6 +3719,7 @@
       }
 
       localPlayer.lastShot = now;
+      localPlayer.immuneUntil = 0; // Shooting immediately cancels spawn immunity
       fireSingleVolley(w);
 
       // Sequential burst shots (e.g. Triple Pulse fires 3 rapid shots per pull)
@@ -4090,7 +4107,7 @@
     }
 
     function takeLocalDamage(dmg, knockback, isFall = false, isHead = false) {
-      if (localPlayer.dead) return;
+      if (localPlayer.dead || performance.now() < (localPlayer.immuneUntil || 0)) return;
       localPlayer.hp = Math.max(0, localPlayer.hp - dmg);
       localPlayer.lastDamagedAt = performance.now();
       localPlayer.healAccum = 0;
@@ -4693,6 +4710,7 @@
       localPlayer.rollCooldown = 0;
       localPlayer.lastDamagedAt = 0;
       localPlayer.healAccum = 0;
+      localPlayer.immuneUntil = performance.now() + SPAWN_IMMUNITY_MS;
       resetEndCountdown();
       suddenDeathActive = false;
       const roundDurMs = gameMode === 'base_defense' ? BASE_ROUND_DURATION_MS : ROUND_DURATION_MS;
@@ -4733,6 +4751,7 @@
           yaw: gameMode === 'base_defense' ? (botTeam === 0 ? Math.PI : 0) : Math.atan2(-spawn.x, -spawn.z),
           hp: 100, maxHp: 100,
           score: 0, kos: 0, deaths: 0, dead: false,
+          immuneUntil: performance.now() + SPAWN_IMMUNITY_MS,
           lastDamagedAt: 0, healAccum: 0,
           weaponIdx: 0,
           inventory: [0],
@@ -4896,7 +4915,7 @@
     }
 
     function applyOfflineDamage(attacker, victim, dmg, headshot, knockback) {
-      if (victim.dead) return;
+      if (victim.dead || isEntityImmune(victim)) return;
       if (currentGameMode === 'base_defense' && attacker && attacker.team === victim.team) return;
       victim.hp = Math.max(0, victim.hp - dmg);
       victim.lastDamagedAt = performance.now();
@@ -4996,6 +5015,7 @@
         }
         victim.x = sp.x; victim.y = sp.y; victim.z = sp.z;
         victim.hp = victim.maxHp; victim.dead = false;
+        victim.immuneUntil = performance.now() + SPAWN_IMMUNITY_MS;
         victim.weaponIdx = 0;
         victim.inventory = [0, 7];
         if (victim.id === localPlayer.id) {
@@ -5807,13 +5827,15 @@
           if ((wantBaseFocus || nnShoot > 0.40 || (aiShouldDefend && bestEnemy)) && now - (bot.lastShot || 0) > fireCd) {
             if (wantBaseFocus && ebPt) {
               bot.lastShot = now;
+              bot.immuneUntil = 0;
               const bOrg = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
               spawnLaserBeam(bOrg, ebPt, bot.color);
               spawnWorldMuzzleFlash(bOrg, bot.color);
               const baseDmg = Math.min(48, Math.round((aiW.damage || 18) * (1.05 + lvlFactor * 0.45)));
               applyOfflineBaseDamage(bot, 1 - bot.team, baseDmg);
-            } else if (bestEnemy) {
+            } else if (bestEnemy && !isEntityImmune(bestEnemy, now)) {
               bot.lastShot = now;
+              bot.immuneUntil = 0;
               const bOrg = new THREE.Vector3(bot.x, bot.y + 1.4, bot.z);
               const acc = bestEnemyDist < 16 ? (0.36 + lvlFactor * 0.42) : (0.18 + lvlFactor * 0.34);
               const hit = Math.random() < acc;
@@ -6271,6 +6293,7 @@
 
         if (prioritizeBase && aimAligned && now - bot.lastShot > baseShotCd) {
           bot.lastShot = now;
+          bot.immuneUntil = 0;
           const beamCnt = Math.min(5, activeW.pellets || activeW.burst || 1);
           for (let bi = 0; bi < beamCnt; bi++) {
             const sp = beamCnt > 1 ? 0.55 : 0.1;
@@ -6280,8 +6303,9 @@
           spawnWorldMuzzleFlash(botOrigin, bot.color);
           const wBaseDmg = Math.min(55, Math.round((activeW.damage || 18) * (activeW.pellets ? Math.min(3.2, activeW.pellets * 0.55) : (activeW.burst ? 1.8 : 1.15))));
           applyOfflineBaseDamage(bot, enemyTeam, Math.max(14, wBaseDmg));
-        } else if (bestTarget && aimAligned && bestD <= activeW.range + 1.5 && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > playerShotCd) {
+        } else if (bestTarget && !isEntityImmune(bestTarget, now) && aimAligned && bestD <= activeW.range + 1.5 && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > playerShotCd) {
           bot.lastShot = now;
+          bot.immuneUntil = 0;
           if (isMeleeBot) {
             // Neon Knife melee slash!
             spawnSparkBurst(bestTarget.x, bestTarget.y + 1.1, bestTarget.z, bot.color, 10, 3.2, 6.0, 0.08, 0.25, 1.0);
@@ -6627,6 +6651,7 @@
         localPlayer.rollCooldown = 0;
         localPlayer.lastDamagedAt = 0;
         localPlayer.healAccum = 0;
+        localPlayer.immuneUntil = performance.now() + SPAWN_IMMUNITY_MS;
         resetEndCountdown();
         suddenDeathActive = false;
         roundRemainingMs = data.roundRemainingMs || ROUND_DURATION_MS;
@@ -6798,7 +6823,10 @@
           d.y = view.getInt16(off + 3, true) / 20;
           d.z = view.getInt16(off + 5, true) / 20;
           d.yaw = view.getInt16(off + 7, true) / 100;
-          d.crouching = !!(view.getUint8(off + 9) & 1);
+          const flags = view.getUint8(off + 9);
+          d.crouching = !!(flags & 1);
+          d.immune = !!(flags & 2);
+          if (!d.immune) d.immuneUntil = 0;
         }
       });
 
@@ -6911,6 +6939,7 @@
           localPlayer.hp = p[4];
           localPlayer.peakY = p[2];
           lastSentQx = null; // Force sync on respawn
+          localPlayer.immuneUntil = performance.now() + SPAWN_IMMUNITY_MS;
           endLocalKO();
           setLocalWeapon(0, [0], true);
           updateHUD();
@@ -6918,6 +6947,8 @@
           const ent = entities[id];
           ent.data.x = p[1]; ent.data.y = p[2]; ent.data.z = p[3];
           ent.data.hp = p[4]; ent.data.dead = false;
+          ent.data.immune = true;
+          ent.data.immuneUntil = performance.now() + SPAWN_IMMUNITY_MS;
           ent.data.weaponIdx = 0;
           ent.group.position.set(p[1], p[2], p[3]);
           resetEntityVisual(ent);
@@ -7805,6 +7836,17 @@
             e.upperGroup.position.y = -e.crouchAmt * 0.56;
             e.upperGroup.scale.y = 1 - e.crouchAmt * 0.14;
 
+            // Simple transparency immunity visual for spawned/respawned players & bots
+            const entImmune = isEntityImmune(e.data, now);
+            if (entImmune) {
+              const immAlpha = 0.34 + Math.sin(now * 0.015) * 0.07;
+              for (const m of e.materials) m.opacity = immAlpha;
+              e._wasImmuneVis = true;
+            } else if (e._wasImmuneVis) {
+              for (const m of e.materials) m.opacity = 1;
+              e._wasImmuneVis = false;
+            }
+
             // Keep remote/bot 3D carried weapon synchronized
             if (typeof syncEntityWeapon === 'function') syncEntityWeapon(e);
 
@@ -7824,6 +7866,28 @@
               if (e.footGlowR) e.footGlowR.visible = false;
             }
           }
+        }
+
+        // Update local spawn immunity HUD pill & subtle viewmodel transparency
+        const localImmRem = (!localPlayer.dead && localPlayer.immuneUntil) ? Math.max(0, localPlayer.immuneUntil - now) : 0;
+        const hpBoxEl = document.getElementById('hp-container');
+        const immPillEl = document.getElementById('immune-pill');
+        if (localImmRem > 0) {
+          if (hpBoxEl && !hpBoxEl.classList.contains('immune')) hpBoxEl.classList.add('immune');
+          if (immPillEl) {
+            immPillEl.classList.add('active');
+            immPillEl.textContent = `IMMUNE • ${(localImmRem / 1000).toFixed(1)}s`;
+          }
+          const gOp = 0.48 + Math.sin(now * 0.015) * 0.08;
+          gunBodyMat.transparent = true; gunBodyMat.opacity = gOp;
+          gunDarkMat.transparent = true; gunDarkMat.opacity = gOp;
+          localPlayer._wasLocalImmune = true;
+        } else if (localPlayer._wasLocalImmune) {
+          if (hpBoxEl) hpBoxEl.classList.remove('immune');
+          if (immPillEl) immPillEl.classList.remove('active');
+          gunBodyMat.transparent = false; gunBodyMat.opacity = 1;
+          gunDarkMat.transparent = false; gunDarkMat.opacity = 1;
+          localPlayer._wasLocalImmune = false;
         }
 
         // Update local KO countdown ring smoothly at 60fps

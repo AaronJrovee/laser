@@ -1252,7 +1252,29 @@
       border-radius: 6px;
       padding: 6px;
       box-shadow: 0 0 14px rgba(34, 255, 102, 0.35);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
     }
+    #hp-container.immune {
+      border-color: rgba(140, 245, 255, 0.92);
+      box-shadow: 0 0 18px rgba(100, 230, 255, 0.48);
+      opacity: 0.76;
+    }
+    #immune-pill {
+      display: none;
+      margin-top: 5px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(110, 235, 255, 0.18);
+      border: 1px solid rgba(140, 245, 255, 0.68);
+      color: #ccf9ff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      text-align: center;
+      text-shadow: 0 0 8px rgba(120, 240, 255, 0.85);
+    }
+    #immune-pill.active { display: block; }
     #hp-label {
       display: flex; justify-content: space-between;
       font-family: 'Orbitron', sans-serif;

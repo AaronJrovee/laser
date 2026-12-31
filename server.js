@@ -32,6 +32,7 @@ const LOBBY_WAIT_MS = 60 * 1000;
 const ROUND_DURATION_MS = 5 * 60 * 1000;
 const BASE_ROUND_DURATION_MS = 10 * 60 * 1000;
 const BASE_MAX_HP = 1000;
+const SPAWN_IMMUNITY_MS = 3000;
 const TICK_MS = 83; // ~12 Hz bandwidth-optimized network tick
 
 // =========================================================
@@ -1264,13 +1265,14 @@ function quantizeYaw(a) { return clampInt16(wrapAngle(a) * 100); }
 
 function buildDeltaStateBuffer(lobby) {
   const changed = [];
+  const nowMs = Date.now();
   for (const p of Object.values(lobby.players)) {
     if (p.dead) continue;
     const qx = quantizePos(p.x);
     const qy = quantizePos(p.y);
     const qz = quantizePos(p.z);
     const qyaw = quantizeYaw(p.yaw);
-    const qf = p.crouching ? 1 : 0;
+    const qf = (p.crouching ? 1 : 0) | (nowMs < (p.immuneUntil || 0) ? 2 : 0);
     if (p._lx !== qx || p._ly !== qy || p._lz !== qz || p._lyaw !== qyaw || p._lf !== qf) {
       p._lx = qx; p._ly = qy; p._lz = qz; p._lyaw = qyaw; p._lf = qf;
       changed.push(p);
@@ -1328,6 +1330,7 @@ function serializePlayerPublic(p) {
     kos: p.kos,
     dead: !!p.dead,
     crouching: !!p.crouching,
+    immune: Date.now() < (p.immuneUntil || 0),
     weaponIdx: p.weaponIdx || 0
   };
 }
@@ -1643,6 +1646,7 @@ function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false, pr
       deaths: 0,
       dead: false,
       crouching: false,
+      immuneUntil: Date.now() + SPAWN_IMMUNITY_MS,
       lastDamagedAt: 0,
       _lastHealAt: 0,
       weaponIdx: 0,
@@ -1697,6 +1701,7 @@ function startLobbyMatch(lobby) {
     p.score = 0; p.kos = 0; p.deaths = 0;
     p.dead = false;
     p.crouching = false;
+    p.immuneUntil = Date.now() + SPAWN_IMMUNITY_MS;
     p.lastDamagedAt = 0;
     p._lastHealAt = 0;
     p.weaponIdx = 0;
@@ -1705,7 +1710,7 @@ function startLobbyMatch(lobby) {
     p._ly = quantizePos(p.y);
     p._lz = quantizePos(p.z);
     p._lyaw = quantizeYaw(p.yaw);
-    p._lf = 0;
+    p._lf = 2;
   });
 
   const botSpreadSpawns = spreadFfaSpawns ? spreadFfaSpawns.slice(humans.length) : null;
@@ -1945,6 +1950,7 @@ function handleKO(lobby, attacker, victim, headshot) {
     victim.hp = victim.maxHp;
     victim.dead = false;
     victim.crouching = false;
+    victim.immuneUntil = Date.now() + SPAWN_IMMUNITY_MS;
     victim.lastDamagedAt = 0;
     victim.lastAttackerId = null;
     victim.weaponIdx = 0;
@@ -1953,7 +1959,7 @@ function handleKO(lobby, attacker, victim, headshot) {
     victim._ly = quantizePos(victim.y);
     victim._lz = quantizePos(victim.z);
     victim._lyaw = quantizeYaw(victim.yaw);
-    victim._lf = 0;
+    victim._lf = 2;
     io.to(lobby.id).emit('rp', [victim.slot, victim.x, victim.y, victim.z, victim.hp]);
   }, RESPAWN_MS);
 }
@@ -2146,6 +2152,7 @@ io.on('connection', (socket) => {
     if (!lobby) return;
     const p = lobby.players[socket.id];
     if (!p || p.dead) return;
+    p.immuneUntil = 0;
     const inBuf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
     if (inBuf.byteLength < 12 || inBuf.byteLength > 60) return;
 
@@ -2163,6 +2170,8 @@ io.on('connection', (socket) => {
     const attacker = lobby.players[socket.id];
     const victim = lobby.slotMap.get(arr[0]);
     if (!attacker || !victim || victim.dead) return;
+    attacker.immuneUntil = 0;
+    if (Date.now() < (victim.immuneUntil || 0)) return;
     if (lobby.gameMode === 'base_defense' && attacker.team === victim.team) return; // No friendly fire
 
     const maxRange = (WEAPON_RANGES[attacker.weaponIdx || 0] || 48) + 4;
@@ -2207,6 +2216,7 @@ io.on('connection', (socket) => {
     if (!lobby || lobby.gameMode !== 'base_defense') return;
     const attacker = lobby.players[socket.id];
     if (!attacker || attacker.dead) return;
+    attacker.immuneUntil = 0;
     const targetTeam = Number(arr[0]);
     const base = lobby.map.bases[targetTeam];
     if (!base || attacker.team === targetTeam) return;
@@ -2224,6 +2234,7 @@ io.on('connection', (socket) => {
     const p = lobby.players[socket.id];
     if (!p || p.dead) return;
     const now = Date.now();
+    if (now < (p.immuneUntil || 0)) return;
     p.hp = Math.max(0, p.hp - Math.min(80, Number(dmg) || 0));
     socket.emit('dm', [p.hp, 0, 0, 0, 0]);
     if (p.hp <= 0) {
@@ -2937,6 +2948,7 @@ const serverTickInterval = setInterval(() => {
 
       if (prioritizeBase && aimAligned && now - bot.lastShot > baseShotCd) {
         bot.lastShot = now;
+        bot.immuneUntil = 0;
         const beamCnt = Math.min(5, activeW.pellets || activeW.burst || 1);
         const ends = [];
         for (let bi = 0; bi < beamCnt; bi++) {
@@ -2946,8 +2958,9 @@ const serverTickInterval = setInterval(() => {
         io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, botEye, ends));
         const wBaseDmg = Math.min(55, Math.round((activeW.damage || 18) * (activeW.pellets ? Math.min(3.2, activeW.pellets * 0.55) : (activeW.burst ? 1.8 : 1.15))));
         applyBaseDamage(lobby, bot, enemyTeam, Math.max(14, wBaseDmg));
-      } else if (bestTarget && aimAligned && bestTargetDist <= activeW.range + 1.5 && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > playerShotCd) {
+      } else if (bestTarget && now >= (bestTarget.immuneUntil || 0) && aimAligned && bestTargetDist <= activeW.range + 1.5 && now >= (bot.aiReactUntil || 0) && now - bot.lastShot > playerShotCd) {
         bot.lastShot = now;
+        bot.immuneUntil = 0;
         let actualHit = false;
         let headshot = false;
         let dmg = 16;
@@ -2989,7 +3002,7 @@ const serverTickInterval = setInterval(() => {
           }
           io.to(lobby.id).emit('b', packBeamBuffer(bot.slot, from, ends));
 
-          if (actualHit) {
+          if (actualHit && now >= (bestTarget.immuneUntil || 0)) {
             const headChance = isBaseMode
               ? (bestTargetHeadOnly ? 0.38 : (isLongBot ? 0.28 : (bestTarget.crouching ? 0.12 : 0.22)))
               : (isLongBot ? 0.20 : (bestTarget.crouching ? 0.08 : 0.15));
@@ -3006,7 +3019,7 @@ const serverTickInterval = setInterval(() => {
           }
         }
 
-        if (actualHit) {
+        if (actualHit && now >= (bestTarget.immuneUntil || 0)) {
           bestTarget.hp = Math.max(0, bestTarget.hp - dmg);
           bestTarget.lastDamagedAt = now;
           bestTarget.lastAttackerId = bot.id;
