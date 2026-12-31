@@ -1,4 +1,9 @@
 (() => {
+    // Auto-detect backend URL: same-origin on Render/localhost, remote Render server when hosted on itch.io / CrazyGames / local zip
+    const API_BASE = (typeof location !== 'undefined' && (location.hostname === 'laserarena.onrender.com' || location.hostname === 'localhost' || location.hostname === '127.0.0.1'))
+      ? ''
+      : 'https://laserarena.onrender.com';
+
     // =========================================================
     // PROCEDURAL TEXTURES (GRAY BRICKS & DARK GRAY FLOOR)
     // =========================================================
@@ -3075,12 +3080,19 @@
     // UI HELPERS (FLASHES, HEADSHOT TEXT, KILLFEED, HUD)
     // =========================================================
     let flashTimer = null;
+    let flashBgTimer = null;
     function triggerFlash(color, alpha = 0.35) {
       const f = document.getElementById('flash');
+      if (!f) return;
+      clearTimeout(flashTimer);
+      clearTimeout(flashBgTimer);
       f.style.background = color;
       f.style.opacity = alpha;
-      clearTimeout(flashTimer);
-      flashTimer = setTimeout(() => { f.style.opacity = 0; }, 90);
+      flashTimer = setTimeout(() => {
+        f.style.opacity = 0;
+        // Clear background after fade so mobile Safari/Chrome never sample '#ff0022' for safe-area edge tinting
+        flashBgTimer = setTimeout(() => { f.style.background = 'transparent'; }, 150);
+      }, 90);
     }
 
     let hitBannerTimer = null;
@@ -6519,7 +6531,9 @@
         return socket;
       }
 
-      socket = io({ transports: ['websocket', 'polling'] });
+      socket = API_BASE
+        ? io(API_BASE, { transports: ['websocket', 'polling'] })
+        : io({ transports: ['websocket', 'polling'] });
 
       socket.on('connect', () => {
         if (document.getElementById('online-setup').style.display === 'flex' && !inWaitingLobby && !isPlaying) {
@@ -6655,7 +6669,7 @@
       }
       if ((forceHttp || !sock || !sock.connected) && !lobbyFetchInFlight) {
         lobbyFetchInFlight = true;
-        fetch('/api/lobbies?t=' + Date.now(), { cache: 'no-store' })
+        fetch(API_BASE + '/api/lobbies?t=' + Date.now(), { cache: 'no-store' })
           .then(r => (r.ok ? r.json() : null))
           .then(list => {
             if (Array.isArray(list) && onlineEl.style.display === 'flex' && !inWaitingLobby && !isPlaying) {
@@ -6691,7 +6705,7 @@
     function fetchOnlineCount() {
       updateOnlineBadgeVisibility();
       if (!onlineBadgeEl || onlineBadgeEl.style.display === 'none') return;
-      fetch('/api/stats?t=' + Date.now(), { cache: 'no-store' })
+      fetch(API_BASE + '/api/stats?t=' + Date.now(), { cache: 'no-store' })
         .then(r => (r.ok ? r.json() : null))
         .then(d => {
           if (d && typeof d.online === 'number' && onlineCountNumEl) {
@@ -7232,6 +7246,7 @@
     let animFrameId = null;
     let isUnloading = false;
     const crosshairEl = document.getElementById('crosshair');
+    const _poseFloorBox = new THREE.Box3();
 
     function cleanShutdown() {
       if (isUnloading) return;
@@ -7639,6 +7654,14 @@
           aL.rotation.x = 0.14; aL.rotation.z = -0.24 - breath * 0.012; aL.rotation.y = 0.10;
           lL.rotation.x = -0.14; lL.rotation.z = -0.10;
           lR.rotation.x = 0.12; lR.rotation.z = 0.10;
+        }
+
+        // Prevent any part of any pose (feet, knees, arms, head, gun, or wings) from clipping through the podium floor
+        bp.updateMatrixWorld(true);
+        _poseFloorBox.setFromObject(bp);
+        const podiumFloorY = winnerStage.root.position.y + 0.04;
+        if (Number.isFinite(_poseFloorBox.min.y) && _poseFloorBox.min.y < podiumFloorY) {
+          bp.position.y += (podiumFloorY - _poseFloorBox.min.y);
         }
 
         // Rotate neon podium ring & rise slow embers
@@ -8179,7 +8202,7 @@
         isSyncing = true;
         if (syncMetaEl) syncMetaEl.textContent = 'Syncing to cloud...';
         try {
-          const resp = await fetch('/api/auth/sync', {
+          const resp = await fetch(API_BASE + '/api/auth/sync', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
             body: JSON.stringify({ profile: collectFullProfile() }),
@@ -8227,7 +8250,7 @@
           const payload = authMode === 'register'
             ? { username: u, password: p, guestProfile: collectFullProfile() }
             : { username: u, password: p };
-          const resp = await fetch(endpoint, {
+          const resp = await fetch(API_BASE + endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -8303,7 +8326,7 @@
         if (newU.length < 2) { setStatus('Username must be at least 2 characters.', '#ff5577'); return; }
         setStatus('Updating username...', '#7ceeff');
         try {
-          const resp = await fetch('/api/auth/update', {
+          const resp = await fetch(API_BASE + '/api/auth/update', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
             body: JSON.stringify({ newUsername: newU })
@@ -8332,7 +8355,7 @@
         if (newP.length < 4) { setStatus('New password must be at least 4 characters.', '#ff5577'); return; }
         setStatus('Updating password...', '#7ceeff');
         try {
-          const resp = await fetch('/api/auth/update', {
+          const resp = await fetch(API_BASE + '/api/auth/update', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
             body: JSON.stringify({ currentPassword: curP, newPassword: newP })
@@ -8371,7 +8394,7 @@
       // Auto-restore & sync cloud save on startup if already signed in
       refreshUI();
       if (token) {
-        fetch('/api/auth/me', { headers: { 'Authorization': `Bearer ${token}` } })
+        fetch(API_BASE + '/api/auth/me', { headers: { 'Authorization': `Bearer ${token}` } })
           .then(r => r.ok ? r.json() : (r.status === 401 ? { expired: true } : null))
           .then(data => {
             if (!data) return;
@@ -8392,9 +8415,16 @@
 
     animate();
 
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
+    function syncViewportSize() {
+      const w = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
+      const h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener('resize', syncViewportSize);
+    window.addEventListener('orientationchange', () => setTimeout(syncViewportSize, 120));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewportSize);
+    }
   })();

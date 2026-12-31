@@ -1,12 +1,23 @@
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     input { user-select: text; }
-    body {
-      background: #000;
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000 !important;
       color: #fff;
       font-family: 'Rajdhani', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
       overflow: hidden;
+      overscroll-behavior: none;
     }
-    canvas { display: block; cursor: crosshair; }
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+      background: #000;
+      cursor: crosshair;
+    }
 
     /* MAIN MENU */
     #menu {

@@ -10,6 +10,13 @@ try { ({ Pool: PgPool } = require('pg')); } catch (_) {}
 
 const app = express();
 app.use(express.json({ limit: '512kb' }));
+app.use('/api', (req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  next();
+});
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*' },

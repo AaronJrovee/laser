@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>LASER</title>
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="shortcut icon" type="image/png" href="favicon.png" />
@@ -607,7 +610,7 @@
   <!-- Three.js & Socket.IO (loaded from external CDN to save Render bandwidth, with local fallback) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <script>if (typeof io === 'undefined') document.write('<script src="/socket.io/socket.io.js"><\\/script>');</script>
+  <script>if (typeof io === 'undefined') document.write('<script src="https://laserarena.onrender.com/socket.io/socket.io.js"><\\/script>');</script>
 
   <script src="game-content.js"></script>
   <script src="game.js"></script>
