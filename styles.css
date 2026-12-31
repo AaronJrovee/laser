@@ -2627,7 +2627,7 @@
     #account-modal {
       position: fixed;
       inset: 0;
-      z-index: 260;
+      z-index: 350;
       background: rgba(2, 6, 14, 0.82);
       display: none;
       align-items: center;
@@ -2735,7 +2735,7 @@
       position: fixed;
       top: 18px;
       right: 20px;
-      z-index: 230;
+      z-index: 310;
       padding: 8px 16px;
       border-radius: 10px;
       background: rgba(10, 20, 38, 0.88);
