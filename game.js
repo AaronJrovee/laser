@@ -63,7 +63,10 @@
     let mobMoveX = 0, mobMoveZ = 0;
     let mobLbMaxRows = 4;
 
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 240);
+    const initW = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1280);
+    const initH = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 720);
+    let _lastVpW = initW, _lastVpH = initH;
+    const camera = new THREE.PerspectiveCamera(75, initW / initH, 0.1, 240);
     let renderer = null;
     const rendererTries = [
       { antialias: true, powerPreference: 'high-performance' },
@@ -84,8 +87,10 @@
       }
       return;
     }
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setSize(initW, initH, false);
     renderer.setPixelRatio(IS_MOBILE ? Math.min(window.devicePixelRatio || 1, 3) : Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
+    renderer.domElement.addEventListener('webglcontextrestored', () => { _lastVpW = 0; _lastVpH = 0; });
     document.body.appendChild(renderer.domElement);
 
     // Lighting (moody neon laser tag arena across all 3 floors — optimized light count for high FPS)
@@ -7280,6 +7285,17 @@
       const now = performance.now();
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+
+      // Self-heal viewport/aspect inside embedded iframes (e.g. itch.io) that boot at 0x0 before layout settles
+      const vpW = window.innerWidth || document.documentElement.clientWidth || 0;
+      const vpH = window.innerHeight || document.documentElement.clientHeight || 0;
+      if (vpW > 0 && vpH > 0 && (vpW !== _lastVpW || vpH !== _lastVpH || !Number.isFinite(camera.aspect))) {
+        _lastVpW = vpW;
+        _lastVpH = vpH;
+        camera.aspect = vpW / vpH;
+        camera.updateProjectionMatrix();
+        renderer.setSize(vpW, vpH, false);
+      }
 
       const onTitleMenu = !isPlaying && !winnerScreenActive && !inWaitingLobby &&
         (document.getElementById('menu').style.display !== 'none' || !!previewPoseId);
