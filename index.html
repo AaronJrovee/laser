@@ -148,7 +148,15 @@
       <button class="menu-btn" id="btn-online">PLAY</button>
       <div id="status-msg"></div>
     </div>
-    <button id="btn-open-account"><span class="acct-dot"></span><span id="acct-btn-label">ACCOUNT (GUEST)</span></button>
+    <div id="menu-bottom-left">
+      <button id="btn-open-account"><span class="acct-dot"></span><span id="acct-btn-label">ACCOUNT (GUEST)</span></button>
+      <button id="btn-open-friends" type="button" style="display:none;">FRIENDS <span id="friends-req-badge" class="friends-badge" style="display:none;">0</span></button>
+      <button id="btn-open-leaderboard" type="button">ELO TOP</button>
+      <div id="menu-elo-badge" style="display:none; cursor:pointer;" title="Click to view Global ELO Leaderboard">
+        <span id="menu-elo-tier">SILVER</span>
+        <span id="menu-elo-val">1000</span>
+      </div>
+    </div>
   </div>
 
   <!-- CLOUD ACCOUNT MODAL (CREATE ACCOUNT / LOG IN / EDIT / MULTI-DEVICE SYNC) -->
@@ -177,6 +185,14 @@
       <div id="acct-signed-in-view" style="display:none; text-align:center;">
         <div style="font-size:12px; color:#8fb2d4; letter-spacing:1.4px; margin-bottom:4px;">SIGNED IN AS</div>
         <div id="acct-signed-name" style="font-family:'Orbitron',sans-serif; font-size:20px; font-weight:900; color:#39ff88; letter-spacing:2px; margin-bottom:8px;"></div>
+        <div id="acct-elo-card" class="acct-elo-card">
+          <div class="acct-elo-main">
+            <span id="acct-elo-tier" class="elo-tier-pill">SILVER</span>
+            <span id="acct-elo-val" class="acct-elo-num">1000</span>
+            <span class="acct-elo-lbl">ONLINE ELO</span>
+          </div>
+          <div id="acct-elo-sub" class="acct-elo-sub">PEAK: 1000 &bull; 0 ONLINE MATCHES</div>
+        </div>
         <div id="acct-sync-meta" style="font-size:12px; color:#8ccae8; margin-bottom:12px;">Multi-device cloud sync is active.</div>
         <div style="display:flex; gap:10px;">
           <button class="menu-btn" id="btn-acct-sync-now" style="flex:1; font-size:12px; padding:10px 12px;">SYNC NOW</button>
@@ -205,6 +221,57 @@
       <button class="menu-btn offline" id="btn-acct-close" style="width:100%; margin-top:8px; font-size:12px; padding:9px;">CLOSE</button>
     </div>
   </div>
+
+  <!-- FRIENDS MODAL (LOGGED-IN ACCOUNTS ONLY) -->
+  <div id="friends-modal">
+    <div class="friends-card">
+      <div class="friends-header">
+        <div class="friends-title">FRIENDS</div>
+        <button class="menu-btn leave" id="btn-friends-close" type="button" style="width:auto; min-width:0; padding:6px 12px; font-size:11px; margin:0;">CLOSE</button>
+      </div>
+      <div class="acct-inline-row" style="margin-bottom:10px;">
+        <input id="friend-add-input" class="acct-field" type="text" maxlength="16" placeholder="ADD FRIEND BY USERNAME..." autocomplete="off" />
+        <button class="menu-btn" id="btn-friend-add" type="button" style="font-size:11px; padding:8px 14px; white-space:nowrap;">ADD</button>
+      </div>
+      <div class="acct-tabs" style="margin-bottom:10px;">
+        <button class="acct-tab active" id="friends-tab-list" type="button">FRIENDS (<span id="friends-count-val">0</span>)</button>
+        <button class="acct-tab" id="friends-tab-reqs" type="button">REQUESTS <span id="friends-tab-badge" class="friends-badge" style="display:none;">0</span></button>
+      </div>
+      <div class="acct-status" id="friends-status-msg" style="margin:0 0 8px;"></div>
+      <div id="friends-list-body" class="friends-list-body">
+        <div class="friends-empty">Loading friends...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GLOBAL ELO LEADERBOARD MODAL -->
+  <div id="leaderboard-modal">
+    <div class="lb-card">
+      <div class="friends-header" style="margin-bottom:6px;">
+        <div class="lb-title">GLOBAL ELO LEADERBOARD</div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button class="menu-btn" id="btn-lb-refresh" type="button" style="width:auto; min-width:0; padding:6px 10px; font-size:11px; margin:0;" title="Refresh leaderboard">&#8635;</button>
+          <button class="menu-btn leave" id="btn-lb-close" type="button" style="width:auto; min-width:0; padding:6px 12px; font-size:11px; margin:0;">CLOSE</button>
+        </div>
+      </div>
+      <div id="lb-subtitle" class="lb-subtitle">TOP 50 ONLINE PLAYERS &bull; PLAY ONLINE TO CLIMB</div>
+      <div id="leaderboard-list-body" class="lb-list-body">
+        <div class="friends-empty">Loading global rankings...</div>
+      </div>
+      <div id="leaderboard-me-bar" class="lb-me-bar" style="display:none;"></div>
+    </div>
+  </div>
+
+  <!-- LIVE LOBBY INVITE & FRIEND NOTIFICATION TOASTS -->
+  <div id="friend-invite-toast">
+    <div class="invite-toast-kicker">LOBBY INVITE</div>
+    <div id="invite-toast-msg" class="invite-toast-msg">Player invited you to a lobby!</div>
+    <div class="invite-toast-actions">
+      <button class="menu-btn" id="btn-invite-accept" type="button">JOIN LOBBY</button>
+      <button class="menu-btn leave" id="btn-invite-dismiss" type="button">DISMISS</button>
+    </div>
+  </div>
+  <div id="friend-notify-toast"></div>
 
   <!-- REUSABLE IN-GAME CONFIRMATION MODAL (DELETE ACCOUNT / RESET AI LAB) -->
   <div id="confirm-modal">
@@ -334,7 +401,9 @@
         <div class="setup-title" style="font-size:28px;">OPEN LOBBIES</div>
         <div id="browser-callsign-badge" style="font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:2px;color:#7ee8ff;"></div>
       </div>
-      <div style="display:flex;gap:10px;align-items:center;">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+        <button class="menu-btn browser-top-btn" id="btn-browser-leaderboard" style="border-color:#ffd700; color:#fff2b2;">ELO TOP</button>
+        <button class="menu-btn browser-top-btn" id="btn-browser-friends" style="display:none;">FRIENDS <span id="browser-friends-badge" class="friends-badge" style="display:none;">0</span></button>
         <button class="menu-btn browser-top-btn" id="btn-refresh-lobbies" title="Refresh open lobbies">&#8635; REFRESH</button>
         <button class="menu-btn browser-top-btn" id="btn-browser-hub" style="display:flex;align-items:center;gap:8px;">SHOP <span class="crystal-pill"><svg class="crystal-svg" viewBox="0 0 24 24" width="14" height="14"><polygon points="12,1.5 19.8,5.8 22.5,12 19.8,18.2 12,22.5 4.2,18.2 1.5,12 4.2,5.8" fill="#1e90ff" stroke="#7ceeff" stroke-width="1.3"/><polygon points="12,1.5 19.8,5.8 12,10.2 4.2,5.8" fill="#63dcff"/><polygon points="4.2,5.8 12,10.2 7.5,17 1.5,12" fill="#26a9ff"/><polygon points="19.8,5.8 22.5,12 16.5,17 12,10.2" fill="#0d6efd"/><polygon points="12,10.2 16.5,17 12,22.5 7.5,17" fill="#38c6ff"/><polygon points="7.5,17 12,22.5 4.2,18.2" fill="#0a4fb8"/><polygon points="16.5,17 19.8,18.2 12,22.5" fill="#093f94"/></svg><span class="crystal-count-val">0</span></span></button>
         <button class="menu-btn offline browser-top-btn" id="btn-open-host-modal">+ HOST NEW LOBBY</button>
@@ -455,6 +524,7 @@
 
     <div id="lobby-actions">
       <button class="menu-btn" id="btn-ready">READY UP</button>
+      <button class="menu-btn" id="btn-lobby-invite" type="button" style="display:none; border-color:#39ff88; color:#d8ffe8;">INVITE FRIENDS</button>
       <button class="menu-btn leave" id="btn-leave-lobby">LEAVE LOBBY</button>
     </div>
   </div>
@@ -499,6 +569,7 @@
       <div id="winner-kicker">ROUND COMPLETE &bull; CHAMPION</div>
       <div id="winner-name">PLAYER</div>
       <div id="winner-stats">0 PTS &bull; 0 KOS</div>
+      <div id="winner-elo-delta" style="display:none;"></div>
     </div>
     <div id="winner-bottom">
       <div id="winner-standings"></div>

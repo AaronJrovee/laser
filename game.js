@@ -4526,8 +4526,10 @@
 
       if (socket) {
         socket.emit('leaveLobby');
-        socket.disconnect();
-        socket = null;
+        if (!(typeof ACCOUNT !== 'undefined' && ACCOUNT.isSignedIn())) {
+          socket.disconnect();
+          socket = null;
+        }
       }
 
       const wName = winner && winner.name ? winner.name : 'CHAMPION';
@@ -4565,6 +4567,22 @@
       winnerNameEl.style.color = wColor;
       winnerNameEl.style.textShadow = `0 0 24px ${wColor}, 0 0 54px ${wColor}`;
       winnerStatsEl.textContent = `${wScore} PTS \u2022 ${wKos} KOS`;
+
+      const eloDeltaEl = document.getElementById('winner-elo-delta');
+      if (eloDeltaEl) {
+        const er = extra && extra.eloResult;
+        if (er && typeof er.after === 'number') {
+          const sign = er.delta > 0 ? '+' : '';
+          const tier = er.tier || getEloTier(er.after);
+          eloDeltaEl.className = er.delta > 0 ? 'gain' : (er.delta < 0 ? 'loss' : '');
+          const guestHint = er.isAccount ? '' : ' \u2022 LOG IN TO SAVE';
+          eloDeltaEl.innerHTML = `<span class="elo-tier-pill" style="color:${tier.color}">${tier.name}</span><span>ELO ${er.after} (${sign}${er.delta})${guestHint}</span>`;
+          eloDeltaEl.style.display = 'inline-flex';
+        } else {
+          eloDeltaEl.style.display = 'none';
+          eloDeltaEl.textContent = '';
+        }
+      }
 
       const rows = (standings || []).map((st, idx) =>
         `<div class="standing-row" style="color:${st[1]}">
@@ -4627,7 +4645,7 @@
 
       if (socket) {
         socket.emit('leaveLobby');
-        if (!wasOnline) {
+        if (!wasOnline && !(typeof ACCOUNT !== 'undefined' && ACCOUNT.isSignedIn())) {
           socket.disconnect();
           socket = null;
         }
@@ -6480,18 +6498,35 @@
       btnReadyEl.textContent = amReady ? 'READY ✓ (CANCEL)' : 'READY UP';
       btnReadyEl.classList.toggle('ready-active', amReady);
 
+      const signedInNow = typeof ACCOUNT !== 'undefined' && ACCOUNT.isSignedIn();
+      const myAcctId = signedInNow ? ACCOUNT.getUserId() : null;
+      const invBtn = document.getElementById('btn-lobby-invite');
+      if (invBtn) invBtn.style.display = signedInNow ? 'inline-block' : 'none';
+
       const slots = [];
       for (let i = 0; i < (lobby.maxPlayers || 10); i++) {
         const p = lobby.players[i];
         if (p) {
           const isMe = p.id === myOnlineSocketId;
+          const eloPill = (p.accountId && typeof p.elo === 'number')
+            ? (() => { const t = getEloTier(p.elo); return `<span class="lobby-elo-pill" style="color:${t.color}" title="${t.name} Tier">${p.elo}</span>`; })()
+            : '';
+          const canAddFriend = signedInNow && !isMe && p.accountId && p.accountId !== myAcctId
+            && (typeof FRIENDS === 'undefined' || !FRIENDS.isFriendOrPending(p.accountId));
+          const addBtn = canAddFriend
+            ? `<button class="lobby-add-friend-btn" type="button" data-add-friend-name="${escapeHtml(p.name)}">+ FRIEND</button>`
+            : '';
           slots.push(
             `<div class="lobby-slot" style="border-color:${isMe ? '#00ffff' : '#2b3c54'}">
               <span class="lobby-slot-name">
                 <span class="lobby-dot" style="background:${p.color};box-shadow:0 0 8px ${p.color}"></span>
-                <span style="color:${isMe ? '#39ff14' : '#fff'}">${escapeHtml(p.name)}${isMe ? ' (YOU)' : ''}</span>
+                <span style="color:${isMe ? '#39ff14' : '#fff'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.name)}${isMe ? ' (YOU)' : ''}</span>
+                ${eloPill}
               </span>
-              <span class="ready-pill ${p.ready ? 'is-ready' : 'not-ready'}">${p.ready ? 'READY' : 'WAITING'}</span>
+              <span style="display:flex;align-items:center;gap:6px;flex:0 0 auto;">
+                ${addBtn}
+                <span class="ready-pill ${p.ready ? 'is-ready' : 'not-ready'}">${p.ready ? 'READY' : 'WAITING'}</span>
+              </span>
             </div>`
           );
         } else {
@@ -6505,6 +6540,16 @@
       }
       lobbyRosterEl.innerHTML = slots.join('');
     }
+
+    lobbyRosterEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.lobby-add-friend-btn');
+      if (!btn || btn.disabled) return;
+      const uname = btn.getAttribute('data-add-friend-name');
+      if (!uname || typeof FRIENDS === 'undefined') return;
+      btn.disabled = true;
+      btn.textContent = 'SENT';
+      FRIENDS.sendRequest(uname, true);
+    });
 
     function exitWaitingLobbyToMenu(message = '') {
       inWaitingLobby = false;
@@ -6587,8 +6632,41 @@
         : io({ transports: ['websocket', 'polling'] });
 
       socket.on('connect', () => {
+        if (typeof ACCOUNT !== 'undefined' && ACCOUNT.getToken()) {
+          socket.emit('auth', ACCOUNT.getToken());
+        }
         if (document.getElementById('online-setup').style.display === 'flex' && !inWaitingLobby && !isPlaying) {
           socket.emit('browseLobbies');
+        }
+      });
+
+      socket.on('authAck', (ack) => {
+        if (ack && ack.ok && typeof ACCOUNT !== 'undefined') {
+          if (typeof ack.elo === 'number') ACCOUNT.syncServerElo(ack.elo, ack.userId);
+        }
+      });
+
+      socket.on('friendsUpdate', () => {
+        if (typeof FRIENDS !== 'undefined') FRIENDS.refresh();
+      });
+
+      socket.on('friendNotify', (data) => {
+        if (typeof FRIENDS !== 'undefined' && data && data.msg) {
+          FRIENDS.showNotify(data.msg);
+          FRIENDS.refresh();
+        }
+      });
+
+      socket.on('lobbyInvite', (inv) => {
+        if (typeof FRIENDS !== 'undefined' && inv) FRIENDS.showInvite(inv);
+      });
+
+      socket.on('inviteResult', (res) => {
+        if (typeof FRIENDS !== 'undefined' && res && res.msg) {
+          FRIENDS.setStatus(res.msg, res.ok ? '#39ff88' : '#ff5577');
+          if (!document.getElementById('friends-modal')?.classList.contains('open')) {
+            FRIENDS.showNotify(res.msg);
+          }
         }
       });
 
@@ -6792,10 +6870,13 @@
       if (!s) return;
       const chosenName = getChosenUsername('');
       const poseId = PROGRESSION.getEquippedPose();
+      const authToken = (typeof ACCOUNT !== 'undefined' && ACCOUNT.getToken) ? ACCOUNT.getToken() : '';
+      const guestElo = (typeof ACCOUNT !== 'undefined' && ACCOUNT.getGuestElo) ? ACCOUNT.getGuestElo() : 1000;
+      const fullPayload = { ...payload, username: chosenName, poseId, authToken, guestElo };
       if (s.connected) {
-        s.emit(actionEvent, { ...payload, username: chosenName, poseId });
+        s.emit(actionEvent, fullPayload);
       } else {
-        s.once('connect', () => s.emit(actionEvent, { ...payload, username: chosenName, poseId }));
+        s.once('connect', () => s.emit(actionEvent, fullPayload));
       }
     }
 
@@ -7061,10 +7142,17 @@
         }
       });
 
-      // Round over -> show 3D dancing winner screen (with winning team name in Base Defense)
+      // Round over -> show 3D dancing winner screen (with winning team name & online ELO adjustment)
       socket.on('ro', (data) => {
+        const myId = myOnlineSocketId || (socket && socket.id);
+        const myEloRes = (data && data.eloResults && myId && data.eloResults[myId]) ? data.eloResults[myId] : null;
+        if (myEloRes && typeof ACCOUNT !== 'undefined') {
+          ACCOUNT.applyOnlineEloResult(myEloRes);
+        }
         showWinnerScreen(data.winner, data.standings, {
-          winningTeamName: data.winningTeamName || null
+          winningTeam: typeof data.winningTeam === 'number' ? data.winningTeam : undefined,
+          winningTeamName: data.winningTeamName || null,
+          eloResult: myEloRes
         });
       });
     }
@@ -8222,19 +8310,46 @@
     }
 
     // =========================================================
-    // CLOUD ACCOUNT & MULTI-DEVICE SYNC CONTROLLER
+    function getEloTier(elo) {
+      const val = Number(elo) || 1000;
+      if (val >= 1700) return { name: 'RADIANT', color: '#39ff88' };
+      if (val >= 1500) return { name: 'PLASMA', color: '#ff33cc' };
+      if (val >= 1300) return { name: 'NEON', color: '#00ffff' };
+      if (val >= 1100) return { name: 'GOLD', color: '#ffd700' };
+      if (val >= 900) return { name: 'SILVER', color: '#c8d6e5' };
+      return { name: 'BRONZE', color: '#cd7f32' };
+    }
+
+    // CLOUD ACCOUNT, ELO & MULTI-DEVICE SYNC CONTROLLER
     // =========================================================
     const ACCOUNT = (() => {
       const TOKEN_KEY = 'laser_auth_token_v1';
       const USER_KEY = 'laser_auth_user_v1';
+      const UID_KEY = 'laser_auth_uid_v1';
+      const ELO_KEY = 'laser_auth_elo_v1';
+      const GUEST_ELO_KEY = 'laser_guest_elo_v1';
       let token = localStorage.getItem(TOKEN_KEY) || '';
       let accountUser = localStorage.getItem(USER_KEY) || '';
+      let accountUid = Number(localStorage.getItem(UID_KEY)) || null;
+      let accountElo = Number(localStorage.getItem(ELO_KEY)) || 1000;
+      let accountEloGames = 0;
+      let accountEloPeak = accountElo;
+      let guestElo = Number(localStorage.getItem(GUEST_ELO_KEY)) || 1000;
       let authMode = 'login';
       let syncTimer = null;
       let isSyncing = false;
 
       const openBtn = document.getElementById('btn-open-account');
       const btnLabel = document.getElementById('acct-btn-label');
+      const friendsOpenBtn = document.getElementById('btn-open-friends');
+      const browserFriendsBtn = document.getElementById('btn-browser-friends');
+      const lobbyInviteBtn = document.getElementById('btn-lobby-invite');
+      const menuEloBadge = document.getElementById('menu-elo-badge');
+      const menuEloTier = document.getElementById('menu-elo-tier');
+      const menuEloVal = document.getElementById('menu-elo-val');
+      const acctEloTier = document.getElementById('acct-elo-tier');
+      const acctEloVal = document.getElementById('acct-elo-val');
+      const acctEloSub = document.getElementById('acct-elo-sub');
       const modal = document.getElementById('account-modal');
       const outView = document.getElementById('acct-signed-out-view');
       const inView = document.getElementById('acct-signed-in-view');
@@ -8252,6 +8367,49 @@
         if (!statusEl) return;
         statusEl.style.color = color;
         statusEl.textContent = msg || '';
+      }
+
+      function syncSocketPresence() {
+        if (token) {
+          const s = ensureOnlineSocket();
+          if (s && s.connected) s.emit('auth', token);
+        } else if (socket && socket.connected) {
+          socket.emit('auth', '');
+        }
+      }
+
+      function updateEloStats(elo, games, peak, uid) {
+        if (typeof uid === 'number' && uid > 0) {
+          accountUid = uid;
+          localStorage.setItem(UID_KEY, String(uid));
+        }
+        if (typeof elo === 'number' && Number.isFinite(elo)) {
+          accountElo = Math.max(100, Math.round(elo));
+          localStorage.setItem(ELO_KEY, String(accountElo));
+        }
+        if (typeof games === 'number' && Number.isFinite(games)) {
+          accountEloGames = Math.max(0, Math.round(games));
+        }
+        if (typeof peak === 'number' && Number.isFinite(peak)) {
+          accountEloPeak = Math.max(accountElo, Math.round(peak));
+        } else {
+          accountEloPeak = Math.max(accountEloPeak, accountElo);
+        }
+        refreshUI();
+      }
+
+      function applyOnlineEloResult(res) {
+        if (!res || typeof res.after !== 'number') return;
+        if (res.isAccount && token) {
+          accountElo = Math.max(100, Math.round(res.after));
+          accountEloGames += 1;
+          accountEloPeak = Math.max(accountEloPeak, accountElo);
+          localStorage.setItem(ELO_KEY, String(accountElo));
+          refreshUI();
+        } else {
+          guestElo = Math.max(100, Math.round(res.after));
+          localStorage.setItem(GUEST_ELO_KEY, String(guestElo));
+        }
       }
 
       function collectFullProfile() {
@@ -8321,6 +8479,30 @@
             ? `ACCOUNT: ${accountUser}`
             : (guestName ? `GUEST: ${guestName}` : 'ACCOUNT (GUEST)');
         }
+        if (friendsOpenBtn) friendsOpenBtn.style.display = signedIn ? 'flex' : 'none';
+        if (browserFriendsBtn) browserFriendsBtn.style.display = signedIn ? 'inline-flex' : 'none';
+        if (lobbyInviteBtn) lobbyInviteBtn.style.display = signedIn ? 'inline-block' : 'none';
+
+        const tier = getEloTier(accountElo);
+        if (menuEloBadge) {
+          menuEloBadge.style.display = signedIn ? 'flex' : 'none';
+          menuEloBadge.style.borderColor = tier.color;
+        }
+        if (menuEloTier) {
+          menuEloTier.textContent = tier.name;
+          menuEloTier.style.color = tier.color;
+        }
+        if (menuEloVal) menuEloVal.textContent = String(accountElo);
+
+        if (acctEloTier) {
+          acctEloTier.textContent = tier.name;
+          acctEloTier.style.color = tier.color;
+        }
+        if (acctEloVal) acctEloVal.textContent = String(accountElo);
+        if (acctEloSub) {
+          acctEloSub.textContent = `PEAK: ${Math.max(accountEloPeak, accountElo)} \u2022 ${accountEloGames} ONLINE MATCH${accountEloGames === 1 ? '' : 'ES'}`;
+        }
+
         if (outView) outView.style.display = signedIn ? 'none' : 'block';
         if (inView) inView.style.display = signedIn ? 'block' : 'none';
         if (signedNameEl) signedNameEl.textContent = accountUser || '';
@@ -8374,9 +8556,17 @@
       function signOutLocal(msg = '') {
         token = '';
         accountUser = '';
+        accountUid = null;
+        accountElo = 1000;
+        accountEloGames = 0;
+        accountEloPeak = 1000;
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
+        localStorage.removeItem(UID_KEY);
+        localStorage.removeItem(ELO_KEY);
         clearTimeout(syncTimer);
+        syncSocketPresence();
+        if (typeof FRIENDS !== 'undefined') FRIENDS.clearLocal();
         refreshUI();
         if (msg) setStatus(msg, '#ffaa44');
       }
@@ -8413,12 +8603,15 @@
           if (uEl) uEl.value = accountUser;
           if (passInp) passInp.value = '';
 
+          updateEloStats(data.elo, data.eloGames, data.eloPeak, data.userId);
           if (authMode === 'login' && data.profile) {
             applyCloudProfile(data.profile, false);
           } else {
             await pushSync(false);
           }
           refreshUI();
+          syncSocketPresence();
+          if (typeof FRIENDS !== 'undefined') FRIENDS.refresh();
           const wOverlay = document.getElementById('welcome-overlay');
           if (wOverlay && wOverlay.classList.contains('open')) {
             wOverlay.classList.remove('open');
@@ -8485,6 +8678,7 @@
           const uEl = document.getElementById('username-input');
           if (uEl) uEl.value = accountUser;
           refreshUI();
+          syncSocketPresence();
           scheduleSync();
           setStatus(`Username changed to ${accountUser}!`, '#39ff88');
         } catch (_) {
@@ -8560,7 +8754,7 @@
         }
       });
 
-      // Auto-restore & sync cloud save on startup if already signed in
+      // Auto-restore & sync cloud save, ELO & live presence on startup if already signed in
       refreshUI();
       if (token) {
         fetch(API_BASE + '/api/auth/me', { headers: { 'Authorization': `Bearer ${token}` } })
@@ -8571,15 +8765,508 @@
             if (data.ok) {
               accountUser = data.username || accountUser;
               localStorage.setItem(USER_KEY, accountUser);
+              updateEloStats(data.elo, data.eloGames, data.eloPeak, data.userId);
               if (data.profile) applyCloudProfile(data.profile, true);
               refreshUI();
+              syncSocketPresence();
+              if (typeof FRIENDS !== 'undefined') FRIENDS.refresh();
               scheduleSync();
             }
           })
           .catch(() => {});
       }
 
-      return { pushSync, scheduleSync };
+      return {
+        pushSync,
+        scheduleSync,
+        getToken: () => token,
+        isSignedIn: () => !!(token && accountUser),
+        getUserId: () => accountUid,
+        getUsername: () => accountUser,
+        getElo: () => accountElo,
+        getGuestElo: () => guestElo,
+        syncServerElo: (elo, uid) => updateEloStats(elo, undefined, undefined, uid),
+        applyOnlineEloResult
+      };
+    })();
+
+    // =========================================================
+    // FRIENDS SYSTEM CONTROLLER (LOGGED-IN ACCOUNTS ONLY)
+    // =========================================================
+    const FRIENDS = (() => {
+      const modal = document.getElementById('friends-modal');
+      const addInput = document.getElementById('friend-add-input');
+      const addBtn = document.getElementById('btn-friend-add');
+      const tabList = document.getElementById('friends-tab-list');
+      const tabReqs = document.getElementById('friends-tab-reqs');
+      const countVal = document.getElementById('friends-count-val');
+      const reqBadge = document.getElementById('friends-req-badge');
+      const tabBadge = document.getElementById('friends-tab-badge');
+      const browserBadge = document.getElementById('browser-friends-badge');
+      const statusEl = document.getElementById('friends-status-msg');
+      const bodyEl = document.getElementById('friends-list-body');
+      const inviteToast = document.getElementById('friend-invite-toast');
+      const inviteMsg = document.getElementById('invite-toast-msg');
+      const notifyToast = document.getElementById('friend-notify-toast');
+
+      let activeTab = 'list';
+      let friendsList = [];
+      let incomingList = [];
+      let outgoingList = [];
+      let knownIds = new Set();
+      let pendingInvite = null;
+      let inviteHideTimer = null;
+      let notifyHideTimer = null;
+      let pollTimer = null;
+
+      function setStatus(msg, color = '#7ceeff') {
+        if (!statusEl) return;
+        statusEl.style.color = color;
+        statusEl.textContent = msg || '';
+      }
+
+      function showNotify(msg) {
+        if (!notifyToast || !msg) return;
+        notifyToast.textContent = msg;
+        notifyToast.classList.add('open');
+        clearTimeout(notifyHideTimer);
+        notifyHideTimer = setTimeout(() => notifyToast.classList.remove('open'), 4500);
+      }
+
+      function updateBadges() {
+        const inc = incomingList.length;
+        if (countVal) countVal.textContent = String(friendsList.length);
+        for (const el of [reqBadge, tabBadge, browserBadge]) {
+          if (!el) continue;
+          el.textContent = String(inc);
+          el.style.display = inc > 0 ? 'inline-flex' : 'none';
+        }
+      }
+
+      function formatModeLabel(m) {
+        return m === 'base_defense' ? 'BASE' : (m === 'ascend' ? 'ASCEND' : 'LASER');
+      }
+
+      function render() {
+        if (!bodyEl) return;
+        if (activeTab === 'list') {
+          if (friendsList.length === 0) {
+            bodyEl.innerHTML = `<div class="friends-empty">No friends yet.<br/>Enter a player's username above to send a friend request!</div>`;
+            return;
+          }
+          bodyEl.innerHTML = friendsList.map((f) => {
+            const tier = f.tier || getEloTier(f.elo);
+            const statusText = f.status === 'in_lobby'
+              ? `IN LOBBY \u2022 ${escapeHtml(f.lobbyName || formatModeLabel(f.gameMode))}${f.isPrivate ? ' (PRIVATE)' : ''}`
+              : (f.status === 'in_match'
+                ? `IN MATCH \u2022 ${formatModeLabel(f.gameMode)}`
+                : (f.status === 'online' ? 'ONLINE' : 'OFFLINE'));
+            const canInvite = inWaitingLobby && f.status !== 'offline' && f.status !== 'in_match';
+            const canJoin = !isPlaying && f.status === 'in_lobby' && f.lobbyId && !f.isPrivate;
+            return `<div class="friend-row">
+              <div class="friend-row-left">
+                <span class="friend-presence-dot ${escapeHtml(f.status || 'offline')}"></span>
+                <div class="friend-meta">
+                  <div class="friend-name-line">
+                    <span class="friend-name">${escapeHtml(f.username)}</span>
+                    <span class="lobby-elo-pill" style="color:${tier.color}">${tier.name} ${f.elo || 1000}</span>
+                  </div>
+                  <div class="friend-status-txt">${statusText}</div>
+                </div>
+              </div>
+              <div class="friend-actions">
+                ${canInvite ? `<button class="friend-btn accept" type="button" data-f-act="invite" data-f-id="${f.id}">INVITE</button>` : ''}
+                ${canJoin ? `<button class="friend-btn" type="button" data-f-act="join" data-f-lobby="${escapeHtml(f.lobbyId)}">JOIN</button>` : ''}
+                <button class="friend-btn danger" type="button" data-f-act="remove" data-f-id="${f.id}" data-f-name="${escapeHtml(f.username)}" title="Remove Friend">&times;</button>
+              </div>
+            </div>`;
+          }).join('');
+        } else {
+          if (incomingList.length === 0 && outgoingList.length === 0) {
+            bodyEl.innerHTML = `<div class="friends-empty">No pending friend requests.</div>`;
+            return;
+          }
+          let html = '';
+          if (incomingList.length > 0) {
+            html += `<div class="friends-subhead">INCOMING REQUESTS (${incomingList.length})</div>`;
+            html += incomingList.map((r) => {
+              const tier = r.tier || getEloTier(r.elo);
+              return `<div class="friend-row">
+                <div class="friend-row-left">
+                  <div class="friend-meta">
+                    <div class="friend-name-line">
+                      <span class="friend-name">${escapeHtml(r.username)}</span>
+                      <span class="lobby-elo-pill" style="color:${tier.color}">${tier.name} ${r.elo || 1000}</span>
+                    </div>
+                    <div class="friend-status-txt">Wants to be your friend</div>
+                  </div>
+                </div>
+                <div class="friend-actions">
+                  <button class="friend-btn accept" type="button" data-f-act="accept" data-f-id="${r.id}">ACCEPT</button>
+                  <button class="friend-btn danger" type="button" data-f-act="decline" data-f-id="${r.id}">DECLINE</button>
+                </div>
+              </div>`;
+            }).join('');
+          }
+          if (outgoingList.length > 0) {
+            html += `<div class="friends-subhead" style="margin-top:8px;">SENT REQUESTS (${outgoingList.length})</div>`;
+            html += outgoingList.map((r) => {
+              const tier = r.tier || getEloTier(r.elo);
+              return `<div class="friend-row">
+                <div class="friend-row-left">
+                  <div class="friend-meta">
+                    <div class="friend-name-line">
+                      <span class="friend-name">${escapeHtml(r.username)}</span>
+                      <span class="lobby-elo-pill" style="color:${tier.color}">${tier.name} ${r.elo || 1000}</span>
+                    </div>
+                    <div class="friend-status-txt">Pending response...</div>
+                  </div>
+                </div>
+                <div class="friend-actions">
+                  <button class="friend-btn danger" type="button" data-f-act="cancel" data-f-id="${r.id}">CANCEL</button>
+                </div>
+              </div>`;
+            }).join('');
+          }
+          bodyEl.innerHTML = html;
+        }
+      }
+
+      async function refresh() {
+        const tok = ACCOUNT.getToken();
+        if (!tok) return;
+        try {
+          const resp = await fetch(API_BASE + '/api/friends', {
+            headers: { 'Authorization': `Bearer ${tok}` }
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) return;
+          friendsList = Array.isArray(data.friends) ? data.friends : [];
+          incomingList = Array.isArray(data.incoming) ? data.incoming : [];
+          outgoingList = Array.isArray(data.outgoing) ? data.outgoing : [];
+          knownIds = new Set([
+            ...friendsList.map(f => f.id),
+            ...incomingList.map(f => f.id),
+            ...outgoingList.map(f => f.id)
+          ]);
+          updateBadges();
+          if (modal && modal.classList.contains('open')) render();
+        } catch (_) {}
+      }
+
+      async function sendRequest(rawUsername, quiet = false) {
+        const tok = ACCOUNT.getToken();
+        if (!tok) { setStatus('Log in to add friends.', '#ff5577'); return; }
+        const uname = String(rawUsername || '').trim();
+        if (uname.length < 2) { setStatus('Enter a username (min 2 chars).', '#ff5577'); return; }
+        if (!quiet) setStatus('Sending request...', '#7ceeff');
+        try {
+          const resp = await fetch(API_BASE + '/api/friends/request', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${tok}` },
+            body: JSON.stringify({ username: uname })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            const err = data.error || 'Could not send request.';
+            if (quiet) showNotify(err);
+            else setStatus(err, '#ff5577');
+            return;
+          }
+          if (addInput && !quiet) addInput.value = '';
+          const okMsg = data.message || 'Friend request sent!';
+          if (quiet) showNotify(okMsg);
+          else setStatus(okMsg, '#39ff88');
+          refresh();
+        } catch (_) {
+          if (!quiet) setStatus('Server unreachable.', '#ff5577');
+        }
+      }
+
+      async function respond(userId, action) {
+        const tok = ACCOUNT.getToken();
+        if (!tok) return;
+        try {
+          const resp = await fetch(API_BASE + '/api/friends/respond', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${tok}` },
+            body: JSON.stringify({ userId, action })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok && data.ok) {
+            setStatus(action === 'accept' ? 'Friend added!' : 'Request declined.', action === 'accept' ? '#39ff88' : '#ffaa44');
+            refresh();
+          } else {
+            setStatus(data.error || 'Could not update request.', '#ff5577');
+          }
+        } catch (_) {
+          setStatus('Server unreachable.', '#ff5577');
+        }
+      }
+
+      async function removeFriend(userId) {
+        const tok = ACCOUNT.getToken();
+        if (!tok) return;
+        try {
+          const resp = await fetch(API_BASE + '/api/friends/remove', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${tok}` },
+            body: JSON.stringify({ userId })
+          });
+          if (resp.ok) {
+            setStatus('Updated friends list.', '#ffaa44');
+            refresh();
+          }
+        } catch (_) {}
+      }
+
+      function openModal() {
+        if (!ACCOUNT.isSignedIn()) return;
+        initAudio();
+        setStatus('');
+        setTab(incomingList.length > 0 && friendsList.length === 0 ? 'reqs' : activeTab);
+        if (modal) modal.classList.add('open');
+        render();
+        refresh();
+        clearInterval(pollTimer);
+        pollTimer = setInterval(() => {
+          if (modal && modal.classList.contains('open')) refresh();
+          else clearInterval(pollTimer);
+        }, 8000);
+      }
+
+      function closeModal() {
+        if (modal) modal.classList.remove('open');
+        clearInterval(pollTimer);
+      }
+
+      function setTab(t) {
+        activeTab = t === 'reqs' ? 'reqs' : 'list';
+        if (tabList) tabList.classList.toggle('active', activeTab === 'list');
+        if (tabReqs) tabReqs.classList.toggle('active', activeTab === 'reqs');
+        render();
+      }
+
+      function showInvite(inv) {
+        if (!inv || !inv.lobbyId) return;
+        if (isPlaying) {
+          showNotify(`${inv.fromUsername} invited you to ${inv.lobbyName || 'a lobby'}!`);
+          return;
+        }
+        pendingInvite = inv;
+        const modeLbl = formatModeLabel(inv.gameMode);
+        if (inviteMsg) {
+          inviteMsg.textContent = `${inv.fromUsername} invited you to ${inv.lobbyName || 'Arena Lobby'} (${modeLbl})`;
+        }
+        if (inviteToast) inviteToast.classList.add('open');
+        clearTimeout(inviteHideTimer);
+        inviteHideTimer = setTimeout(() => {
+          pendingInvite = null;
+          if (inviteToast) inviteToast.classList.remove('open');
+        }, 25000);
+      }
+
+      function dismissInvite() {
+        pendingInvite = null;
+        clearTimeout(inviteHideTimer);
+        if (inviteToast) inviteToast.classList.remove('open');
+      }
+
+      function clearLocal() {
+        friendsList = [];
+        incomingList = [];
+        outgoingList = [];
+        knownIds.clear();
+        updateBadges();
+        closeModal();
+        dismissInvite();
+      }
+
+      document.getElementById('btn-open-friends')?.addEventListener('click', openModal);
+      document.getElementById('btn-browser-friends')?.addEventListener('click', openModal);
+      document.getElementById('btn-lobby-invite')?.addEventListener('click', openModal);
+      document.getElementById('btn-friends-close')?.addEventListener('click', closeModal);
+      modal?.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+      tabList?.addEventListener('click', () => setTab('list'));
+      tabReqs?.addEventListener('click', () => setTab('reqs'));
+      addBtn?.addEventListener('click', () => sendRequest(addInput?.value || ''));
+      addInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendRequest(addInput.value); });
+
+      bodyEl?.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-f-act]');
+        if (!btn) return;
+        const act = btn.getAttribute('data-f-act');
+        const fid = Number(btn.getAttribute('data-f-id'));
+        if (act === 'accept') { respond(fid, 'accept'); return; }
+        if (act === 'decline') { respond(fid, 'decline'); return; }
+        if (act === 'cancel') { removeFriend(fid); return; }
+        if (act === 'remove') {
+          const fname = btn.getAttribute('data-f-name') || 'this friend';
+          showConfirmModal({
+            title: 'REMOVE FRIEND?',
+            message: `Remove ${fname} from your friends list?`,
+            confirmLabel: 'REMOVE',
+            onConfirm: () => removeFriend(fid)
+          });
+          return;
+        }
+        if (act === 'invite') {
+          const s = ensureOnlineSocket();
+          if (s && s.connected) {
+            s.emit('inviteFriend', { friendId: fid });
+          } else {
+            setStatus('Not connected to online server.', '#ff5577');
+          }
+          return;
+        }
+        if (act === 'join') {
+          const lid = btn.getAttribute('data-f-lobby');
+          if (!lid) return;
+          closeModal();
+          document.getElementById('account-modal')?.classList.remove('open');
+          connectOnlineWithAction('joinLobbyById', { lobbyId: lid });
+        }
+      });
+
+      document.getElementById('btn-invite-accept')?.addEventListener('click', () => {
+        if (!pendingInvite || isPlaying) { dismissInvite(); return; }
+        const inv = pendingInvite;
+        dismissInvite();
+        closeModal();
+        document.getElementById('account-modal')?.classList.remove('open');
+        if (winnerScreenActive) {
+          clearWinnerStage();
+          winnerOverlayEl.style.display = 'none';
+          winnerScreenActive = false;
+        }
+        connectOnlineWithAction('joinLobbyById', { lobbyId: inv.lobbyId, code: inv.code || '' });
+      });
+      document.getElementById('btn-invite-dismiss')?.addEventListener('click', dismissInvite);
+
+      return {
+        refresh,
+        sendRequest,
+        openModal,
+        closeModal,
+        showInvite,
+        showNotify,
+        setStatus,
+        clearLocal,
+        isFriendOrPending: (uid) => knownIds.has(uid)
+      };
+    })();
+
+    // =========================================================
+    // GLOBAL ELO LEADERBOARD CONTROLLER
+    // =========================================================
+    const LEADERBOARD = (() => {
+      const modal = document.getElementById('leaderboard-modal');
+      const subtitleEl = document.getElementById('lb-subtitle');
+      const bodyEl = document.getElementById('leaderboard-list-body');
+      const meBarEl = document.getElementById('leaderboard-me-bar');
+
+      async function load() {
+        if (!bodyEl) return;
+        bodyEl.innerHTML = `<div class="friends-empty">Loading global rankings...</div>`;
+        try {
+          const headers = {};
+          const tok = ACCOUNT.getToken();
+          if (tok) headers['Authorization'] = `Bearer ${tok}`;
+          const resp = await fetch(API_BASE + '/api/leaderboard?t=' + Date.now(), { headers, cache: 'no-store' });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            bodyEl.innerHTML = `<div class="friends-empty">${escapeHtml(data.error || 'Could not load global leaderboard.')}</div>`;
+            if (meBarEl) meBarEl.style.display = 'none';
+            return;
+          }
+
+          const total = Number(data.totalPlayers) || 0;
+          const leaders = Array.isArray(data.leaders) ? data.leaders : [];
+          if (subtitleEl) {
+            subtitleEl.textContent = `TOP ${Math.min(50, leaders.length)} OF ${total} RANKED ACCOUNT${total === 1 ? '' : 'S'} \u2022 PLAY ONLINE TO CLIMB`;
+          }
+
+          const signedIn = ACCOUNT.isSignedIn();
+          const myUid = ACCOUNT.getUserId();
+
+          if (leaders.length === 0) {
+            bodyEl.innerHTML = `<div class="friends-empty">No ranked accounts yet.<br/>Create an account and play online to claim #1!</div>`;
+          } else {
+            bodyEl.innerHTML = leaders.map((p) => {
+              const tier = p.tier || getEloTier(p.elo);
+              const isMe = signedIn && myUid && p.id === myUid;
+              const rankCls = p.rank <= 3 ? `rank-${p.rank}` : '';
+              const canAdd = signedIn && !isMe && !FRIENDS.isFriendOrPending(p.id);
+              const addBtn = canAdd
+                ? `<button class="lobby-add-friend-btn" type="button" data-lb-add="${escapeHtml(p.username)}">+ FRIEND</button>`
+                : '';
+              const dotCls = p.online ? 'online' : 'offline';
+              return `<div class="lb-row ${rankCls} ${isMe ? 'is-me' : ''}">
+                <div class="lb-row-left">
+                  <span class="lb-rank">#${p.rank}</span>
+                  <span class="friend-presence-dot ${dotCls}" title="${p.online ? 'Online now' : 'Offline'}"></span>
+                  <div class="lb-user-wrap">
+                    <div class="lb-user-line">
+                      <span class="lb-username">${escapeHtml(p.username)}${isMe ? ' (YOU)' : ''}</span>
+                      <span class="lobby-elo-pill" style="color:${tier.color}">${tier.name}</span>
+                    </div>
+                    <div class="lb-meta">${p.eloGames} online match${p.eloGames === 1 ? '' : 'es'} &bull; Peak ${p.eloPeak}</div>
+                  </div>
+                </div>
+                <div class="lb-row-right">
+                  ${addBtn}
+                  <span class="lb-elo-score" style="color:${tier.color}">${p.elo}</span>
+                </div>
+              </div>`;
+            }).join('');
+          }
+
+          if (meBarEl) {
+            if (data.me) {
+              const t = data.me.tier || getEloTier(data.me.elo);
+              meBarEl.innerHTML = `<span>YOUR RANK: #${data.me.rank} / ${total}</span><span style="display:flex;align-items:center;gap:8px;"><span class="lobby-elo-pill" style="color:${t.color}">${t.name}</span><span style="color:#fff">${data.me.elo} ELO</span></span>`;
+              meBarEl.style.display = 'flex';
+            } else if (!signedIn) {
+              meBarEl.innerHTML = `<span>PLAYING AS GUEST</span><span style="color:#8ccae8">LOG IN TO APPEAR ON THE GLOBAL LEADERBOARD</span>`;
+              meBarEl.style.display = 'flex';
+            } else {
+              meBarEl.style.display = 'none';
+            }
+          }
+        } catch (_) {
+          bodyEl.innerHTML = `<div class="friends-empty">Server unreachable — try again when online.</div>`;
+          if (meBarEl) meBarEl.style.display = 'none';
+        }
+      }
+
+      function openModal() {
+        initAudio();
+        if (modal) modal.classList.add('open');
+        load();
+      }
+
+      function closeModal() {
+        if (modal) modal.classList.remove('open');
+      }
+
+      document.getElementById('btn-open-leaderboard')?.addEventListener('click', openModal);
+      document.getElementById('btn-browser-leaderboard')?.addEventListener('click', openModal);
+      document.getElementById('menu-elo-badge')?.addEventListener('click', openModal);
+      document.getElementById('btn-lb-refresh')?.addEventListener('click', load);
+      document.getElementById('btn-lb-close')?.addEventListener('click', closeModal);
+      modal?.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+      bodyEl?.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-lb-add]');
+        if (!btn || btn.disabled) return;
+        const uname = btn.getAttribute('data-lb-add');
+        if (!uname) return;
+        btn.disabled = true;
+        btn.textContent = 'SENT';
+        FRIENDS.sendRequest(uname, true);
+      });
+
+      return { openModal, closeModal, load };
     })();
 
     animate();

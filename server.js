@@ -122,22 +122,44 @@ async function ensureDbReady() {
   if (dbReady) return true;
   if (!dbPool) return false;
   if (!dbInitPromise) {
-    dbInitPromise = dbPool.query(`
-      CREATE TABLE IF NOT EXISTS laser_accounts (
-        id SERIAL PRIMARY KEY,
-        username TEXT NOT NULL,
-        username_lower TEXT UNIQUE NOT NULL,
-        pass_hash TEXT NOT NULL,
-        profile JSONB NOT NULL DEFAULT '{}'::jsonb,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `).then(() => {
+    dbInitPromise = (async () => {
+      await dbPool.query(`
+        CREATE TABLE IF NOT EXISTS laser_accounts (
+          id SERIAL PRIMARY KEY,
+          username TEXT NOT NULL,
+          username_lower TEXT UNIQUE NOT NULL,
+          pass_hash TEXT NOT NULL,
+          profile JSONB NOT NULL DEFAULT '{}'::jsonb,
+          elo INTEGER NOT NULL DEFAULT 1000,
+          elo_games INTEGER NOT NULL DEFAULT 0,
+          elo_peak INTEGER NOT NULL DEFAULT 1000,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await dbPool.query(`ALTER TABLE laser_accounts ADD COLUMN IF NOT EXISTS elo INTEGER NOT NULL DEFAULT 1000`);
+      await dbPool.query(`ALTER TABLE laser_accounts ADD COLUMN IF NOT EXISTS elo_games INTEGER NOT NULL DEFAULT 0`);
+      await dbPool.query(`ALTER TABLE laser_accounts ADD COLUMN IF NOT EXISTS elo_peak INTEGER NOT NULL DEFAULT 1000`);
+      await dbPool.query(`
+        CREATE TABLE IF NOT EXISTS laser_friends (
+          id SERIAL PRIMARY KEY,
+          requester_id INTEGER NOT NULL REFERENCES laser_accounts(id) ON DELETE CASCADE,
+          addressee_id INTEGER NOT NULL REFERENCES laser_accounts(id) ON DELETE CASCADE,
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (requester_id, addressee_id),
+          CHECK (requester_id <> addressee_id)
+        )
+      `);
+      await dbPool.query(`CREATE INDEX IF NOT EXISTS idx_laser_friends_req ON laser_friends(requester_id)`);
+      await dbPool.query(`CREATE INDEX IF NOT EXISTS idx_laser_friends_addr ON laser_friends(addressee_id)`);
+      await dbPool.query(`CREATE INDEX IF NOT EXISTS idx_laser_accounts_elo ON laser_accounts(elo DESC, elo_games DESC, id ASC)`);
       dbReady = true;
       dbLastError = '';
-      console.log('[DB] Cloud accounts ready (laser_accounts table verified)');
+      console.log('[DB] Cloud accounts, ELO & friends tables verified');
       return true;
-    }).catch((err) => {
+    })().catch((err) => {
       dbLastError = err.code ? `${err.code}: ${err.message}` : err.message;
       console.error('[DB] Init failed:', dbLastError);
       dbInitPromise = null;
@@ -202,6 +224,138 @@ function cleanAccountUsername(raw) {
   return String(raw || '').replace(/[^a-zA-Z0-9_\- ]/g, '').trim().slice(0, 16);
 }
 
+function getEloTier(elo) {
+  const val = Number(elo) || 1000;
+  if (val >= 1700) return { name: 'RADIANT', color: '#39ff88' };
+  if (val >= 1500) return { name: 'PLASMA', color: '#ff33cc' };
+  if (val >= 1300) return { name: 'NEON', color: '#00ffff' };
+  if (val >= 1100) return { name: 'GOLD', color: '#ffd700' };
+  if (val >= 900) return { name: 'SILVER', color: '#c8d6e5' };
+  return { name: 'BRONZE', color: '#cd7f32' };
+}
+
+// Live presence registry for logged-in accounts: accountId -> Set<Socket>
+const onlineAccounts = new Map();
+
+function getAccountPresence(uid) {
+  const socks = onlineAccounts.get(uid);
+  if (!socks || socks.size === 0) {
+    return { status: 'offline', lobbyId: null, lobbyName: null, gameMode: null, isPrivate: false };
+  }
+  let best = { status: 'online', lobbyId: null, lobbyName: null, gameMode: null, isPrivate: false };
+  for (const s of socks) {
+    const lid = s.data && s.data.lobbyId;
+    if (!lid) continue;
+    const lobby = lobbies.get(lid);
+    if (!lobby) continue;
+    if (lobby.status === 'playing') {
+      return {
+        status: 'in_match',
+        lobbyId: lobby.id,
+        lobbyName: lobby.name,
+        gameMode: lobby.gameMode,
+        isPrivate: !!lobby.isPrivate
+      };
+    }
+    if (lobby.status === 'waiting') {
+      best = {
+        status: 'in_lobby',
+        lobbyId: lobby.id,
+        lobbyName: lobby.name,
+        gameMode: lobby.gameMode,
+        isPrivate: !!lobby.isPrivate
+      };
+    }
+  }
+  return best;
+}
+
+function emitToAccount(uid, eventName, payload) {
+  const socks = onlineAccounts.get(uid);
+  if (!socks) return false;
+  let sent = false;
+  for (const s of socks) {
+    try { s.emit(eventName, payload); sent = true; } catch (_) {}
+  }
+  return sent;
+}
+
+async function notifyFriendsOfUser(uid, eventName = 'friendsUpdate', payload = {}) {
+  if (!uid || !(await ensureDbReady())) return;
+  try {
+    const res = await dbPool.query(
+      `SELECT CASE WHEN requester_id = $1 THEN addressee_id ELSE requester_id END AS fid
+       FROM laser_friends
+       WHERE status = 'accepted' AND (requester_id = $1 OR addressee_id = $1)`,
+      [uid]
+    );
+    for (const row of res.rows) {
+      emitToAccount(row.fid, eventName, payload);
+    }
+  } catch (_) {}
+}
+
+async function attachSocketAccount(socket, rawToken) {
+  if (!socket) return null;
+  if (!rawToken) {
+    detachSocketAccount(socket);
+    return null;
+  }
+  const parsed = verifyAuthToken(rawToken);
+  if (!parsed || !parsed.uid) {
+    detachSocketAccount(socket);
+    return null;
+  }
+  if (socket.data.accountId === parsed.uid && socket.data._authToken === rawToken) {
+    return { id: socket.data.accountId, username: socket.data.accountUsername, elo: socket.data.accountElo };
+  }
+  if (!(await ensureDbReady())) return null;
+  try {
+    const res = await dbPool.query(
+      `SELECT id, username, elo, elo_games, elo_peak FROM laser_accounts WHERE id = $1`,
+      [parsed.uid]
+    );
+    const row = res.rows[0];
+    if (!row) {
+      detachSocketAccount(socket);
+      return null;
+    }
+    if (socket.data.accountId && socket.data.accountId !== row.id) {
+      detachSocketAccount(socket);
+    }
+    socket.data.accountId = row.id;
+    socket.data.accountUsername = row.username;
+    socket.data.accountElo = Number(row.elo) || 1000;
+    socket.data.accountEloGames = Number(row.elo_games) || 0;
+    socket.data.accountEloPeak = Number(row.elo_peak) || 1000;
+    socket.data._authToken = rawToken;
+    let set = onlineAccounts.get(row.id);
+    if (!set) { set = new Set(); onlineAccounts.set(row.id, set); }
+    set.add(socket);
+    notifyFriendsOfUser(row.id, 'friendsUpdate', { reason: 'presence' });
+    return { id: row.id, username: row.username, elo: socket.data.accountElo };
+  } catch (_) {
+    return null;
+  }
+}
+
+function detachSocketAccount(socket) {
+  if (!socket || !socket.data || !socket.data.accountId) return;
+  const uid = socket.data.accountId;
+  socket.data.accountId = null;
+  socket.data.accountUsername = null;
+  socket.data.accountElo = null;
+  socket.data.accountEloGames = null;
+  socket.data.accountEloPeak = null;
+  socket.data._authToken = null;
+  const set = onlineAccounts.get(uid);
+  if (set) {
+    set.delete(socket);
+    if (set.size === 0) onlineAccounts.delete(uid);
+  }
+  notifyFriendsOfUser(uid, 'friendsUpdate', { reason: 'presence' });
+}
+
 app.get('/api/auth/status', async (req, res) => {
   const ok = await ensureDbReady();
   res.json({ enabled: ok, reason: ok ? '' : dbLastError });
@@ -224,12 +378,22 @@ app.post('/api/auth/register', async (req, res) => {
     const result = await dbPool.query(
       `INSERT INTO laser_accounts (username, username_lower, pass_hash, profile, updated_at)
        VALUES ($1, $2, $3, $4::jsonb, NOW())
-       RETURNING id, username, profile, updated_at`,
+       RETURNING id, username, profile, elo, elo_games, elo_peak, updated_at`,
       [username, lower, passHash, JSON.stringify(guestProfile)]
     );
     const row = result.rows[0];
     const token = signAuthToken(row.id, row.username);
-    return res.json({ ok: true, token, username: row.username, profile: row.profile || {}, updatedAt: row.updated_at });
+    return res.json({
+      ok: true,
+      token,
+      userId: row.id,
+      username: row.username,
+      elo: Number(row.elo) || 1000,
+      eloGames: Number(row.elo_games) || 0,
+      eloPeak: Number(row.elo_peak) || 1000,
+      profile: row.profile || {},
+      updatedAt: row.updated_at
+    });
   } catch (err) {
     if (err && err.code === '23505') {
       return res.status(409).json({ error: 'That username is already taken. Try logging in!' });
@@ -249,7 +413,7 @@ app.post('/api/auth/login', async (req, res) => {
 
   try {
     const result = await dbPool.query(
-      `SELECT id, username, pass_hash, profile, updated_at FROM laser_accounts WHERE username_lower = $1`,
+      `SELECT id, username, pass_hash, profile, elo, elo_games, elo_peak, updated_at FROM laser_accounts WHERE username_lower = $1`,
       [username.toLowerCase()]
     );
     const row = result.rows[0];
@@ -257,7 +421,17 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid username or password.' });
     }
     const token = signAuthToken(row.id, row.username);
-    return res.json({ ok: true, token, username: row.username, profile: row.profile || {}, updatedAt: row.updated_at });
+    return res.json({
+      ok: true,
+      token,
+      userId: row.id,
+      username: row.username,
+      elo: Number(row.elo) || 1000,
+      eloGames: Number(row.elo_games) || 0,
+      eloPeak: Number(row.elo_peak) || 1000,
+      profile: row.profile || {},
+      updatedAt: row.updated_at
+    });
   } catch (err) {
     console.error('[DB] Login error:', err.message);
     return res.status(500).json({ error: 'Login failed. Please try again.' });
@@ -273,12 +447,21 @@ app.get('/api/auth/me', async (req, res) => {
 
   try {
     const result = await dbPool.query(
-      `SELECT id, username, profile, updated_at FROM laser_accounts WHERE id = $1`,
+      `SELECT id, username, profile, elo, elo_games, elo_peak, updated_at FROM laser_accounts WHERE id = $1`,
       [auth.uid]
     );
     const row = result.rows[0];
     if (!row) return res.status(401).json({ error: 'Account not found.' });
-    return res.json({ ok: true, username: row.username, profile: row.profile || {}, updatedAt: row.updated_at });
+    return res.json({
+      ok: true,
+      userId: row.id,
+      username: row.username,
+      elo: Number(row.elo) || 1000,
+      eloGames: Number(row.elo_games) || 0,
+      eloPeak: Number(row.elo_peak) || 1000,
+      profile: row.profile || {},
+      updatedAt: row.updated_at
+    });
   } catch (err) {
     console.error('[DB] Me error:', err.message);
     return res.status(500).json({ error: 'Could not load account.' });
@@ -370,11 +553,268 @@ app.post('/api/auth/delete', async (req, res) => {
   if (!auth) return res.status(401).json({ error: 'Session expired.' });
 
   try {
+    await notifyFriendsOfUser(auth.uid, 'friendsUpdate', { reason: 'deleted' });
     await dbPool.query(`DELETE FROM laser_accounts WHERE id = $1`, [auth.uid]);
     return res.json({ ok: true });
   } catch (err) {
     console.error('[DB] Delete error:', err.message);
     return res.status(500).json({ error: 'Could not delete account.' });
+  }
+});
+
+// =========================================================
+// FRIENDS SYSTEM API (LOGGED-IN ACCOUNTS ONLY)
+// =========================================================
+app.get('/api/friends', async (req, res) => {
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: dbLastError ? `DB error: ${dbLastError}` : 'Cloud database unavailable.' });
+  }
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Log in to use Friends.' });
+
+  try {
+    const q = await dbPool.query(
+      `SELECT f.id AS rel_id, f.requester_id, f.addressee_id, f.status, f.created_at,
+              u.id AS other_id, u.username AS other_username, u.elo AS other_elo
+       FROM laser_friends f
+       JOIN laser_accounts u
+         ON u.id = CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END
+       WHERE f.requester_id = $1 OR f.addressee_id = $1
+       ORDER BY f.updated_at DESC`,
+      [auth.uid]
+    );
+    const friends = [];
+    const incoming = [];
+    const outgoing = [];
+    for (const row of q.rows) {
+      const base = {
+        id: row.other_id,
+        username: row.other_username,
+        elo: Number(row.other_elo) || 1000,
+        tier: getEloTier(row.other_elo)
+      };
+      if (row.status === 'accepted') {
+        const pres = getAccountPresence(row.other_id);
+        friends.push({
+          ...base,
+          status: pres.status,
+          lobbyId: pres.lobbyId,
+          lobbyName: pres.lobbyName,
+          gameMode: pres.gameMode,
+          isPrivate: pres.isPrivate
+        });
+      } else if (row.addressee_id === auth.uid) {
+        incoming.push({ ...base, createdAt: row.created_at });
+      } else {
+        outgoing.push({ ...base, createdAt: row.created_at });
+      }
+    }
+    const statusOrder = { in_lobby: 0, online: 1, in_match: 2, offline: 3 };
+    friends.sort((a, b) => (statusOrder[a.status] - statusOrder[b.status]) || a.username.localeCompare(b.username));
+    return res.json({ ok: true, friends, incoming, outgoing });
+  } catch (err) {
+    console.error('[DB] Friends list error:', err.message);
+    return res.status(500).json({ error: 'Could not load friends.' });
+  }
+});
+
+app.post('/api/friends/request', async (req, res) => {
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: 'Cloud database unavailable.' });
+  }
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Log in to add friends.' });
+
+  const targetName = cleanAccountUsername(req.body?.username);
+  if (targetName.length < 2) return res.status(400).json({ error: 'Enter a valid username.' });
+
+  try {
+    const meRes = await dbPool.query(`SELECT id, username FROM laser_accounts WHERE id = $1`, [auth.uid]);
+    const me = meRes.rows[0];
+    if (!me) return res.status(401).json({ error: 'Account not found.' });
+
+    const targetRes = await dbPool.query(
+      `SELECT id, username FROM laser_accounts WHERE username_lower = $1`,
+      [targetName.toLowerCase()]
+    );
+    const target = targetRes.rows[0];
+    if (!target) return res.status(404).json({ error: `No account found named "${targetName}".` });
+    if (target.id === auth.uid) return res.status(400).json({ error: "You can't add yourself as a friend." });
+
+    const existingRes = await dbPool.query(
+      `SELECT id, requester_id, addressee_id, status FROM laser_friends
+       WHERE (requester_id = $1 AND addressee_id = $2) OR (requester_id = $2 AND addressee_id = $1)`,
+      [auth.uid, target.id]
+    );
+    const existing = existingRes.rows[0];
+    if (existing) {
+      if (existing.status === 'accepted') {
+        return res.status(409).json({ error: `You are already friends with ${target.username}.` });
+      }
+      if (existing.requester_id === target.id && existing.addressee_id === auth.uid) {
+        await dbPool.query(
+          `UPDATE laser_friends SET status = 'accepted', updated_at = NOW() WHERE id = $1`,
+          [existing.id]
+        );
+        emitToAccount(target.id, 'friendsUpdate', { reason: 'accepted', by: me.username });
+        emitToAccount(target.id, 'friendNotify', { msg: `${me.username} accepted your friend request!` });
+        return res.json({ ok: true, status: 'accepted', message: `You are now friends with ${target.username}!` });
+      }
+      return res.status(409).json({ error: `Friend request to ${target.username} is already pending.` });
+    }
+
+    await dbPool.query(
+      `INSERT INTO laser_friends (requester_id, addressee_id, status, created_at, updated_at)
+       VALUES ($1, $2, 'pending', NOW(), NOW())`,
+      [auth.uid, target.id]
+    );
+    emitToAccount(target.id, 'friendsUpdate', { reason: 'request', from: me.username });
+    emitToAccount(target.id, 'friendNotify', { msg: `${me.username} sent you a friend request!` });
+    return res.json({ ok: true, status: 'pending', message: `Friend request sent to ${target.username}!` });
+  } catch (err) {
+    console.error('[DB] Friend request error:', err.message);
+    return res.status(500).json({ error: 'Could not send friend request.' });
+  }
+});
+
+app.post('/api/friends/respond', async (req, res) => {
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: 'Cloud database unavailable.' });
+  }
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Log in required.' });
+
+  const otherId = Number(req.body?.userId);
+  const action = String(req.body?.action || '');
+  if (!Number.isInteger(otherId) || otherId <= 0) return res.status(400).json({ error: 'Invalid user.' });
+  if (action !== 'accept' && action !== 'decline') return res.status(400).json({ error: 'Invalid action.' });
+
+  try {
+    const meRes = await dbPool.query(`SELECT username FROM laser_accounts WHERE id = $1`, [auth.uid]);
+    const myName = meRes.rows[0]?.username || 'A player';
+
+    if (action === 'accept') {
+      const upd = await dbPool.query(
+        `UPDATE laser_friends SET status = 'accepted', updated_at = NOW()
+         WHERE requester_id = $1 AND addressee_id = $2 AND status = 'pending'
+         RETURNING id`,
+        [otherId, auth.uid]
+      );
+      if (!upd.rows[0]) return res.status(404).json({ error: 'Request no longer pending.' });
+      emitToAccount(otherId, 'friendsUpdate', { reason: 'accepted', by: myName });
+      emitToAccount(otherId, 'friendNotify', { msg: `${myName} accepted your friend request!` });
+      return res.json({ ok: true, status: 'accepted' });
+    } else {
+      await dbPool.query(
+        `DELETE FROM laser_friends WHERE requester_id = $1 AND addressee_id = $2 AND status = 'pending'`,
+        [otherId, auth.uid]
+      );
+      emitToAccount(otherId, 'friendsUpdate', { reason: 'declined' });
+      return res.json({ ok: true, status: 'declined' });
+    }
+  } catch (err) {
+    console.error('[DB] Friend respond error:', err.message);
+    return res.status(500).json({ error: 'Could not update friend request.' });
+  }
+});
+
+app.post('/api/friends/remove', async (req, res) => {
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: 'Cloud database unavailable.' });
+  }
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Log in required.' });
+
+  const otherId = Number(req.body?.userId);
+  if (!Number.isInteger(otherId) || otherId <= 0) return res.status(400).json({ error: 'Invalid user.' });
+
+  try {
+    await dbPool.query(
+      `DELETE FROM laser_friends
+       WHERE (requester_id = $1 AND addressee_id = $2) OR (requester_id = $2 AND addressee_id = $1)`,
+      [auth.uid, otherId]
+    );
+    emitToAccount(otherId, 'friendsUpdate', { reason: 'removed' });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[DB] Friend remove error:', err.message);
+    return res.status(500).json({ error: 'Could not remove friend.' });
+  }
+});
+
+// =========================================================
+// GLOBAL ELO LEADERBOARD API
+// =========================================================
+app.get('/api/leaderboard', async (req, res) => {
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: dbLastError ? `DB error: ${dbLastError}` : 'Leaderboard database unavailable.' });
+  }
+  const auth = getBearerUser(req);
+  try {
+    const [topRes, countRes] = await Promise.all([
+      dbPool.query(
+        `SELECT id, username, elo, elo_games, elo_peak
+         FROM laser_accounts
+         ORDER BY elo DESC, elo_games DESC, id ASC
+         LIMIT 50`
+      ),
+      dbPool.query(`SELECT COUNT(*)::int AS total FROM laser_accounts`)
+    ]);
+
+    const totalPlayers = countRes.rows[0]?.total || 0;
+    const leaders = topRes.rows.map((row, idx) => {
+      const eloVal = Number(row.elo) || 1000;
+      const pres = getAccountPresence(row.id);
+      return {
+        rank: idx + 1,
+        id: row.id,
+        username: row.username,
+        elo: eloVal,
+        eloGames: Number(row.elo_games) || 0,
+        eloPeak: Math.max(eloVal, Number(row.elo_peak) || 1000),
+        tier: getEloTier(eloVal),
+        online: pres.status !== 'offline'
+      };
+    });
+
+    let me = null;
+    if (auth && auth.uid) {
+      const found = leaders.find(l => l.id === auth.uid);
+      if (found) {
+        me = found;
+      } else {
+        const myRes = await dbPool.query(
+          `SELECT id, username, elo, elo_games, elo_peak,
+                  (SELECT COUNT(*)::int + 1 FROM laser_accounts a2
+                   WHERE (a2.elo > a1.elo)
+                      OR (a2.elo = a1.elo AND a2.elo_games > a1.elo_games)
+                      OR (a2.elo = a1.elo AND a2.elo_games = a1.elo_games AND a2.id < a1.id)
+                  ) AS rank
+           FROM laser_accounts a1
+           WHERE id = $1`,
+          [auth.uid]
+        );
+        const r = myRes.rows[0];
+        if (r) {
+          const eloVal = Number(r.elo) || 1000;
+          me = {
+            rank: Number(r.rank) || totalPlayers,
+            id: r.id,
+            username: r.username,
+            elo: eloVal,
+            eloGames: Number(r.elo_games) || 0,
+            eloPeak: Math.max(eloVal, Number(r.elo_peak) || 1000),
+            tier: getEloTier(eloVal),
+            online: true
+          };
+        }
+      }
+    }
+
+    return res.json({ ok: true, totalPlayers, leaders, me });
+  } catch (err) {
+    console.error('[DB] Leaderboard error:', err.message);
+    return res.status(500).json({ error: 'Could not load global leaderboard.' });
   }
 });
 
@@ -1499,7 +1939,9 @@ function serializeLobby(lobby) {
     name: p.name,
     color: p.color,
     team: p.team,
-    ready: !!p.ready
+    ready: !!p.ready,
+    accountId: p.accountId || null,
+    elo: typeof p.elo === 'number' ? p.elo : null
   }));
   const readyCount = humans.filter(p => p.ready).length;
   return {
@@ -1753,7 +2195,92 @@ function startLobbyMatch(lobby) {
     chests: lobby.chests.map(c => c.openUntil),
     droppedWeapons: Object.values(lobby.droppedWeapons).map(d => [d.id, d.weaponIdx, d.x, d.y, d.z, d.fromChest ? 1 : 0])
   });
+  for (const h of humans) {
+    if (h.accountId) notifyFriendsOfUser(h.accountId, 'friendsUpdate', { reason: 'matchStart' });
+  }
   broadcastLobbyList();
+}
+
+function computeRoundEloUpdates(lobby, sorted, winTeam = null) {
+  const results = {};
+  const totalPlayers = sorted.length;
+  if (totalPlayers === 0) return results;
+
+  const avgScore = sorted.reduce((sum, p) => sum + (p.score || 0), 0) / totalPlayers;
+  const BOT_BASELINE_ELO = 950;
+
+  for (let rankIdx = 0; rankIdx < totalPlayers; rankIdx++) {
+    const p = sorted[rankIdx];
+    if (p.isBot) continue;
+
+    const myElo = typeof p.elo === 'number' ? p.elo : 1000;
+    const myGames = Number(p.eloGames) || 0;
+
+    // Average opponent ELO (in Base Defense: opposing team; in FFA/Ascend: all other players)
+    const opps = lobby.gameMode === 'base_defense'
+      ? sorted.filter(o => o.id !== p.id && o.team !== p.team)
+      : sorted.filter(o => o.id !== p.id);
+    const avgOppElo = opps.length > 0
+      ? opps.reduce((acc, o) => acc + (o.isBot ? BOT_BASELINE_ELO : (typeof o.elo === 'number' ? o.elo : 1000)), 0) / opps.length
+      : BOT_BASELINE_ELO;
+
+    const expected = 1 / (1 + Math.pow(10, (avgOppElo - myElo) / 400));
+
+    // Performance score in [0, 1] combining placement, K/D efficiency, and score share
+    const placementPerf = totalPlayers > 1 ? (totalPlayers - 1 - rankIdx) / (totalPlayers - 1) : 0.5;
+    const kdRatio = ((p.kos || 0) + 0.5) / ((p.deaths || 0) + 1.5);
+    const kdPerf = Math.max(0, Math.min(1, kdRatio / 2.2));
+    const scorePerf = avgScore > 0 ? Math.max(0, Math.min(1, (p.score || 0) / (avgScore * 1.8))) : 0.5;
+    const indivPerf = placementPerf * 0.5 + kdPerf * 0.28 + scorePerf * 0.22;
+
+    let actualPerf;
+    if (lobby.gameMode === 'base_defense' && winTeam !== null) {
+      const teamOutcome = p.team === winTeam ? 1.0 : 0.0;
+      actualPerf = teamOutcome * 0.55 + indivPerf * 0.45;
+    } else {
+      actualPerf = placementPerf * 0.65 + (kdPerf * 0.55 + scorePerf * 0.45) * 0.35;
+    }
+
+    const kFactor = myGames < 10 ? 40 : 28;
+    let delta = Math.round(kFactor * (actualPerf - expected));
+    delta = Math.max(-35, Math.min(42, delta));
+    const after = Math.max(100, myElo + delta);
+    const appliedDelta = after - myElo;
+
+    results[p.id] = {
+      before: myElo,
+      after,
+      delta: appliedDelta,
+      tier: getEloTier(after),
+      isAccount: !!p.accountId
+    };
+    p.elo = after;
+    p.eloGames = myGames + 1;
+
+    if (p.accountId && dbPool) {
+      const acctId = p.accountId;
+      // Update cached ELO on all live sockets for this user immediately
+      const socks = onlineAccounts.get(acctId);
+      if (socks) {
+        for (const s of socks) {
+          s.data.accountElo = after;
+          s.data.accountEloGames = p.eloGames;
+          s.data.accountEloPeak = Math.max(Number(s.data.accountEloPeak) || 1000, after);
+        }
+      }
+      dbPool.query(
+        `UPDATE laser_accounts
+         SET elo = $1, elo_games = elo_games + 1, elo_peak = GREATEST(elo_peak, $1), updated_at = NOW()
+         WHERE id = $2`,
+        [after, acctId]
+      ).then(() => {
+        notifyFriendsOfUser(acctId, 'friendsUpdate', { reason: 'elo' });
+      }).catch((err) => {
+        console.error('[DB] ELO update error:', err.message);
+      });
+    }
+  }
+  return results;
 }
 
 function endLobbyRound(lobby, forcedWinningTeam = null) {
@@ -1774,6 +2301,7 @@ function endLobbyRound(lobby, forcedWinningTeam = null) {
         winTeam = s0 >= s1 ? 0 : 1;
       }
     }
+    const eloResults = computeRoundEloUpdates(lobby, sorted, winTeam);
     const teamPlayers = sorted.filter(p => p.team === winTeam);
     const mvp = teamPlayers[0] || sorted[0] || { name: 'CHAMPION', color: TEAM_COLORS[winTeam], score: 0, kos: 0 };
 
@@ -1782,6 +2310,7 @@ function endLobbyRound(lobby, forcedWinningTeam = null) {
       winningTeam: winTeam,
       winningTeamName: TEAM_NAMES[winTeam],
       baseHp: lobby.baseHp,
+      eloResults,
       winner: {
         name: mvp.name,
         color: TEAM_COLORS[winTeam],
@@ -1792,9 +2321,11 @@ function endLobbyRound(lobby, forcedWinningTeam = null) {
       standings: sorted.slice(0, 6).map(p => [p.name, p.color, p.score, p.kos])
     });
   } else {
+    const eloResults = computeRoundEloUpdates(lobby, sorted, null);
     const top = sorted[0] || { name: 'CHAMPION', color: '#00ffff', score: 0, kos: 0 };
     io.to(lobby.id).emit('ro', {
-      gameMode: 'ffa',
+      gameMode: lobby.gameMode || 'ffa',
+      eloResults,
       winner: {
         name: top.name,
         color: top.color,
@@ -1811,16 +2342,22 @@ function endLobbyRound(lobby, forcedWinningTeam = null) {
   }, 15000);
 }
 
-function addHumanToLobby(socket, lobby, rawUsername, poseId = 'hero_stance') {
+function addHumanToLobby(socket, lobby, rawUsername, poseId = 'hero_stance', guestElo = null) {
   const slot = allocateSlot(lobby);
-  const name = sanitizeUsername(rawUsername, socket.id);
+  const name = sanitizeUsername(socket.data.accountUsername || rawUsername, socket.id);
   const team = pickTeamForLobby(lobby);
   const spawn = randomSpawn(lobby.map, team);
+  const resolvedElo = socket.data.accountId
+    ? (Number(socket.data.accountElo) || 1000)
+    : (Number.isFinite(Number(guestElo)) ? Math.max(100, Math.min(3500, Math.round(Number(guestElo)))) : 1000);
 
   const p = {
     id: socket.id,
     slot,
     name,
+    accountId: socket.data.accountId || null,
+    elo: resolvedElo,
+    eloGames: socket.data.accountId ? (Number(socket.data.accountEloGames) || 0) : 0,
     poseId: typeof poseId === 'string' ? poseId.slice(0, 32) : 'hero_stance',
     isBot: false,
     team,
@@ -1858,6 +2395,7 @@ function addHumanToLobby(socket, lobby, rawUsername, poseId = 'hero_stance') {
   });
   broadcastLobbyUpdate(lobby);
   broadcastLobbyList();
+  if (p.accountId) notifyFriendsOfUser(p.accountId, 'friendsUpdate', { reason: 'lobby' });
 }
 
 function removePlayerFromLobby(socket) {
@@ -1869,13 +2407,18 @@ function removePlayerFromLobby(socket) {
     try { socket.leave(lobbyId); } catch (_) {}
 
     const lobby = lobbies.get(lobbyId);
-    if (!lobby) return;
+    if (!lobby) {
+      if (socket.data.accountId) notifyFriendsOfUser(socket.data.accountId, 'friendsUpdate', { reason: 'lobby' });
+      return;
+    }
 
     const existing = lobby.players[socket.id];
     if (existing) {
       lobby.slotMap.delete(existing.slot);
       delete lobby.players[socket.id];
     }
+
+    if (socket.data.accountId) notifyFriendsOfUser(socket.data.accountId, 'friendsUpdate', { reason: 'lobby' });
 
     const remainingHumans = getHumanPlayers(lobby).length;
     if (remainingHumans === 0) {
@@ -2028,6 +2571,68 @@ const lobbyBrowserPushInterval = setInterval(() => {
 
 io.on('connection', (socket) => {
   broadcastOnlineCount();
+
+  // Authenticate socket for live Friends presence, invites & authoritative ELO
+  socket.on('auth', async (token) => {
+    const info = await attachSocketAccount(socket, typeof token === 'string' ? token : '');
+    if (info) {
+      socket.emit('authAck', { ok: true, userId: info.id, username: info.username, elo: info.elo });
+    } else {
+      socket.emit('authAck', { ok: false });
+    }
+  });
+
+  // Invite an online accepted friend into the sender's current waiting lobby
+  socket.on('inviteFriend', async (payload = {}) => {
+    const myUid = socket.data.accountId;
+    const friendId = Number(payload.friendId);
+    if (!myUid) { socket.emit('inviteResult', { ok: false, msg: 'Log in to invite friends.' }); return; }
+    if (!Number.isInteger(friendId) || friendId <= 0) return;
+    const lobbyId = socket.data.lobbyId;
+    const lobby = lobbyId ? lobbies.get(lobbyId) : null;
+    if (!lobby || lobby.status !== 'waiting') {
+      socket.emit('inviteResult', { ok: false, msg: 'Join or host a waiting lobby first to invite friends.' });
+      return;
+    }
+    if (getHumanPlayers(lobby).length >= lobby.maxPlayers) {
+      socket.emit('inviteResult', { ok: false, msg: 'Your lobby is already full.' });
+      return;
+    }
+    if (!(await ensureDbReady())) {
+      socket.emit('inviteResult', { ok: false, msg: 'Server database unavailable.' });
+      return;
+    }
+    try {
+      const check = await dbPool.query(
+        `SELECT 1 FROM laser_friends
+         WHERE status = 'accepted'
+           AND ((requester_id = $1 AND addressee_id = $2) OR (requester_id = $2 AND addressee_id = $1))`,
+        [myUid, friendId]
+      );
+      if (!check.rows[0]) {
+        socket.emit('inviteResult', { ok: false, msg: 'You can only invite accepted friends.' });
+        return;
+      }
+      const sent = emitToAccount(friendId, 'lobbyInvite', {
+        fromId: myUid,
+        fromUsername: socket.data.accountUsername || 'A friend',
+        lobbyId: lobby.id,
+        lobbyName: lobby.name,
+        gameMode: lobby.gameMode,
+        mapSize: lobby.mapSize,
+        isPrivate: !!lobby.isPrivate,
+        code: lobby.isPrivate ? lobby.code : null
+      });
+      if (!sent) {
+        socket.emit('inviteResult', { ok: false, msg: 'Friend is currently offline.' });
+      } else {
+        socket.emit('inviteResult', { ok: true, msg: 'Lobby invite sent!' });
+      }
+    } catch (_) {
+      socket.emit('inviteResult', { ok: false, msg: 'Could not send invite.' });
+    }
+  });
+
   // Live open lobby browser subscription
   socket.on('browseLobbies', () => {
     socket.join('lobby_browser');
@@ -2039,14 +2644,16 @@ io.on('connection', (socket) => {
   });
 
   // Public matchmaking by game mode (fallback)
-  socket.on('joinLobby', (payload = {}) => {
+  socket.on('joinLobby', async (payload = {}) => {
+    if (payload.authToken) await attachSocketAccount(socket, payload.authToken);
     if (socket.data.lobbyId) removePlayerFromLobby(socket);
     const lobby = findOrCreatePublicLobby(payload.gameMode);
-    addHumanToLobby(socket, lobby, payload.username, payload.poseId);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo);
   });
 
   // Host a custom public or 4-digit private lobby
-  const handleHostLobby = (payload = {}, forcePrivate = null) => {
+  const handleHostLobby = async (payload = {}, forcePrivate = null) => {
+    if (payload.authToken) await attachSocketAccount(socket, payload.authToken);
     if (socket.data.lobbyId) removePlayerFromLobby(socket);
     const lobby = createLobby({
       name: payload.name,
@@ -2055,13 +2662,14 @@ io.on('connection', (socket) => {
       mapSize: payload.mapSize,
       maxPlayers: payload.maxPlayers
     });
-    addHumanToLobby(socket, lobby, payload.username, payload.poseId);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo);
   };
   socket.on('hostLobby', (payload = {}) => handleHostLobby(payload, null));
   socket.on('hostPrivateLobby', (payload = {}) => handleHostLobby(payload, true));
 
   // Join a specific open lobby from the lobby browser (with 4-digit code if private)
-  socket.on('joinLobbyById', (payload = {}) => {
+  socket.on('joinLobbyById', async (payload = {}) => {
+    if (payload.authToken) await attachSocketAccount(socket, payload.authToken);
     if (socket.data.lobbyId) removePlayerFromLobby(socket);
     const lobby = lobbies.get(payload.lobbyId);
     if (!lobby) {
@@ -2086,11 +2694,12 @@ io.on('connection', (socket) => {
         return;
       }
     }
-    addHumanToLobby(socket, lobby, payload.username, payload.poseId);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo);
   });
 
   // Join an existing 4-digit private lobby directly by code
-  socket.on('joinPrivateLobby', (payload = {}) => {
+  socket.on('joinPrivateLobby', async (payload = {}) => {
+    if (payload.authToken) await attachSocketAccount(socket, payload.authToken);
     if (socket.data.lobbyId) removePlayerFromLobby(socket);
     const code = String(payload.code || '').replace(/\D/g, '').slice(0, 4);
     const lobbyId = privateCodes.get(code);
@@ -2107,7 +2716,7 @@ io.on('connection', (socket) => {
       socket.emit('lobbyError', 'That private lobby is full.');
       return;
     }
-    addHumanToLobby(socket, lobby, payload.username, payload.poseId);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo);
   });
 
   socket.on('toggleReady', () => {
@@ -2338,12 +2947,14 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     try { socket.leave('lobby_browser'); } catch (_) {}
     removePlayerFromLobby(socket);
+    detachSocketAccount(socket);
     setTimeout(broadcastOnlineCount, 50);
   });
 
   socket.on('error', (err) => {
     console.error('[socket error]', err);
     removePlayerFromLobby(socket);
+    detachSocketAccount(socket);
   });
 });
 
