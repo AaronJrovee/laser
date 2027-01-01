@@ -8711,7 +8711,6 @@
         }
       });
       document.getElementById('btn-acct-close')?.addEventListener('click', () => modal?.classList.remove('open'));
-      modal?.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
       tabLogin?.addEventListener('click', () => setMode('login'));
       tabReg?.addEventListener('click', () => setMode('register'));
       submitBtn?.addEventListener('click', handleSubmit);
