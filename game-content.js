@@ -1181,7 +1181,12 @@ let isPlaying = false;
 
       let economyBusy = false;
       function getAuthCreds() {
-        const tok = (typeof window.getLaserAuthToken === 'function') ? window.getLaserAuthToken() : '';
+        let tok = '';
+        try {
+          if (typeof window.getLaserAuthToken === 'function') tok = window.getLaserAuthToken() || '';
+        } catch (_) {
+          tok = localStorage.getItem('laser_auth_token_v1') || '';
+        }
         const base = typeof window.LASER_API_BASE === 'string' ? window.LASER_API_BASE : '';
         return { tok, base };
       }

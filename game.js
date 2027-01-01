@@ -9023,9 +9023,6 @@
       let notifyHideTimer = null;
       let pollTimer = null;
 
-      window.LASER_API_BASE = API_BASE;
-      window.getLaserAuthToken = () => token;
-
       function setStatus(msg, color = '#7ceeff') {
         if (!statusEl) return;
         statusEl.style.color = color;
