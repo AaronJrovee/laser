@@ -312,7 +312,7 @@ async function attachSocketAccount(socket, rawToken) {
   if (!(await ensureDbReady())) return null;
   try {
     const res = await dbPool.query(
-      `SELECT id, username, elo, elo_games, elo_peak FROM laser_accounts WHERE id = $1`,
+      `SELECT id, username, elo, elo_games, elo_peak, profile->'progression'->'ownedWeapons' AS owned_weapons FROM laser_accounts WHERE id = $1`,
       [parsed.uid]
     );
     const row = res.rows[0];
@@ -328,6 +328,9 @@ async function attachSocketAccount(socket, rawToken) {
     socket.data.accountElo = Number(row.elo) || 1000;
     socket.data.accountEloGames = Number(row.elo_games) || 0;
     socket.data.accountEloPeak = Number(row.elo_peak) || 1000;
+    const ow = Array.isArray(row.owned_weapons) ? row.owned_weapons.map(Number).filter(i => VALID_START_WEAPONS.has(i)) : [0];
+    if (!ow.includes(0)) ow.unshift(0);
+    socket.data.ownedWeapons = new Set(ow);
     socket.data._authToken = rawToken;
     let set = onlineAccounts.get(row.id);
     if (!set) { set = new Set(); onlineAccounts.set(row.id, set); }
@@ -347,6 +350,7 @@ function detachSocketAccount(socket) {
   socket.data.accountElo = null;
   socket.data.accountEloGames = null;
   socket.data.accountEloPeak = null;
+  socket.data.ownedWeapons = null;
   socket.data._authToken = null;
   const set = onlineAccounts.get(uid);
   if (set) {
@@ -354,6 +358,262 @@ function detachSocketAccount(socket) {
     if (set.size === 0) onlineAccounts.delete(uid);
   }
   notifyFriendsOfUser(uid, 'friendsUpdate', { reason: 'presence' });
+}
+
+// =========================================================
+// SERVER-AUTHORITATIVE ECONOMY CATALOG & ANTI-TAMPER GUARDS
+// =========================================================
+const SHOP_PRICES = {
+  weapon: { 0: 0, 9: 650, 1: 1200, 3: 1450, 5: 1600, 2: 2200, 6: 2500, 8: 3400, 4: 4200 },
+  pose: {
+    hero_stance: 0, cyber_shuffle: 100, victory_wave: 120, backflip_spin: 180,
+    neon_breakdance: 250, turbo_cyclone: 320, zero_g_orbit: 220, cyber_moonwalk: 280, ion_overload: 360
+  },
+  music: {
+    neon_synthwave: 0, cyberpulse_bass: 50, hyperdrive_arcade: 75, sakura_cyber: 85,
+    midnight_vapor: 90, neon_funk: 110, solar_eclipse: 120, obsidian_dnb: 145
+  },
+  emote: {
+    emote_laugh: 0, emote_angry: 0, emote_sad: 0, emote_skull: 0,
+    emote_fire: 30, emote_cool: 30, emote_thumbs: 30, emote_mindblown: 40,
+    emote_clown: 45, emote_crown: 60, emote_alien: 80, emote_dragon: 95,
+    emote_diamond: 110, emote_robot: 35, emote_bullseye: 50, emote_rocket: 65,
+    emote_swords: 75, emote_dynamite: 90, emote_saturn: 125
+  }
+};
+
+const DAILY_TASK_IDS = new Set([
+  'd_hs_3', 'd_streak_8', 'd_ko_10', 'd_chest_3', 'd_weap_4',
+  'd_base_300', 'd_win_1', 'd_streak_4', 'd_air_30'
+]);
+
+const ACHIEVEMENT_REWARDS = {
+  ach_first_blood: { rewardType: 'crystal', rewardVal: 25 },
+  ach_weapon_collector: { rewardType: 'crystal', rewardVal: 25 },
+  ach_quick_draw: { rewardType: 'emote', rewardVal: 'emote_bolt' },
+  ach_loot_hunter: { rewardType: 'crystal', rewardVal: 30 },
+  ach_veteran: { rewardType: 'crystal', rewardVal: 40 },
+  ach_core_breaker: { rewardType: 'crystal', rewardVal: 40 },
+  ach_champion: { rewardType: 'crystal', rewardVal: 50 },
+  ach_hat_trick: { rewardType: 'emote', rewardVal: 'emote_trophy' },
+  ach_sharpshooter: { rewardType: 'pose', rewardVal: 'laser_salute' },
+  ach_unstoppable: { rewardType: 'music', rewardVal: 'overdrive_protocol' },
+  ach_armory_master: { rewardType: 'crystal', rewardVal: 60 },
+  ach_deadeye: { rewardType: 'crystal', rewardVal: 75 },
+  ach_dynasty: { rewardType: 'music', rewardVal: 'quantum_rush' },
+  ach_arena_legend: { rewardType: 'pose', rewardVal: 'levitation_nova' },
+  ach_core_obliterator: { rewardType: 'crystal', rewardVal: 90 },
+  ach_godlike: { rewardType: 'pose', rewardVal: 'shadow_kneel' },
+  ach_centurion: { rewardType: 'crystal', rewardVal: 120 },
+  ach_grand_champion: { rewardType: 'pose', rewardVal: 'starlight_spin' },
+  ach_phantom_streak: { rewardType: 'pose', rewardVal: 'phantom_hover' },
+  ach_treasure_emperor: { rewardType: 'crystal', rewardVal: 200 },
+  ach_headhunter_elite: { rewardType: 'crystal', rewardVal: 250 },
+  ach_siegebreaker: { rewardType: 'crystal', rewardVal: 300 },
+  ach_warlord: { rewardType: 'music', rewardVal: 'apex_singularity' },
+  ach_immortal: { rewardType: 'emote', rewardVal: 'emote_meteor' },
+  ach_sky_dweller: { rewardType: 'emote', rewardVal: 'emote_wings' },
+  ach_ascended_champ: { rewardType: 'pose', rewardVal: 'seraph_wings' },
+  ach_arena_god: { rewardType: 'pose', rewardVal: 'supernova_ascension' },
+  ach_hs_100: { rewardType: 'crystal', rewardVal: 125 },
+  ach_slayer_250: { rewardType: 'crystal', rewardVal: 150 },
+  ach_air_300: { rewardType: 'crystal', rewardVal: 150 },
+  ach_streak_20: { rewardType: 'pose', rewardVal: 'hyper_dash' },
+  ach_wins_25: { rewardType: 'crystal', rewardVal: 250 },
+  ach_weapons_200: { rewardType: 'crystal', rewardVal: 250 },
+  ach_chests_250: { rewardType: 'crystal', rewardVal: 300 },
+  ach_ascend_25: { rewardType: 'crystal', rewardVal: 300 },
+  ach_base_25000: { rewardType: 'crystal', rewardVal: 350 },
+  ach_hs_500: { rewardType: 'crystal', rewardVal: 350 },
+  ach_slayer_1000: { rewardType: 'pose', rewardVal: 'plasma_flurry' },
+  ach_air_1800: { rewardType: 'music', rewardVal: 'void_requiem' },
+  ach_streak_35: { rewardType: 'emote', rewardVal: 'emote_ghost' },
+  ach_ascend_50: { rewardType: 'emote', rewardVal: 'emote_cyclone' },
+  ach_base_50000: { rewardType: 'crystal', rewardVal: 500 },
+  ach_hs_1000: { rewardType: 'crystal', rewardVal: 500 },
+  ach_wins_100: { rewardType: 'pose', rewardVal: 'warp_blitz' },
+  ach_streak_50: { rewardType: 'crystal', rewardVal: 600 },
+  ach_slayer_2500: { rewardType: 'music', rewardVal: 'chromatic_blitz' },
+  ach_wins_250: { rewardType: 'emote', rewardVal: 'emote_star' },
+  ach_weapons_75: { rewardType: 'crystal', rewardVal: 85 },
+  ach_chests_40: { rewardType: 'crystal', rewardVal: 85 },
+  ach_ascend_5: { rewardType: 'crystal', rewardVal: 100 },
+  ach_air_90: { rewardType: 'crystal', rewardVal: 110 },
+  ach_base_5000: { rewardType: 'crystal', rewardVal: 130 },
+  ach_streak_12: { rewardType: 'emote', rewardVal: 'emote_ice' },
+  ach_hs_175: { rewardType: 'pose', rewardVal: 'comet_strike' },
+  ach_weapons_500: { rewardType: 'crystal', rewardVal: 400 },
+  ach_chests_500: { rewardType: 'emote', rewardVal: 'emote_fox' },
+  ach_streak_40: { rewardType: 'pose', rewardVal: 'quantum_shadow' },
+  ach_base_100000: { rewardType: 'emote', rewardVal: 'emote_volcano' },
+  ach_ascend_100: { rewardType: 'emote', rewardVal: 'emote_glitch' },
+  ach_hs_2000: { rewardType: 'crystal', rewardVal: 750 },
+  ach_slayer_5000: { rewardType: 'pose', rewardVal: 'celestial_emperor' },
+  ach_wins_500: { rewardType: 'crystal', rewardVal: 1000 },
+  ach_ultra_air_180: { rewardType: 'crystal', rewardVal: 650 },
+  ach_ultra_online_25: { rewardType: 'crystal', rewardVal: 700 },
+  ach_ultra_chests_1000: { rewardType: 'crystal', rewardVal: 800 },
+  ach_ultra_weapons_1000: { rewardType: 'crystal', rewardVal: 800 },
+  ach_ultra_streak_65: { rewardType: 'crystal', rewardVal: 900 },
+  ach_ultra_base_250k: { rewardType: 'crystal', rewardVal: 900 },
+  ach_ultra_hs_3500: { rewardType: 'crystal', rewardVal: 1000 },
+  ach_ultra_ascend_200: { rewardType: 'crystal', rewardVal: 1000 },
+  ach_ultra_kos_10k: { rewardType: 'crystal', rewardVal: 1200 },
+  ach_ultra_wins_750: { rewardType: 'crystal', rewardVal: 1400 },
+  ach_ultra_online_100: { rewardType: 'crystal', rewardVal: 1500 },
+  ach_ultra_base_500k: { rewardType: 'crystal', rewardVal: 1800 },
+  ach_ultra_streak_100: { rewardType: 'crystal', rewardVal: 2000 },
+  ach_ultra_hs_7500: { rewardType: 'crystal', rewardVal: 2000 },
+  ach_ultra_wins_1000: { rewardType: 'crystal', rewardVal: 2200 },
+  ach_ultra_kos_25k: { rewardType: 'crystal', rewardVal: 2500 }
+};
+
+const DEFAULT_SERVER_EMOTES = ['emote_laugh', 'emote_angry', 'emote_sad', 'emote_skull'];
+const STAT_KEYS = ['kos', 'headshots', 'maxStreak', 'chests', 'weapons', 'baseDmg', 'wins', 'onlineWins', 'ascendWins', 'airSeconds'];
+const offlineRewardCooldowns = new Map(); // uid -> lastRewardAtMs
+
+function serverTodayKey() {
+  const d = new Date();
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+function normalizeServerProgression(raw) {
+  const src = (raw && typeof raw === 'object') ? raw : {};
+  const ownedWeapons = Array.from(new Set(
+    (Array.isArray(src.ownedWeapons) ? src.ownedWeapons : [0]).map(Number).filter(i => Object.prototype.hasOwnProperty.call(SHOP_PRICES.weapon, i))
+  ));
+  if (!ownedWeapons.includes(0)) ownedWeapons.unshift(0);
+  const ownedPoses = Array.from(new Set(Array.isArray(src.ownedPoses) ? src.ownedPoses.map(String) : ['hero_stance']));
+  if (!ownedPoses.includes('hero_stance')) ownedPoses.unshift('hero_stance');
+  const ownedMusic = Array.from(new Set(Array.isArray(src.ownedMusic) ? src.ownedMusic.map(String) : ['neon_synthwave']));
+  if (!ownedMusic.includes('neon_synthwave')) ownedMusic.unshift('neon_synthwave');
+  const ownedEmotes = Array.from(new Set([...DEFAULT_SERVER_EMOTES, ...(Array.isArray(src.ownedEmotes) ? src.ownedEmotes.map(String) : [])]));
+
+  const eqWeapon = ownedWeapons.includes(Number(src.equippedWeapon)) ? Number(src.equippedWeapon) : 0;
+  const eqPose = ownedPoses.includes(String(src.equippedPose || '')) ? String(src.equippedPose) : 'hero_stance';
+  const eqMusic = ownedMusic.includes(String(src.equippedMusic || '')) ? String(src.equippedMusic) : 'neon_synthwave';
+  const eqEmotes = (Array.isArray(src.equippedEmotes) ? src.equippedEmotes.map(String) : DEFAULT_SERVER_EMOTES)
+    .filter(id => ownedEmotes.includes(id)).slice(0, 4);
+
+  const lifetime = {};
+  const dailyProgress = {};
+  for (const k of STAT_KEYS) {
+    lifetime[k] = Math.max(0, Math.floor(Number(src.lifetime?.[k]) || 0));
+    dailyProgress[k] = Math.max(0, Math.floor(Number(src.dailyProgress?.[k]) || 0));
+  }
+
+  const achievementsDone = Array.from(new Set(
+    (Array.isArray(src.achievementsDone) ? src.achievementsDone : []).map(String).filter(id => !!ACHIEVEMENT_REWARDS[id])
+  ));
+  const achievementsReady = Array.from(new Set(
+    (Array.isArray(src.achievementsReady) ? src.achievementsReady : []).map(String).filter(id => !!ACHIEVEMENT_REWARDS[id] && !achievementsDone.includes(id))
+  ));
+  const dailyClaimed = Array.from(new Set(
+    (Array.isArray(src.dailyClaimed) ? src.dailyClaimed : []).map(String).filter(id => DAILY_TASK_IDS.has(id))
+  )).slice(0, 4);
+  const dailyReady = Array.from(new Set(
+    (Array.isArray(src.dailyReady) ? src.dailyReady : []).map(String).filter(id => DAILY_TASK_IDS.has(id) && !dailyClaimed.includes(id))
+  ));
+
+  return {
+    crystals: Math.max(0, Math.floor(Number(src.crystals) || 0)),
+    ownedWeapons,
+    equippedWeapon: eqWeapon,
+    ownedPoses,
+    equippedPose: eqPose,
+    ownedMusic,
+    equippedMusic: eqMusic,
+    ownedEmotes,
+    equippedEmotes: eqEmotes,
+    lifetime,
+    achievementsDone,
+    achievementsReady,
+    dailyDate: typeof src.dailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.dailyDate) ? src.dailyDate : serverTodayKey(),
+    dailyProgress,
+    dailyClaimed,
+    dailyReady
+  };
+}
+
+function sanitizeGuestRegistrationProfile(rawProfile) {
+  const p = (rawProfile && typeof rawProfile === 'object') ? { ...rawProfile } : {};
+  const prog = normalizeServerProgression(p.progression);
+  // Prevent guest localStorage tampering from smuggling huge balances into a brand-new cloud account
+  prog.crystals = Math.min(prog.crystals, 1500);
+  p.progression = prog;
+  return p;
+}
+
+function mergeProfileAuthoritative(dbProfile, clientProfile) {
+  const existing = (dbProfile && typeof dbProfile === 'object') ? dbProfile : {};
+  const incoming = (clientProfile && typeof clientProfile === 'object') ? clientProfile : {};
+  const dbProg = normalizeServerProgression(existing.progression);
+  const inProg = normalizeServerProgression(incoming.progression);
+
+  // Server DB is strictly authoritative for crystals, owned items, and claimed rewards
+  const mergedProg = {
+    ...dbProg,
+    equippedWeapon: dbProg.ownedWeapons.includes(inProg.equippedWeapon) ? inProg.equippedWeapon : dbProg.equippedWeapon,
+    equippedPose: dbProg.ownedPoses.includes(inProg.equippedPose) ? inProg.equippedPose : dbProg.equippedPose,
+    equippedMusic: dbProg.ownedMusic.includes(inProg.equippedMusic) ? inProg.equippedMusic : dbProg.equippedMusic,
+    equippedEmotes: inProg.equippedEmotes.filter(id => dbProg.ownedEmotes.includes(id)).slice(0, 4),
+    achievementsReady: inProg.achievementsReady.filter(id => !dbProg.achievementsDone.includes(id)),
+    dailyReady: inProg.dailyReady.filter(id => !dbProg.dailyClaimed.includes(id))
+  };
+
+  // Monotonically merge gameplay stats with sane per-sync delta caps
+  const MAX_SYNC_DELTA = {
+    kos: 120, headshots: 100, maxStreak: 60, chests: 40, weapons: 60,
+    baseDmg: 15000, wins: 5, onlineWins: 5, ascendWins: 5, airSeconds: 300
+  };
+  for (const k of STAT_KEYS) {
+    const prev = dbProg.lifetime[k] || 0;
+    const next = inProg.lifetime[k] || 0;
+    if (next > prev) {
+      mergedProg.lifetime[k] = Math.min(next, prev + (MAX_SYNC_DELTA[k] || 100));
+    }
+  }
+  if (inProg.dailyDate !== dbProg.dailyDate) {
+    mergedProg.dailyDate = inProg.dailyDate;
+    mergedProg.dailyClaimed = [];
+    mergedProg.dailyProgress = inProg.dailyProgress;
+    mergedProg.dailyReady = inProg.dailyReady;
+  } else {
+    for (const k of STAT_KEYS) {
+      const prev = dbProg.dailyProgress[k] || 0;
+      const next = inProg.dailyProgress[k] || 0;
+      if (next > prev) {
+        mergedProg.dailyProgress[k] = Math.min(next, prev + (MAX_SYNC_DELTA[k] || 100));
+      }
+    }
+  }
+
+  return {
+    ...existing,
+    v: 1,
+    username: existing.username || incoming.username || '',
+    settings: (incoming.settings && typeof incoming.settings === 'object') ? incoming.settings : (existing.settings || {}),
+    aiLab: incoming.aiLab !== undefined ? incoming.aiLab : (existing.aiLab || null),
+    progression: mergedProg
+  };
+}
+
+async function creditAccountCrystalsServer(uid, amount) {
+  const add = Math.max(0, Math.floor(Number(amount) || 0));
+  if (!uid || add <= 0 || !dbPool) return null;
+  try {
+    const cur = await dbPool.query(`SELECT profile FROM laser_accounts WHERE id = $1`, [uid]);
+    if (!cur.rows[0]) return null;
+    const prof = (cur.rows[0].profile && typeof cur.rows[0].profile === 'object') ? { ...cur.rows[0].profile } : {};
+    const prog = normalizeServerProgression(prof.progression);
+    prog.crystals += add;
+    prof.progression = prog;
+    await dbPool.query(`UPDATE laser_accounts SET profile = $1::jsonb, updated_at = NOW() WHERE id = $2`, [JSON.stringify(prof), uid]);
+    return prog.crystals;
+  } catch (err) {
+    console.error('[DB] Credit crystals error:', err.message);
+    return null;
+  }
 }
 
 app.get('/api/auth/status', async (req, res) => {
@@ -367,7 +627,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
   const username = cleanAccountUsername(req.body?.username);
   const password = String(req.body?.password || '');
-  const guestProfile = (req.body?.guestProfile && typeof req.body.guestProfile === 'object') ? req.body.guestProfile : {};
+  const guestProfile = sanitizeGuestRegistrationProfile(req.body?.guestProfile);
 
   if (username.length < 2) return res.status(400).json({ error: 'Username must be at least 2 characters.' });
   if (password.length < 4) return res.status(400).json({ error: 'Password must be at least 4 characters.' });
@@ -478,15 +738,176 @@ app.post('/api/auth/sync', async (req, res) => {
   if (!profile) return res.status(400).json({ error: 'Missing profile payload.' });
 
   try {
+    const cur = await dbPool.query(`SELECT profile FROM laser_accounts WHERE id = $1`, [auth.uid]);
+    if (!cur.rows[0]) return res.status(404).json({ error: 'Account not found.' });
+    const merged = mergeProfileAuthoritative(cur.rows[0].profile, profile);
     const result = await dbPool.query(
       `UPDATE laser_accounts SET profile = $1::jsonb, updated_at = NOW() WHERE id = $2 RETURNING updated_at`,
-      [JSON.stringify(profile), auth.uid]
+      [JSON.stringify(merged), auth.uid]
     );
-    if (!result.rows[0]) return res.status(404).json({ error: 'Account not found.' });
-    return res.json({ ok: true, updatedAt: result.rows[0].updated_at });
+    return res.json({ ok: true, updatedAt: result.rows[0].updated_at, progression: merged.progression });
   } catch (err) {
     console.error('[DB] Sync error:', err.message);
     return res.status(500).json({ error: 'Sync failed.' });
+  }
+});
+
+// Server-authoritative shop purchase (Crystals & unlocks verified strictly in DB)
+app.post('/api/economy/buy', async (req, res) => {
+  if (!(await ensureDbReady())) return res.status(503).json({ error: 'Cloud database unavailable.' });
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Session expired.' });
+
+  const category = String(req.body?.category || '');
+  const rawItemId = req.body?.itemId;
+  const priceTable = SHOP_PRICES[category];
+  if (!priceTable) return res.status(400).json({ error: 'Invalid shop category.' });
+  const key = category === 'weapon' ? Number(rawItemId) : String(rawItemId || '');
+  if (!Object.prototype.hasOwnProperty.call(priceTable, key)) {
+    return res.status(400).json({ error: 'Item is not purchasable.' });
+  }
+  const cost = priceTable[key];
+
+  try {
+    const cur = await dbPool.query(`SELECT profile FROM laser_accounts WHERE id = $1`, [auth.uid]);
+    if (!cur.rows[0]) return res.status(404).json({ error: 'Account not found.' });
+    const prof = (cur.rows[0].profile && typeof cur.rows[0].profile === 'object') ? { ...cur.rows[0].profile } : {};
+    const prog = normalizeServerProgression(prof.progression);
+
+    const listField = category === 'weapon' ? 'ownedWeapons' : (category === 'pose' ? 'ownedPoses' : (category === 'music' ? 'ownedMusic' : 'ownedEmotes'));
+    if (prog[listField].includes(key)) {
+      return res.json({ ok: true, progression: prog });
+    }
+    if (prog.crystals < cost) {
+      return res.status(400).json({ error: 'Not enough Crystals.', progression: prog });
+    }
+
+    prog.crystals -= cost;
+    prog[listField].push(key);
+    if (category === 'weapon') prog.equippedWeapon = key;
+    else if (category === 'pose') prog.equippedPose = key;
+    else if (category === 'music') prog.equippedMusic = key;
+    else if (category === 'emote' && prog.equippedEmotes.length < 4) prog.equippedEmotes.push(key);
+
+    prof.progression = prog;
+    await dbPool.query(`UPDATE laser_accounts SET profile = $1::jsonb, updated_at = NOW() WHERE id = $2`, [JSON.stringify(prof), auth.uid]);
+
+    if (category === 'weapon') {
+      const socks = onlineAccounts.get(auth.uid);
+      if (socks) {
+        for (const s of socks) s.data.ownedWeapons = new Set(prog.ownedWeapons);
+      }
+    }
+    return res.json({ ok: true, progression: prog });
+  } catch (err) {
+    console.error('[DB] Buy error:', err.message);
+    return res.status(500).json({ error: 'Purchase failed.' });
+  }
+});
+
+// Server-authoritative Daily Task & Achievement reward claiming
+app.post('/api/economy/claim', async (req, res) => {
+  if (!(await ensureDbReady())) return res.status(503).json({ error: 'Cloud database unavailable.' });
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Session expired.' });
+
+  const type = String(req.body?.type || '');
+  const id = String(req.body?.id || '');
+  const clientDate = typeof req.body?.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.dateKey) ? req.body.dateKey : serverTodayKey();
+
+  try {
+    const cur = await dbPool.query(`SELECT profile FROM laser_accounts WHERE id = $1`, [auth.uid]);
+    if (!cur.rows[0]) return res.status(404).json({ error: 'Account not found.' });
+    const prof = (cur.rows[0].profile && typeof cur.rows[0].profile === 'object') ? { ...cur.rows[0].profile } : {};
+    const prog = normalizeServerProgression(prof.progression);
+
+    if (type === 'daily') {
+      if (!DAILY_TASK_IDS.has(id)) return res.status(400).json({ error: 'Invalid daily task.' });
+      if (prog.dailyDate !== clientDate) {
+        prog.dailyDate = clientDate;
+        prog.dailyClaimed = [];
+        prog.dailyReady = [];
+      }
+      if (prog.dailyClaimed.includes(id) || prog.dailyClaimed.length >= 4) {
+        return res.status(409).json({ error: 'Daily reward already claimed.', progression: prog });
+      }
+      prog.dailyClaimed.push(id);
+      prog.dailyReady = prog.dailyReady.filter(x => x !== id);
+      prog.crystals += 10;
+    } else if (type === 'achievement') {
+      const ach = ACHIEVEMENT_REWARDS[id];
+      if (!ach) return res.status(400).json({ error: 'Invalid achievement.' });
+      if (prog.achievementsDone.includes(id)) {
+        return res.status(409).json({ error: 'Achievement already claimed.', progression: prog });
+      }
+      prog.achievementsDone.push(id);
+      prog.achievementsReady = prog.achievementsReady.filter(x => x !== id);
+      if (ach.rewardType === 'crystal') prog.crystals += ach.rewardVal;
+      else if (ach.rewardType === 'pose' && !prog.ownedPoses.includes(ach.rewardVal)) prog.ownedPoses.push(ach.rewardVal);
+      else if (ach.rewardType === 'music' && !prog.ownedMusic.includes(ach.rewardVal)) prog.ownedMusic.push(ach.rewardVal);
+      else if (ach.rewardType === 'emote' && !prog.ownedEmotes.includes(ach.rewardVal)) prog.ownedEmotes.push(ach.rewardVal);
+    } else {
+      return res.status(400).json({ error: 'Invalid claim type.' });
+    }
+
+    prof.progression = prog;
+    await dbPool.query(`UPDATE laser_accounts SET profile = $1::jsonb, updated_at = NOW() WHERE id = $2`, [JSON.stringify(prof), auth.uid]);
+    return res.json({ ok: true, progression: prog });
+  } catch (err) {
+    console.error('[DB] Claim error:', err.message);
+    return res.status(500).json({ error: 'Could not claim reward.' });
+  }
+});
+
+// Cooldown-protected server-authoritative Offline match crystal payout
+app.post('/api/economy/offline-reward', async (req, res) => {
+  if (!(await ensureDbReady())) return res.status(503).json({ error: 'Cloud database unavailable.' });
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Session expired.' });
+
+  const now = Date.now();
+  const lastAt = offlineRewardCooldowns.get(auth.uid) || 0;
+  if (now - lastAt < 90000) {
+    return res.status(429).json({ error: 'Match reward cooldown active.' });
+  }
+  offlineRewardCooldowns.set(auth.uid, now);
+
+  const totalPlayers = Math.max(2, Math.min(10, Math.round(Number(req.body?.totalPlayers) || 10)));
+  const won = !!req.body?.won;
+  const rankIdx = Math.max(0, Math.min(totalPlayers - 1, Math.round(Number(req.body?.rankIdx) || (won ? 0 : Math.floor(totalPlayers / 2)))));
+  const gameMode = String(req.body?.gameMode || 'ffa');
+  const pool = (totalPlayers * 10) + 35;
+  const placementShare = totalPlayers > 1 ? (totalPlayers - 1 - rankIdx) / (totalPlayers - 1) : 0.5;
+  const playReward = Math.max(10, Math.round(pool * (0.16 + placementShare * 0.14)));
+  const winReward = Math.max(playReward + 15, Math.round(pool * (gameMode === 'base_defense' ? (0.48 + placementShare * 0.12) : 0.58)));
+  const awarded = won ? winReward : playReward;
+
+  const newBalance = await creditAccountCrystalsServer(auth.uid, awarded);
+  if (newBalance === null) return res.status(500).json({ error: 'Could not credit reward.' });
+  return res.json({ ok: true, awarded, crystals: newBalance, pool, won, humanCount: 1, totalPlayers });
+});
+
+// Developer-only server crystal grant (requires ADMIN_SECRET env var in Render)
+app.post('/api/admin/grant-crystals', async (req, res) => {
+  const adminSecret = process.env.ADMIN_SECRET || '';
+  if (!adminSecret) return res.status(404).json({ error: 'Not enabled.' });
+  const provided = String(req.headers['x-admin-secret'] || '');
+  const a = Buffer.from(provided);
+  const b = Buffer.from(adminSecret);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(403).json({ error: 'Forbidden.' });
+  }
+  if (!(await ensureDbReady())) return res.status(503).json({ error: 'Database unavailable.' });
+  const targetUser = cleanAccountUsername(req.body?.username);
+  const amount = Math.floor(Number(req.body?.amount) || 0);
+  if (!targetUser || amount <= 0 || amount > 1000000) return res.status(400).json({ error: 'Invalid username or amount.' });
+  try {
+    const r = await dbPool.query(`SELECT id FROM laser_accounts WHERE username_lower = $1`, [targetUser.toLowerCase()]);
+    if (!r.rows[0]) return res.status(404).json({ error: 'User not found.' });
+    const newBal = await creditAccountCrystalsServer(r.rows[0].id, amount);
+    return res.json({ ok: true, username: targetUser, crystals: newBal });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -2194,7 +2615,8 @@ function startLobbyMatch(lobby) {
     p.immuneUntil = Date.now() + SPAWN_IMMUNITY_MS;
     p.lastDamagedAt = 0;
     p._lastHealAt = 0;
-    const startW = VALID_START_WEAPONS.has(Number(p.startWeaponIdx)) ? Number(p.startWeaponIdx) : 0;
+    const rawStartW = VALID_START_WEAPONS.has(Number(p.startWeaponIdx)) ? Number(p.startWeaponIdx) : 0;
+    const startW = (p.accountId && p.allowedWeapons && !p.allowedWeapons.has(rawStartW)) ? 0 : rawStartW;
     p.weaponIdx = startW;
     p.inventory = startW === 0 ? [0, 7] : [startW, 7];
     p._lx = quantizePos(p.x);
@@ -2242,14 +2664,19 @@ function computeCrystalPrizePool(lobby, sorted, winTeam = null) {
       playReward + 15,
       Math.round(pool * (lobby.gameMode === 'base_defense' ? (0.48 + placementShare * 0.12) : 0.58))
     );
+    const awarded = won ? winReward : playReward;
     results[p.id] = {
-      crystals: won ? winReward : playReward,
+      crystals: awarded,
       pool,
       won,
       humanCount,
       totalPlayers,
-      rank: rankIdx + 1
+      rank: rankIdx + 1,
+      serverCredited: !!p.accountId
     };
+    if (p.accountId) {
+      creditAccountCrystalsServer(p.accountId, awarded);
+    }
   }
   return results;
 }
@@ -2422,6 +2849,7 @@ function addHumanToLobby(socket, lobby, rawUsername, poseId = 'hero_stance', gue
     id: socket.id,
     clientSessionId,
     startWeaponIdx,
+    allowedWeapons: socket.data.ownedWeapons || null,
     disconnected: false,
     disconnectedAt: 0,
     _disconnectTimer: null,

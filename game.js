@@ -4569,7 +4569,23 @@
         };
       }
       if (crystalRes && crystalRes.crystals > 0) {
-        PROGRESSION.addCrystals(crystalRes.crystals);
+        const signedInForReward = typeof ACCOUNT !== 'undefined' && ACCOUNT.isSignedIn();
+        if (signedInForReward) {
+          if (crystalRes.serverCredited) {
+            // Online match already credited authoritatively in Neon DB — pull fresh balance
+            setTimeout(() => ACCOUNT.pullServerProgression(), 350);
+          } else {
+            // Offline match for logged-in user — claim via cooldown-protected server endpoint
+            ACCOUNT.claimOfflineMatchReward({
+              totalPlayers: crystalRes.totalPlayers,
+              won: !!crystalRes.won,
+              rankIdx: (extra && typeof extra.rankIdx === 'number') ? extra.rankIdx : 0,
+              gameMode: currentGameMode
+            });
+          }
+        } else {
+          PROGRESSION.creditGuestMatch(crystalRes);
+        }
       }
 
       winnerActivePoseId = (winner && winner.poseId)
@@ -8516,6 +8532,9 @@
       const syncMetaEl = document.getElementById('acct-sync-meta');
       const statusEl = document.getElementById('acct-status-msg');
 
+      window.LASER_API_BASE = API_BASE;
+      window.getLaserAuthToken = () => token;
+
       function setStatus(msg, color = '#7ceeff') {
         if (!statusEl) return;
         statusEl.style.color = color;
@@ -8690,6 +8709,10 @@
           if (resp.status === 401) {
             signOutLocal('Session expired — please log in again.');
           } else if (resp.ok) {
+            const syncData = await resp.json().catch(() => ({}));
+            if (syncData && syncData.progression) {
+              PROGRESSION.applyServerState(syncData.progression);
+            }
             if (syncMetaEl) syncMetaEl.textContent = `Synced to cloud (${new Date().toLocaleTimeString()})`;
           }
         } catch (_) {
@@ -8928,9 +8951,38 @@
           .catch(() => {});
       }
 
+      async function pullServerProgression() {
+        if (!token) return;
+        try {
+          const r = await fetch(API_BASE + '/api/auth/me', { headers: { 'Authorization': `Bearer ${token}` } });
+          if (!r.ok) return;
+          const d = await r.json().catch(() => ({}));
+          if (d && d.ok && d.profile && d.profile.progression) {
+            PROGRESSION.applyServerState(d.profile.progression);
+          }
+        } catch (_) {}
+      }
+
+      async function claimOfflineMatchReward(payload) {
+        if (!token) return;
+        try {
+          const r = await fetch(API_BASE + '/api/economy/offline-reward', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify(payload || {})
+          });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d && typeof d.crystals === 'number') {
+            PROGRESSION.syncServerBalance(d.crystals);
+          }
+        } catch (_) {}
+      }
+
       return {
         pushSync,
         scheduleSync,
+        pullServerProgression,
+        claimOfflineMatchReward,
         getToken: () => token,
         isSignedIn: () => !!(token && accountUser),
         getUserId: () => accountUid,
@@ -8970,6 +9022,9 @@
       let inviteHideTimer = null;
       let notifyHideTimer = null;
       let pollTimer = null;
+
+      window.LASER_API_BASE = API_BASE;
+      window.getLaserAuthToken = () => token;
 
       function setStatus(msg, color = '#7ceeff') {
         if (!statusEl) return;

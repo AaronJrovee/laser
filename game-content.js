@@ -1054,16 +1054,37 @@ let isPlaying = false;
         };
       }
 
+      function computeStateSig(st) {
+        const core = JSON.stringify({
+          c: st.crystals || 0,
+          w: st.ownedWeapons || [0],
+          p: st.ownedPoses || [],
+          m: st.ownedMusic || [],
+          e: st.ownedEmotes || [],
+          a: st.achievementsDone || []
+        });
+        let h = 2166136261 ^ 0x5f3759df;
+        for (let i = 0; i < core.length; i++) {
+          h ^= core.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0).toString(36);
+      }
+
       let state = defaultState();
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
         if (saved && typeof saved === 'object') {
+          const hadSig = typeof saved._sig === 'string' && saved._sig.length > 0;
+          const sigOk = !hadSig || saved._sig === computeStateSig(saved);
+          const cleanSaved = sigOk ? saved : { ...saved, crystals: 0, ownedWeapons: [0], equippedWeapon: 0 };
           state = {
             ...defaultState(),
-            ...saved,
-            lifetime: { ...defaultState().lifetime, ...(saved.lifetime || {}) },
-            dailyProgress: { ...defaultState().dailyProgress, ...(saved.dailyProgress || {}) }
+            ...cleanSaved,
+            lifetime: { ...defaultState().lifetime, ...(cleanSaved.lifetime || {}) },
+            dailyProgress: { ...defaultState().dailyProgress, ...(cleanSaved.dailyProgress || {}) }
           };
+          delete state._sig;
           if (!Array.isArray(state.achievementsReady)) state.achievementsReady = [];
           if (!Array.isArray(state.dailyReady)) state.dailyReady = [];
           state.achievementsReady = state.achievementsReady.filter(id => !state.achievementsDone.includes(id));
@@ -1085,6 +1106,13 @@ let isPlaying = false;
         }
       } catch (_) {}
 
+      function persistLocal() {
+        try {
+          const stamped = { ...state, _sig: computeStateSig(state) };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(stamped));
+        } catch (_) {}
+      }
+
       function ensureToday() {
         const tk = todayKey();
         if (state.dailyDate !== tk) {
@@ -1097,10 +1125,93 @@ let isPlaying = false;
       }
 
       function save() {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+        persistLocal();
         syncCrystalCounters();
         syncClaimGlows();
         if (typeof window.scheduleCloudSync === 'function') window.scheduleCloudSync();
+      }
+
+      function applyAuthoritativeFields(prog) {
+        if (!prog || typeof prog !== 'object') return;
+        if (typeof prog.crystals === 'number' && Number.isFinite(prog.crystals)) {
+          state.crystals = Math.max(0, Math.floor(prog.crystals));
+        }
+        if (Array.isArray(prog.ownedWeapons)) {
+          state.ownedWeapons = Array.from(new Set(prog.ownedWeapons.map(Number).filter(i => VALID_SHOP_GUN_INDICES.has(i))));
+          if (!state.ownedWeapons.includes(0)) state.ownedWeapons.unshift(0);
+        }
+        if (typeof prog.equippedWeapon === 'number' && state.ownedWeapons.includes(prog.equippedWeapon)) {
+          state.equippedWeapon = prog.equippedWeapon;
+        }
+        if (Array.isArray(prog.ownedPoses)) {
+          state.ownedPoses = Array.from(new Set(prog.ownedPoses));
+          if (!state.ownedPoses.includes('hero_stance')) state.ownedPoses.unshift('hero_stance');
+        }
+        if (typeof prog.equippedPose === 'string' && state.ownedPoses.includes(prog.equippedPose)) {
+          state.equippedPose = prog.equippedPose;
+        }
+        if (Array.isArray(prog.ownedMusic)) {
+          state.ownedMusic = Array.from(new Set(prog.ownedMusic));
+          if (!state.ownedMusic.includes('neon_synthwave')) state.ownedMusic.unshift('neon_synthwave');
+        }
+        if (typeof prog.equippedMusic === 'string' && state.ownedMusic.includes(prog.equippedMusic)) {
+          state.equippedMusic = prog.equippedMusic;
+          MUSIC.setTrack(state.equippedMusic);
+        }
+        if (Array.isArray(prog.ownedEmotes)) {
+          state.ownedEmotes = Array.from(new Set([...DEFAULT_EMOTES, ...prog.ownedEmotes]));
+        }
+        if (Array.isArray(prog.equippedEmotes)) {
+          state.equippedEmotes = prog.equippedEmotes.filter(id => state.ownedEmotes.includes(id)).slice(0, 4);
+        }
+        if (Array.isArray(prog.achievementsDone)) {
+          state.achievementsDone = Array.from(new Set(prog.achievementsDone));
+          state.achievementsReady = (state.achievementsReady || []).filter(id => !state.achievementsDone.includes(id));
+        }
+        if (Array.isArray(prog.dailyClaimed)) {
+          state.dailyClaimed = Array.from(new Set(prog.dailyClaimed));
+          state.dailyReady = (state.dailyReady || []).filter(id => !state.dailyClaimed.includes(id));
+        }
+        persistLocal();
+        syncCrystalCounters();
+        syncClaimGlows();
+        if (typeof syncEmoteWheelUI === 'function') syncEmoteWheelUI();
+        if (document.getElementById('hub-modal')?.classList.contains('open')) renderHub();
+      }
+
+      let economyBusy = false;
+      function getAuthCreds() {
+        const tok = (typeof window.getLaserAuthToken === 'function') ? window.getLaserAuthToken() : '';
+        const base = typeof window.LASER_API_BASE === 'string' ? window.LASER_API_BASE : '';
+        return { tok, base };
+      }
+
+      async function purchaseItem(category, itemId, localApplyFn) {
+        if (economyBusy) return;
+        const { tok, base } = getAuthCreds();
+        if (!tok) {
+          localApplyFn();
+          return;
+        }
+        economyBusy = true;
+        try {
+          const resp = await fetch(base + '/api/economy/buy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${tok}` },
+            body: JSON.stringify({ category, itemId })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (data && data.progression) applyAuthoritativeFields(data.progression);
+          if (!resp.ok || !data.ok) {
+            showToast('PURCHASE BLOCKED', 'ECONOMY CHECK', data.error || 'Could not complete purchase');
+          } else {
+            try { SFX.chest(); } catch (_) {}
+          }
+        } catch (_) {
+          showToast('OFFLINE', 'PURCHASE FAILED', 'Connect online to buy items on a cloud account');
+        } finally {
+          economyBusy = false;
+        }
       }
 
       function syncCrystalCounters() {
@@ -1117,11 +1228,33 @@ let isPlaying = false;
         document.querySelector('.hub-tab[data-hub-tab="achievements"]')?.classList.toggle('has-claim', hasAch);
       }
 
-      function claimDailyTask(taskId) {
+      async function claimDailyTask(taskId) {
         ensureToday();
         const todays = getDailyTasksForDate(state.dailyDate);
         const t = todays.find(x => x.id === taskId);
-        if (!t || state.dailyClaimed.includes(t.id) || !state.dailyReady.includes(t.id)) return;
+        if (!t || state.dailyClaimed.includes(t.id) || !state.dailyReady.includes(t.id) || economyBusy) return;
+        const { tok, base } = getAuthCreds();
+        if (tok) {
+          economyBusy = true;
+          try {
+            const resp = await fetch(base + '/api/economy/claim', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${tok}` },
+              body: JSON.stringify({ type: 'daily', id: t.id, dateKey: state.dailyDate })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (data && data.progression) applyAuthoritativeFields(data.progression);
+            if (resp.ok && data.ok) {
+              try { SFX.chest(); } catch (_) {}
+              showToast('REWARD COLLECTED', t.name, `+${t.reward} CRYSTAL ADDED`);
+            }
+          } catch (_) {
+            showToast('OFFLINE', 'CLAIM FAILED', 'Connect online to collect cloud rewards');
+          } finally {
+            economyBusy = false;
+          }
+          return;
+        }
         state.dailyReady = state.dailyReady.filter(id => id !== t.id);
         state.dailyClaimed.push(t.id);
         state.crystals += t.reward;
@@ -1131,9 +1264,31 @@ let isPlaying = false;
         renderHub();
       }
 
-      function claimAchievement(achId) {
+      async function claimAchievement(achId) {
         const a = ACHIEVEMENTS.find(x => x.id === achId);
-        if (!a || state.achievementsDone.includes(a.id) || !state.achievementsReady.includes(a.id)) return;
+        if (!a || state.achievementsDone.includes(a.id) || !state.achievementsReady.includes(a.id) || economyBusy) return;
+        const { tok, base } = getAuthCreds();
+        if (tok) {
+          economyBusy = true;
+          try {
+            const resp = await fetch(base + '/api/economy/claim', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${tok}` },
+              body: JSON.stringify({ type: 'achievement', id: a.id })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (data && data.progression) applyAuthoritativeFields(data.progression);
+            if (resp.ok && data.ok) {
+              try { SFX.chest(); } catch (_) {}
+              showToast('REWARD COLLECTED', a.name, a.rewardLabel);
+            }
+          } catch (_) {
+            showToast('OFFLINE', 'CLAIM FAILED', 'Connect online to collect cloud rewards');
+          } finally {
+            economyBusy = false;
+          }
+          return;
+        }
         state.achievementsReady = state.achievementsReady.filter(id => id !== a.id);
         state.achievementsDone.push(a.id);
         if (a.rewardType === 'crystal') {
@@ -1403,10 +1558,12 @@ let isPlaying = false;
           const wIdx = Number(buyWeapon.dataset.buyWeapon);
           const item = GUN_SHOP_ITEMS.find(g => g.idx === wIdx);
           if (item && state.crystals >= item.cost && !state.ownedWeapons.includes(wIdx)) {
-            state.crystals -= item.cost;
-            state.ownedWeapons.push(wIdx);
-            state.equippedWeapon = wIdx;
-            save(); renderHub();
+            purchaseItem('weapon', wIdx, () => {
+              state.crystals -= item.cost;
+              state.ownedWeapons.push(wIdx);
+              state.equippedWeapon = wIdx;
+              save(); renderHub();
+            });
           }
           return;
         }
@@ -1423,10 +1580,12 @@ let isPlaying = false;
         if (buyPose) {
           const item = POSES.find(p => p.id === buyPose.dataset.buyPose);
           if (item && item.cost !== null && state.crystals >= item.cost && !state.ownedPoses.includes(item.id)) {
-            state.crystals -= item.cost;
-            state.ownedPoses.push(item.id);
-            state.equippedPose = item.id;
-            save(); renderHub();
+            purchaseItem('pose', item.id, () => {
+              state.crystals -= item.cost;
+              state.ownedPoses.push(item.id);
+              state.equippedPose = item.id;
+              save(); renderHub();
+            });
           }
           return;
         }
@@ -1457,11 +1616,13 @@ let isPlaying = false;
         if (buyMusic) {
           const item = MUSIC_ITEMS.find(m => m.id === buyMusic.dataset.buyMusic);
           if (item && item.cost !== null && state.crystals >= item.cost && !state.ownedMusic.includes(item.id)) {
-            state.crystals -= item.cost;
-            state.ownedMusic.push(item.id);
-            state.equippedMusic = item.id;
-            MUSIC.setTrack(item.id);
-            save(); renderHub();
+            purchaseItem('music', item.id, () => {
+              state.crystals -= item.cost;
+              state.ownedMusic.push(item.id);
+              state.equippedMusic = item.id;
+              MUSIC.setTrack(item.id);
+              save(); renderHub();
+            });
           }
           return;
         }
@@ -1484,12 +1645,14 @@ let isPlaying = false;
         if (buyEmote) {
           const item = EMOTE_ITEMS.find(x => x.id === buyEmote.dataset.buyEmote);
           if (item && item.cost !== null && state.crystals >= item.cost && !state.ownedEmotes.includes(item.id)) {
-            state.crystals -= item.cost;
-            state.ownedEmotes.push(item.id);
-            if (state.equippedEmotes.length < 4) state.equippedEmotes.push(item.id);
-            save();
-            if (typeof syncEmoteWheelUI === 'function') syncEmoteWheelUI();
-            renderHub();
+            purchaseItem('emote', item.id, () => {
+              state.crystals -= item.cost;
+              state.ownedEmotes.push(item.id);
+              if (state.equippedEmotes.length < 4) state.equippedEmotes.push(item.id);
+              save();
+              if (typeof syncEmoteWheelUI === 'function') syncEmoteWheelUI();
+              renderHub();
+            });
           }
           return;
         }
@@ -1515,7 +1678,8 @@ let isPlaying = false;
         }
       });
 
-      return {
+      let lastGuestRewardAt = 0;
+      return Object.freeze({
         record(stat, delta = 1) {
           ensureToday();
           state.lifetime[stat] = (state.lifetime[stat] || 0) + delta;
@@ -1533,12 +1697,31 @@ let isPlaying = false;
             checkUnlocks();
           }
         },
-        addCrystals(amount) {
-          const n = Math.max(0, Math.round(Number(amount) || 0));
-          if (n <= 0) return 0;
-          state.crystals = (state.crystals || 0) + n;
-          save();
-          return n;
+        applyServerState(prog) {
+          applyAuthoritativeFields(prog);
+        },
+        syncServerBalance(newBalance) {
+          if (typeof newBalance !== 'number' || !Number.isFinite(newBalance)) return;
+          state.crystals = Math.max(0, Math.floor(newBalance));
+          persistLocal();
+          syncCrystalCounters();
+          if (document.getElementById('hub-modal')?.classList.contains('open')) renderHub();
+        },
+        creditGuestMatch(meta) {
+          // Guest-only bounded match payout with cooldown (signed-in accounts are credited strictly server-side)
+          if (getAuthCreds().tok) return 0;
+          const now = Date.now();
+          if (now - lastGuestRewardAt < 25000) return 0;
+          lastGuestRewardAt = now;
+          const totalPlayers = Math.max(2, Math.min(10, Number(meta?.totalPlayers) || 10));
+          const humanCount = Math.max(1, Math.min(totalPlayers, Number(meta?.humanCount) || 1));
+          const pool = (totalPlayers * 10) + (humanCount * 35) + (humanCount >= 2 ? 25 : 0);
+          const maxCap = Math.round(pool * 0.62);
+          const amt = Math.max(10, Math.min(maxCap, Math.round(Number(meta?.crystals) || 10)));
+          state.crystals = (state.crystals || 0) + amt;
+          persistLocal();
+          syncCrystalCounters();
+          return amt;
         },
         getEquippedWeapon() {
           return state.ownedWeapons.includes(state.equippedWeapon) ? state.equippedWeapon : 0;
@@ -1568,14 +1751,14 @@ let isPlaying = false;
             dailyProgress: { ...base.dailyProgress, ...(incoming.dailyProgress || {}) }
           };
           if (merge) {
-            state.crystals = Math.max(state.crystals || 0, inc.crystals || 0);
-            state.ownedWeapons = Array.from(new Set([...(state.ownedWeapons || [0]), ...(inc.ownedWeapons || [0])].map(Number).filter(i => VALID_SHOP_GUN_INDICES.has(i))));
+            // Server DB is strictly authoritative for economy & unlocks on signed-in accounts
+            state.crystals = Math.max(0, Math.floor(Number(inc.crystals) || 0));
+            state.ownedWeapons = Array.from(new Set((inc.ownedWeapons || [0]).map(Number).filter(i => VALID_SHOP_GUN_INDICES.has(i))));
             if (!state.ownedWeapons.includes(0)) state.ownedWeapons.unshift(0);
-            if (typeof inc.equippedWeapon === 'number' && state.ownedWeapons.includes(inc.equippedWeapon)) state.equippedWeapon = inc.equippedWeapon;
-            state.ownedPoses = Array.from(new Set([...(state.ownedPoses || []), ...(inc.ownedPoses || [])]));
-            state.ownedMusic = Array.from(new Set([...(state.ownedMusic || []), ...(inc.ownedMusic || [])]));
-            state.ownedEmotes = Array.from(new Set([...(state.ownedEmotes || []), ...(inc.ownedEmotes || [])]));
-            state.achievementsDone = Array.from(new Set([...(state.achievementsDone || []), ...(inc.achievementsDone || [])]));
+            state.ownedPoses = Array.from(new Set(inc.ownedPoses || ['hero_stance']));
+            state.ownedMusic = Array.from(new Set(inc.ownedMusic || ['neon_synthwave']));
+            state.ownedEmotes = Array.from(new Set([...DEFAULT_EMOTES, ...(inc.ownedEmotes || [])]));
+            state.achievementsDone = Array.from(new Set(inc.achievementsDone || []));
             state.achievementsReady = Array.from(new Set([...(state.achievementsReady || []), ...(inc.achievementsReady || [])]))
               .filter(id => !state.achievementsDone.includes(id));
             for (const k of Object.keys(base.lifetime)) {
@@ -1585,10 +1768,11 @@ let isPlaying = false;
               for (const k of Object.keys(base.dailyProgress)) {
                 state.dailyProgress[k] = Math.max(state.dailyProgress[k] || 0, inc.dailyProgress[k] || 0);
               }
-              state.dailyClaimed = Array.from(new Set([...(state.dailyClaimed || []), ...(inc.dailyClaimed || [])]));
+              state.dailyClaimed = Array.from(new Set(inc.dailyClaimed || []));
               state.dailyReady = Array.from(new Set([...(state.dailyReady || []), ...(inc.dailyReady || [])]))
                 .filter(id => !state.dailyClaimed.includes(id));
             }
+            if (typeof inc.equippedWeapon === 'number' && state.ownedWeapons.includes(inc.equippedWeapon)) state.equippedWeapon = inc.equippedWeapon;
             if (inc.equippedPose && state.ownedPoses.includes(inc.equippedPose)) state.equippedPose = inc.equippedPose;
             if (inc.equippedMusic && state.ownedMusic.includes(inc.equippedMusic)) state.equippedMusic = inc.equippedMusic;
             if (Array.isArray(inc.equippedEmotes) && inc.equippedEmotes.length > 0) {
@@ -1606,13 +1790,13 @@ let isPlaying = false;
           if (!state.ownedMusic.includes('neon_synthwave')) state.ownedMusic.push('neon_synthwave');
           for (const id of DEFAULT_EMOTES) { if (!state.ownedEmotes.includes(id)) state.ownedEmotes.push(id); }
           state.equippedEmotes = (state.equippedEmotes || DEFAULT_EMOTES).filter(id => state.ownedEmotes.includes(id)).slice(0, 4);
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+          persistLocal();
           MUSIC.setTrack(state.equippedMusic || 'neon_synthwave');
           syncCrystalCounters();
           syncClaimGlows();
           if (typeof syncEmoteWheelUI === 'function') syncEmoteWheelUI();
           if (document.getElementById('hub-modal')?.classList.contains('open')) renderHub();
         }
-      };
+      });
     })();
 
