@@ -197,9 +197,24 @@
             <button class="menu-btn" id="btn-acct-save-pass" type="button" style="font-size:11px; padding:8px 14px; white-space:nowrap;">UPDATE</button>
           </div>
         </div>
+        <div style="margin-top:12px; text-align:center;">
+          <button id="btn-acct-delete" type="button" class="acct-delete-link">Delete Account</button>
+        </div>
       </div>
       <div class="acct-status" id="acct-status-msg"></div>
       <button class="menu-btn offline" id="btn-acct-close" style="width:100%; margin-top:8px; font-size:12px; padding:9px;">CLOSE</button>
+    </div>
+  </div>
+
+  <!-- REUSABLE IN-GAME CONFIRMATION MODAL (DELETE ACCOUNT / RESET AI LAB) -->
+  <div id="confirm-modal">
+    <div class="confirm-card">
+      <div class="confirm-title" id="confirm-title">ARE YOU SURE?</div>
+      <div class="confirm-msg" id="confirm-msg">This action cannot be undone.</div>
+      <div class="confirm-actions">
+        <button class="menu-btn offline" id="btn-confirm-cancel" type="button">CANCEL</button>
+        <button class="menu-btn leave" id="btn-confirm-ok" type="button">CONFIRM</button>
+      </div>
     </div>
   </div>
 
@@ -304,9 +319,11 @@
           <option value="large">LARGE (150m)</option>
         </select>
       </div>
-      <button class="menu-btn offline" id="btn-start-offline" style="width:100%;">START MATCH</button>
+      <div class="modal-actions" style="margin-top:6px;">
+        <button class="menu-btn leave" id="btn-offline-back" style="flex:0 0 auto; min-width:110px;">BACK</button>
+        <button class="menu-btn offline" id="btn-start-offline" style="flex:1; min-width:0;">START MATCH</button>
+      </div>
     </div>
-    <button class="menu-btn leave" id="btn-offline-back">BACK</button>
   </div>
 
   <!-- ONLINE LOBBY BROWSER -->

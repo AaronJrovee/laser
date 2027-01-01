@@ -7207,7 +7207,45 @@
       reader.readAsText(f);
       e.target.value = '';
     });
-    document.getElementById('btn-ailab-reset').addEventListener('click', () => AILAB.reset());
+    // Reusable in-game confirmation popup modal (AI Lab Reset, Delete Account)
+    let _confirmOnOk = null;
+    function showConfirmModal({ title = 'ARE YOU SURE?', message = 'This cannot be undone.', confirmLabel = 'CONFIRM', onConfirm = null } = {}) {
+      const m = document.getElementById('confirm-modal');
+      if (!m) { if (onConfirm) onConfirm(); return; }
+      const tEl = document.getElementById('confirm-title');
+      const msgEl = document.getElementById('confirm-msg');
+      const okBtn = document.getElementById('btn-confirm-ok');
+      if (tEl) tEl.textContent = title;
+      if (msgEl) msgEl.textContent = message;
+      if (okBtn) okBtn.textContent = confirmLabel;
+      _confirmOnOk = onConfirm;
+      m.classList.add('open');
+    }
+    document.getElementById('btn-confirm-cancel')?.addEventListener('click', () => {
+      _confirmOnOk = null;
+      document.getElementById('confirm-modal')?.classList.remove('open');
+    });
+    document.getElementById('confirm-modal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) {
+        _confirmOnOk = null;
+        e.currentTarget.classList.remove('open');
+      }
+    });
+    document.getElementById('btn-confirm-ok')?.addEventListener('click', () => {
+      const fn = _confirmOnOk;
+      _confirmOnOk = null;
+      document.getElementById('confirm-modal')?.classList.remove('open');
+      if (typeof fn === 'function') fn();
+    });
+
+    document.getElementById('btn-ailab-reset').addEventListener('click', () => {
+      showConfirmModal({
+        title: 'RESET AI LAB?',
+        message: 'This will permanently erase your trained AI model, all recorded samples, and unlock mode/map selection. Are you sure?',
+        confirmLabel: 'RESET AI',
+        onConfirm: () => AILAB.reset()
+      });
+    });
 
     document.getElementById('btn-offline-back').addEventListener('click', () => {
       document.getElementById('offline-setup').style.display = 'none';
@@ -8487,6 +8525,31 @@
       document.getElementById('btn-acct-sync-now')?.addEventListener('click', () => pushSync(false));
       document.getElementById('btn-acct-logout')?.addEventListener('click', () => {
         signOutLocal('Logged out — playing as Guest on this device.');
+      });
+      document.getElementById('btn-acct-delete')?.addEventListener('click', () => {
+        if (!token) return;
+        showConfirmModal({
+          title: 'DELETE ACCOUNT?',
+          message: `Permanently delete your cloud account "${accountUser}"? Your cloud save will be erased and cannot be recovered.`,
+          confirmLabel: 'DELETE ACCOUNT',
+          onConfirm: async () => {
+            setStatus('Deleting account...', '#ff8899');
+            try {
+              const resp = await fetch(API_BASE + '/api/auth/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }
+              });
+              const data = await resp.json().catch(() => ({}));
+              if (!resp.ok || !data.ok) {
+                setStatus(data.error || 'Could not delete account.', '#ff5577');
+                return;
+              }
+              signOutLocal('Account permanently deleted.');
+            } catch (_) {
+              setStatus('Server unreachable — try again when online.', '#ff5577');
+            }
+          }
+        });
       });
 
       window.addEventListener('pagehide', () => {

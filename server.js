@@ -362,6 +362,22 @@ app.post('/api/auth/update', async (req, res) => {
   }
 });
 
+app.post('/api/auth/delete', async (req, res) => {
+  if (!(await ensureDbReady())) {
+    return res.status(503).json({ error: dbLastError ? `DB error: ${dbLastError}` : 'Cloud accounts not connected yet.' });
+  }
+  const auth = getBearerUser(req);
+  if (!auth) return res.status(401).json({ error: 'Session expired.' });
+
+  try {
+    await dbPool.query(`DELETE FROM laser_accounts WHERE id = $1`, [auth.uid]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[DB] Delete error:', err.message);
+    return res.status(500).json({ error: 'Could not delete account.' });
+  }
+});
+
 const NEON_COLORS = [
   '#00ffff', '#ff00ff', '#39ff14', '#ff6600', '#0088ff',
   '#ffff00', '#ff0055', '#aa00ff', '#00ffaa', '#ff3399'

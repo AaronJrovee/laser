@@ -651,38 +651,41 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 16px;
+      gap: clamp(6px, 1.5vh, 14px);
       z-index: 95;
-      padding: 20px;
+      padding: clamp(8px, 2vh, 18px) 16px;
+      overflow: hidden;
     }
     #lobby-header {
       text-align: center;
+      flex-shrink: 0;
     }
     #lobby-title {
       font-family: 'Orbitron', sans-serif;
-      font-size: 36px;
+      font-size: clamp(20px, 4vh, 34px);
       font-weight: 900;
-      letter-spacing: 6px;
+      letter-spacing: clamp(2px, 0.8vw, 6px);
       color: #00ffff;
       text-shadow: 0 0 20px rgba(0, 255, 255, 0.65);
     }
     #lobby-subtitle {
-      margin-top: 6px;
-      font-size: 15px;
+      margin-top: 3px;
+      font-size: clamp(10px, 1.6vh, 14px);
       font-weight: 600;
-      letter-spacing: 2px;
+      letter-spacing: 1.4px;
       color: #9ab2c8;
     }
     #lobby-timer-bar {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 28px;
+      gap: clamp(16px, 3vw, 28px);
       background: rgba(10, 16, 28, 0.9);
       border: 1px solid #26435e;
       border-radius: 8px;
-      padding: 12px 28px;
+      padding: clamp(6px, 1.2vh, 12px) clamp(16px, 3vw, 28px);
       box-shadow: 0 0 20px rgba(0, 255, 255, 0.14);
+      flex-shrink: 0;
     }
     .lobby-stat {
       display: flex;
@@ -691,49 +694,53 @@
       gap: 2px;
     }
     .lobby-stat-label {
-      font-size: 11px;
+      font-size: clamp(9px, 1.4vh, 11px);
       font-weight: 700;
-      letter-spacing: 2px;
+      letter-spacing: 1.8px;
       color: #7b93ab;
     }
     #lobby-timer {
       font-family: 'Orbitron', sans-serif;
-      font-size: 32px;
+      font-size: clamp(20px, 3.6vh, 32px);
       font-weight: 900;
       color: #ffdd44;
       text-shadow: 0 0 14px rgba(255, 221, 68, 0.55);
-      min-width: 116px;
+      min-width: 96px;
       text-align: center;
     }
     #lobby-ready-count {
       font-family: 'Orbitron', sans-serif;
-      font-size: 26px;
+      font-size: clamp(18px, 3vh, 26px);
       font-weight: 800;
       color: #39ff14;
       text-shadow: 0 0 12px rgba(57, 255, 20, 0.45);
     }
     #lobby-roster {
-      width: 560px;
-      max-width: 94vw;
+      width: min(620px, 94vw);
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(5px, 1vh, 8px);
       background: rgba(8, 12, 22, 0.85);
       border: 1px solid #233349;
       border-radius: 8px;
-      padding: 14px;
+      padding: clamp(8px, 1.4vh, 14px);
+      max-height: 44vh;
+      overflow-y: auto;
+      flex-shrink: 1;
     }
     .lobby-slot {
+      min-width: 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 9px 12px;
+      gap: 6px;
+      padding: clamp(5px, 1vh, 9px) clamp(8px, 1.2vw, 12px);
       border-radius: 5px;
       background: rgba(18, 25, 39, 0.9);
       border: 1px solid #2b3c54;
-      font-size: 15px;
+      font-size: clamp(12px, 1.9vh, 15px);
       font-weight: 700;
-      letter-spacing: 1px;
+      letter-spacing: 0.8px;
     }
     .lobby-slot.empty {
       opacity: 0.42;
@@ -742,9 +749,11 @@
       font-weight: 600;
     }
     .lobby-slot-name {
+      min-width: 0;
+      flex: 1 1 auto;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -757,10 +766,10 @@
     }
     .ready-pill {
       font-family: 'Orbitron', sans-serif;
-      font-size: 10px;
+      font-size: clamp(8.5px, 1.3vh, 10px);
       font-weight: 800;
-      letter-spacing: 1.2px;
-      padding: 3px 8px;
+      letter-spacing: 1px;
+      padding: 3px 7px;
       border-radius: 3px;
       flex-shrink: 0;
     }
@@ -776,10 +785,22 @@
     }
     #lobby-actions {
       display: flex;
-      flex-direction: column;
+      flex-direction: row;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
-      margin-top: 4px;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 2px;
+      flex-shrink: 0;
+      width: min(620px, 94vw);
+    }
+    #lobby-actions .menu-btn {
+      min-width: 0;
+      flex: 1 1 160px;
+      max-width: 240px;
+      padding: clamp(9px, 1.5vh, 13px) 16px;
+      font-size: clamp(12px, 1.8vh, 15px);
+      margin: 0;
     }
     #lobby-code-box {
       display: none;
@@ -821,14 +842,22 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 16px;
+      gap: clamp(8px, 1.8vh, 16px);
       z-index: 98;
-      padding: 20px;
+      padding: clamp(10px, 2vh, 20px) 16px;
       overflow-y: auto;
     }
     #online-setup {
       justify-content: flex-start;
-      padding: 24px 32px 32px;
+      padding: clamp(10px, 2vh, 22px) clamp(12px, 2.5vw, 32px) clamp(12px, 2vh, 24px);
+      overflow: hidden;
+    }
+    #online-setup #lobby-cards-grid {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      align-content: start;
+      padding-bottom: 12px;
     }
     .browser-topbar {
       width: 100%;
@@ -836,10 +865,48 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
-      padding-bottom: 14px;
+      gap: clamp(6px, 1.2vw, 14px);
+      padding-bottom: clamp(8px, 1.4vh, 14px);
       border-bottom: 1px solid #22354a;
       flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .browser-topbar .menu-btn,
+    .browser-top-btn {
+      min-width: 0 !important;
+      padding: clamp(6px, 1.1vh, 10px) clamp(10px, 1.4vw, 16px) !important;
+      font-size: clamp(10px, 1.5vh, 13px) !important;
+      letter-spacing: 1px !important;
+      margin: 0 !important;
+    }
+    #offline-setup .setup-title {
+      font-size: clamp(20px, 4vh, 32px);
+      margin: 0;
+    }
+    #offline-setup .setup-card {
+      width: min(460px, 94vw) !important;
+      padding: clamp(12px, 2.2vh, 22px) clamp(14px, 2.5vw, 24px);
+      gap: clamp(8px, 1.5vh, 14px);
+    }
+    #offline-setup .mode-pill {
+      padding: clamp(7px, 1.3vh, 12px) 6px;
+      font-size: clamp(11px, 1.6vh, 13px);
+    }
+    #offline-setup .menu-btn {
+      padding: clamp(9px, 1.5vh, 13px) 14px;
+      font-size: clamp(12px, 1.8vh, 15px);
+      margin: 0;
+    }
+    @media (max-height: 540px) {
+      .setup-screen { gap: 6px; padding: 8px 12px; }
+      .setup-title { font-size: 18px !important; letter-spacing: 3px !important; }
+      .setup-card { padding: 10px 14px !important; gap: 6px !important; }
+      .setup-card h3 { font-size: 12px !important; margin-bottom: 4px !important; }
+      .mode-pill { padding: 6px 4px !important; font-size: 11px !important; }
+      .mode-pill small { display: none; }
+      .setup-row { padding: 4px 0 !important; font-size: 11px !important; }
+      #lobby-subtitle { display: none; }
+      #lobby-roster { max-height: 36vh; }
     }
     .browser-topbar-center {
       display: flex;
@@ -2515,11 +2582,11 @@
       touch-action: none;
     }
 
-    /* Right-edge compact RELOAD & FIRE tucked cleanly below Pause button, out of the main view */
+    /* Right-edge compact RELOAD & FIRE tucked flush along right edge below Pause button */
     #mob-edge-actions {
       position: fixed;
-      top: calc(var(--mob-pause-sz) + 16px);
-      right: max(6px, env(safe-area-inset-right, 0px));
+      top: calc(var(--mob-pause-sz) + 14px);
+      right: 8px;
       z-index: 66;
       width: var(--mob-wbar-w);
       display: flex;
@@ -2531,7 +2598,7 @@
     /* Bottom-right Holdable JUMP / FLY button only (leaves entire right half open for free-look) */
     #mob-right-cluster {
       position: fixed;
-      right: calc(var(--mob-right-offset) + env(safe-area-inset-right, 0px));
+      right: calc(var(--mob-right-offset) + 2px);
       bottom: max(var(--mob-edge), env(safe-area-inset-bottom, 0px));
       z-index: 66;
       display: flex;
@@ -2582,7 +2649,7 @@
     /* Rightmost-edge Vertical Weapon Switcher Bar */
     #mob-weapon-bar {
       position: fixed;
-      right: max(6px, env(safe-area-inset-right, 0px));
+      right: 8px;
       bottom: max(var(--mob-edge), env(safe-area-inset-bottom, 0px));
       width: var(--mob-wbar-w);
       max-height: var(--mob-wbar-maxh);
@@ -2787,6 +2854,67 @@
       border-color: #00ffff;
       box-shadow: 0 0 18px rgba(0, 255, 255, 0.38);
       color: #ffffff;
+    }
+    .acct-delete-link {
+      background: none;
+      border: none;
+      color: #ff6680;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      text-decoration: underline;
+      cursor: pointer;
+      padding: 4px 8px;
+      opacity: 0.85;
+      transition: opacity 0.15s, color 0.15s;
+    }
+    .acct-delete-link:hover { opacity: 1; color: #ff2244; }
+    #confirm-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 420;
+      background: rgba(2, 6, 14, 0.86);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    #confirm-modal.open { display: flex; }
+    .confirm-card {
+      width: min(380px, 92vw);
+      background: linear-gradient(160deg, #160c1c, #080b16);
+      border: 1.5px solid rgba(255, 60, 100, 0.65);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 0 36px rgba(255, 40, 80, 0.25);
+      text-align: center;
+      color: #f0f6ff;
+    }
+    .confirm-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #ff4466;
+      margin-bottom: 10px;
+    }
+    .confirm-msg {
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: #c8daee;
+      margin-bottom: 16px;
+    }
+    .confirm-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .confirm-actions .menu-btn {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
+      font-size: 12px;
+      margin: 0;
     }
     @media (max-width: 780px), (max-height: 520px) {
       #btn-open-account {
