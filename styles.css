@@ -387,6 +387,15 @@
       border-color: #00ffaa;
       box-shadow: 0 0 18px rgba(0, 255, 170, 0.18);
     }
+    .shop-item.unbuyable {
+      opacity: 0.46;
+      filter: saturate(0.42);
+      transition: opacity 0.16s ease, filter 0.16s ease;
+    }
+    .shop-item.unbuyable:hover {
+      opacity: 0.68;
+      filter: saturate(0.65);
+    }
     .shop-item-head {
       display: flex;
       justify-content: space-between;
@@ -444,10 +453,12 @@
       color: #66ffb8;
       cursor: default;
     }
-    .shop-btn.locked-btn {
-      border-color: #55677b;
-      background: rgba(30, 40, 56, 0.6);
-      color: #8fa2b5;
+    .shop-btn.locked-btn,
+    .shop-btn:disabled:not(.equipped-btn) {
+      border-color: #46586e;
+      background: rgba(24, 34, 48, 0.55);
+      color: #7d91a6;
+      opacity: 0.65;
       cursor: not-allowed;
     }
     .shop-btn.preview-btn {

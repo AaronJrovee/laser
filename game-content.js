@@ -1259,12 +1259,13 @@ let isPlaying = false;
               if (!w) return '';
               const owned = state.ownedWeapons.includes(item.idx);
               const equipped = state.equippedWeapon === item.idx;
+              const unbuyable = !owned && state.crystals < item.cost;
               let btnHtml;
               if (equipped) btnHtml = `<button class="shop-btn equipped-btn" disabled>&#10003; EQUIPPED</button>`;
               else if (owned) btnHtml = `<button class="shop-btn" data-equip-weapon="${item.idx}">EQUIP</button>`;
-              else btnHtml = `<button class="shop-btn" data-buy-weapon="${item.idx}" ${state.crystals < item.cost ? 'disabled' : ''}>BUY ${item.cost.toLocaleString()} ${CRYSTAL_ICON}</button>`;
+              else btnHtml = `<button class="shop-btn" data-buy-weapon="${item.idx}" ${unbuyable ? 'disabled' : ''}>BUY ${item.cost.toLocaleString()} ${CRYSTAL_ICON}</button>`;
               const shotTxt = w.pellets > 1 ? `${w.damage}x${w.pellets} DMG` : (w.burst > 1 ? `${w.damage}x${w.burst} DMG` : `${w.damage} DMG`);
-              return `<div class="shop-item ${equipped ? 'equipped' : ''}" style="border-color:${equipped ? '#39ff14' : (w.rarityColor + '55')}">
+              return `<div class="shop-item ${equipped ? 'equipped' : ''} ${unbuyable ? 'unbuyable' : ''}" style="border-color:${equipped ? '#39ff14' : (w.rarityColor + '55')}">
                 <div class="shop-item-head">
                   <div class="shop-item-name" style="color:${w.rarityColor}">${w.name}</div>
                   <span class="shop-item-tier" style="color:${w.rarityColor}; border-color:${w.rarityColor}">${w.rarity}</span>
@@ -1279,12 +1280,13 @@ let isPlaying = false;
             `<div class="shop-grid">` + POSES.map(p => {
               const owned = state.ownedPoses.includes(p.id);
               const equipped = state.equippedPose === p.id;
+              const unbuyable = !owned && (p.cost === null || state.crystals < p.cost);
               let btnHtml;
               if (equipped) btnHtml = `<button class="shop-btn equipped-btn" disabled>&#10003; EQUIPPED</button>`;
               else if (owned) btnHtml = `<button class="shop-btn" data-equip-pose="${p.id}">EQUIP</button>`;
               else if (p.cost === null) btnHtml = `<button class="shop-btn locked-btn" disabled>${p.unlockHint}</button>`;
               else btnHtml = `<button class="shop-btn" data-buy-pose="${p.id}" ${state.crystals < p.cost ? 'disabled' : ''}>BUY ${p.cost} ${CRYSTAL_ICON}</button>`;
-              return `<div class="shop-item ${equipped ? 'equipped' : ''}">
+              return `<div class="shop-item ${equipped ? 'equipped' : ''} ${unbuyable ? 'unbuyable' : ''}">
                 <div class="shop-item-head">
                   <div class="shop-item-name">${p.name}</div>
                   <span class="shop-item-tier">${p.tier}</span>
@@ -1301,12 +1303,13 @@ let isPlaying = false;
             `<div class="shop-grid">` + MUSIC_ITEMS.map(m => {
               const owned = state.ownedMusic.includes(m.id);
               const equipped = state.equippedMusic === m.id;
+              const unbuyable = !owned && (m.cost === null || state.crystals < m.cost);
               let btnHtml;
               if (equipped) btnHtml = `<button class="shop-btn equipped-btn" disabled>&#10003; EQUIPPED</button>`;
               else if (owned) btnHtml = `<button class="shop-btn" data-equip-music="${m.id}">EQUIP</button>`;
               else if (m.cost === null) btnHtml = `<button class="shop-btn locked-btn" disabled>${m.unlockHint}</button>`;
               else btnHtml = `<button class="shop-btn" data-buy-music="${m.id}" ${state.crystals < m.cost ? 'disabled' : ''}>BUY ${m.cost} ${CRYSTAL_ICON}</button>`;
-              return `<div class="shop-item ${equipped ? 'equipped' : ''}">
+              return `<div class="shop-item ${equipped ? 'equipped' : ''} ${unbuyable ? 'unbuyable' : ''}">
                 <div class="shop-item-head">
                   <div class="shop-item-name">${m.name}</div>
                   <span class="shop-item-tier">${m.bpm} BPM</span>
@@ -1331,12 +1334,13 @@ let isPlaying = false;
               const owned = state.ownedEmotes.includes(em.id);
               const eqIdx = state.equippedEmotes.indexOf(em.id);
               const equipped = eqIdx >= 0;
+              const unbuyable = !owned && (em.cost === null || state.crystals < em.cost);
               let btnHtml;
               if (equipped) btnHtml = `<button class="shop-btn equipped-btn" style="cursor:pointer;" data-unequip-emote="${em.id}">&#10003; SLOT ${eqIdx + 1} (DESELECT)</button>`;
               else if (owned) btnHtml = `<button class="shop-btn ${wheelFull ? 'locked-btn' : ''}" data-equip-emote="${em.id}" ${wheelFull ? 'disabled' : ''}>${wheelFull ? 'WHEEL FULL (4/4)' : 'SELECT'}</button>`;
               else if (em.cost === null) btnHtml = `<button class="shop-btn locked-btn" disabled>${em.unlockHint}</button>`;
               else btnHtml = `<button class="shop-btn" data-buy-emote="${em.id}" ${state.crystals < em.cost ? 'disabled' : ''}>BUY ${em.cost} ${CRYSTAL_ICON}</button>`;
-              return `<div class="shop-item ${equipped ? 'equipped' : ''}">
+              return `<div class="shop-item ${equipped ? 'equipped' : ''} ${unbuyable ? 'unbuyable' : ''}">
                 <div class="shop-item-head">
                   <div class="shop-item-name"><span style="font-size:20px;margin-right:6px;">${em.emoji}</span>${em.name}</div>
                   <span class="shop-item-tier">${em.tier}</span>
