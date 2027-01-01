@@ -1885,6 +1885,12 @@ function createLobby(opts = {}) {
 function deleteLobby(lobbyId) {
   const lobby = lobbies.get(lobbyId);
   if (!lobby) return;
+  for (const p of Object.values(lobby.players || {})) {
+    if (p && p._disconnectTimer) {
+      clearTimeout(p._disconnectTimer);
+      p._disconnectTimer = null;
+    }
+  }
   if (lobby.code) privateCodes.delete(lobby.code);
   lobbies.delete(lobbyId);
   broadcastLobbyList();
@@ -2122,6 +2128,31 @@ function fillLobbyWithBots(lobby, usedSpawnIndices, broadcastNewBots = false, pr
   }
 }
 
+const VALID_START_WEAPONS = new Set([0, 1, 2, 3, 4, 5, 6, 8, 9]);
+const DISCONNECT_GRACE_MS = 90000; // 90s grace period for mobile lock-screen / background tabs
+
+function buildMatchStartPayload(lobby, targetPlayer) {
+  const publicPlayers = {};
+  for (const [id, p] of Object.entries(lobby.players)) {
+    publicPlayers[id] = serializePlayerPublic(p);
+  }
+  return {
+    selfId: targetPlayer ? targetPlayer.id : null,
+    myInventory: targetPlayer && Array.isArray(targetPlayer.inventory) ? targetPlayer.inventory.slice() : [0, 7],
+    lobbyId: lobby.id,
+    lobbyName: lobby.name,
+    gameMode: lobby.gameMode,
+    mapSize: lobby.mapSize,
+    mapSeed: lobby.mapSeed,
+    suddenDeath: !!lobby.suddenDeath,
+    roundRemainingMs: lobby.suddenDeath ? 0 : Math.max(0, (lobby.roundEndsAt || Date.now()) - Date.now()),
+    baseHp: lobby.baseHp,
+    players: publicPlayers,
+    chests: lobby.chests.map(c => c.openUntil),
+    droppedWeapons: Object.values(lobby.droppedWeapons).map(d => [d.id, d.weaponIdx, d.x, d.y, d.z, d.fromChest ? 1 : 0])
+  };
+}
+
 function startLobbyMatch(lobby) {
   if (!lobby || lobby.status !== 'waiting') return;
   const humans = getHumanPlayers(lobby);
@@ -2136,6 +2167,7 @@ function startLobbyMatch(lobby) {
   lobby.roundEndsAt = Date.now() + roundDurMs;
   lobby.baseHp = [BASE_MAX_HP, BASE_MAX_HP];
   lobby.baseAlert = [null, null];
+  lobby.initialHumanCount = humans.length;
 
   const usedSpawnIndices = new Set();
   const teamCursors = [0, 0];
@@ -2162,8 +2194,9 @@ function startLobbyMatch(lobby) {
     p.immuneUntil = Date.now() + SPAWN_IMMUNITY_MS;
     p.lastDamagedAt = 0;
     p._lastHealAt = 0;
-    p.weaponIdx = 0;
-    p.inventory = [0, 7];
+    const startW = VALID_START_WEAPONS.has(Number(p.startWeaponIdx)) ? Number(p.startWeaponIdx) : 0;
+    p.weaponIdx = startW;
+    p.inventory = startW === 0 ? [0, 7] : [startW, 7];
     p._lx = quantizePos(p.x);
     p._ly = quantizePos(p.y);
     p._lz = quantizePos(p.z);
@@ -2173,32 +2206,52 @@ function startLobbyMatch(lobby) {
 
   const botSpreadSpawns = spreadFfaSpawns ? spreadFfaSpawns.slice(humans.length) : null;
   fillLobbyWithBots(lobby, usedSpawnIndices, false, botSpreadSpawns);
+  lobby.initialTotalPlayers = Object.keys(lobby.players).length;
 
-  const publicPlayers = {};
-  for (const [id, p] of Object.entries(lobby.players)) {
+  for (const p of Object.values(lobby.players)) {
     p._lx = quantizePos(p.x);
     p._ly = quantizePos(p.y);
     p._lz = quantizePos(p.z);
     p._lyaw = quantizeYaw(p.yaw);
-    publicPlayers[id] = serializePlayerPublic(p);
   }
 
-  io.to(lobby.id).emit('matchStart', {
-    lobbyId: lobby.id,
-    lobbyName: lobby.name,
-    gameMode: lobby.gameMode,
-    mapSize: lobby.mapSize,
-    mapSeed: lobby.mapSeed,
-    roundRemainingMs: roundDurMs,
-    baseHp: lobby.baseHp,
-    players: publicPlayers,
-    chests: lobby.chests.map(c => c.openUntil),
-    droppedWeapons: Object.values(lobby.droppedWeapons).map(d => [d.id, d.weaponIdx, d.x, d.y, d.z, d.fromChest ? 1 : 0])
-  });
   for (const h of humans) {
+    if (!h.disconnected) {
+      io.to(h.id).emit('matchStart', buildMatchStartPayload(lobby, h));
+    }
     if (h.accountId) notifyFriendsOfUser(h.accountId, 'friendsUpdate', { reason: 'matchStart' });
   }
   broadcastLobbyList();
+}
+
+function computeCrystalPrizePool(lobby, sorted, winTeam = null) {
+  const results = {};
+  const totalPlayers = Math.max(2, lobby.initialTotalPlayers || sorted.length || 2);
+  const humanCount = Math.max(1, lobby.initialHumanCount || sorted.filter(p => !p.isBot).length || 1);
+  const pool = (totalPlayers * 10) + (humanCount * 35) + (humanCount >= 2 ? 25 : 0);
+
+  for (let rankIdx = 0; rankIdx < sorted.length; rankIdx++) {
+    const p = sorted[rankIdx];
+    if (p.isBot) continue;
+    const won = (lobby.gameMode === 'base_defense' && winTeam !== null)
+      ? (p.team === winTeam)
+      : (rankIdx === 0);
+    const placementShare = sorted.length > 1 ? (sorted.length - 1 - rankIdx) / (sorted.length - 1) : 0.5;
+    const playReward = Math.max(10, Math.round(pool * (0.16 + placementShare * 0.14)));
+    const winReward = Math.max(
+      playReward + 15,
+      Math.round(pool * (lobby.gameMode === 'base_defense' ? (0.48 + placementShare * 0.12) : 0.58))
+    );
+    results[p.id] = {
+      crystals: won ? winReward : playReward,
+      pool,
+      won,
+      humanCount,
+      totalPlayers,
+      rank: rankIdx + 1
+    };
+  }
+  return results;
 }
 
 function computeRoundEloUpdates(lobby, sorted, winTeam = null) {
@@ -2302,15 +2355,17 @@ function endLobbyRound(lobby, forcedWinningTeam = null) {
       }
     }
     const eloResults = computeRoundEloUpdates(lobby, sorted, winTeam);
+    const crystalResults = computeCrystalPrizePool(lobby, sorted, winTeam);
     const teamPlayers = sorted.filter(p => p.team === winTeam);
     const mvp = teamPlayers[0] || sorted[0] || { name: 'CHAMPION', color: TEAM_COLORS[winTeam], score: 0, kos: 0 };
 
-    io.to(lobby.id).emit('ro', {
+    const roPayload = {
       gameMode: 'base_defense',
       winningTeam: winTeam,
       winningTeamName: TEAM_NAMES[winTeam],
       baseHp: lobby.baseHp,
       eloResults,
+      crystalResults,
       winner: {
         name: mvp.name,
         color: TEAM_COLORS[winTeam],
@@ -2319,13 +2374,17 @@ function endLobbyRound(lobby, forcedWinningTeam = null) {
         poseId: mvp.poseId || 'hero_stance'
       },
       standings: sorted.slice(0, 6).map(p => [p.name, p.color, p.score, p.kos])
-    });
+    };
+    lobby.lastRoundOver = roPayload;
+    io.to(lobby.id).emit('ro', roPayload);
   } else {
     const eloResults = computeRoundEloUpdates(lobby, sorted, null);
+    const crystalResults = computeCrystalPrizePool(lobby, sorted, null);
     const top = sorted[0] || { name: 'CHAMPION', color: '#00ffff', score: 0, kos: 0 };
-    io.to(lobby.id).emit('ro', {
+    const roPayload = {
       gameMode: lobby.gameMode || 'ffa',
       eloResults,
+      crystalResults,
       winner: {
         name: top.name,
         color: top.color,
@@ -2334,15 +2393,17 @@ function endLobbyRound(lobby, forcedWinningTeam = null) {
         poseId: top.poseId || 'hero_stance'
       },
       standings: sorted.slice(0, 5).map(p => [p.name, p.color, p.score, p.kos])
-    });
+    };
+    lobby.lastRoundOver = roPayload;
+    io.to(lobby.id).emit('ro', roPayload);
   }
 
   setTimeout(() => {
     if (lobbies.get(lobby.id) === lobby) deleteLobby(lobby.id);
-  }, 15000);
+  }, 45000);
 }
 
-function addHumanToLobby(socket, lobby, rawUsername, poseId = 'hero_stance', guestElo = null) {
+function addHumanToLobby(socket, lobby, rawUsername, poseId = 'hero_stance', guestElo = null, extraOpts = {}) {
   const slot = allocateSlot(lobby);
   const name = sanitizeUsername(socket.data.accountUsername || rawUsername, socket.id);
   const team = pickTeamForLobby(lobby);
@@ -2350,9 +2411,20 @@ function addHumanToLobby(socket, lobby, rawUsername, poseId = 'hero_stance', gue
   const resolvedElo = socket.data.accountId
     ? (Number(socket.data.accountElo) || 1000)
     : (Number.isFinite(Number(guestElo)) ? Math.max(100, Math.min(3500, Math.round(Number(guestElo)))) : 1000);
+  const clientSessionId = (extraOpts && typeof extraOpts.clientSessionId === 'string' && extraOpts.clientSessionId.trim())
+    ? extraOpts.clientSessionId.trim().slice(0, 64)
+    : socket.id;
+  const startWeaponIdx = (extraOpts && VALID_START_WEAPONS.has(Number(extraOpts.startWeaponIdx)))
+    ? Number(extraOpts.startWeaponIdx)
+    : 0;
 
   const p = {
     id: socket.id,
+    clientSessionId,
+    startWeaponIdx,
+    disconnected: false,
+    disconnectedAt: 0,
+    _disconnectTimer: null,
     slot,
     name,
     accountId: socket.data.accountId || null,
@@ -2398,6 +2470,37 @@ function addHumanToLobby(socket, lobby, rawUsername, poseId = 'hero_stance', gue
   if (p.accountId) notifyFriendsOfUser(p.accountId, 'friendsUpdate', { reason: 'lobby' });
 }
 
+function finalizePlayerRemovalFromLobby(lobby, playerId) {
+  if (!lobby) return;
+  const existing = lobby.players[playerId];
+  if (!existing) return;
+  if (existing._disconnectTimer) {
+    clearTimeout(existing._disconnectTimer);
+    existing._disconnectTimer = null;
+  }
+  const acctId = existing.accountId;
+  lobby.slotMap.delete(existing.slot);
+  delete lobby.players[playerId];
+
+  if (acctId) notifyFriendsOfUser(acctId, 'friendsUpdate', { reason: 'lobby' });
+
+  const remainingHumans = getHumanPlayers(lobby).length;
+  if (remainingHumans === 0) {
+    deleteLobby(lobby.id);
+    return;
+  }
+
+  if (lobby.status === 'waiting') {
+    if (!syncWaitingLobbyState(lobby)) {
+      broadcastLobbyUpdate(lobby);
+    }
+    broadcastLobbyList();
+  } else if (lobby.status === 'playing') {
+    io.to(lobby.id).emit('playerLeft', playerId);
+    fillLobbyWithBots(lobby, new Set(), true);
+  }
+}
+
 function removePlayerFromLobby(socket) {
   try {
     if (!socket || !socket.data) return;
@@ -2411,32 +2514,39 @@ function removePlayerFromLobby(socket) {
       if (socket.data.accountId) notifyFriendsOfUser(socket.data.accountId, 'friendsUpdate', { reason: 'lobby' });
       return;
     }
-
-    const existing = lobby.players[socket.id];
-    if (existing) {
-      lobby.slotMap.delete(existing.slot);
-      delete lobby.players[socket.id];
-    }
-
-    if (socket.data.accountId) notifyFriendsOfUser(socket.data.accountId, 'friendsUpdate', { reason: 'lobby' });
-
-    const remainingHumans = getHumanPlayers(lobby).length;
-    if (remainingHumans === 0) {
-      deleteLobby(lobbyId);
-      return;
-    }
-
-    if (lobby.status === 'waiting') {
-      if (!syncWaitingLobbyState(lobby)) {
-        broadcastLobbyUpdate(lobby);
-      }
-      broadcastLobbyList();
-    } else if (lobby.status === 'playing') {
-      io.to(lobby.id).emit('playerLeft', socket.id);
-      fillLobbyWithBots(lobby, new Set(), true);
-    }
+    finalizePlayerRemovalFromLobby(lobby, socket.id);
   } catch (err) {
     console.error('[removePlayerFromLobby error]', err);
+  }
+}
+
+function markPlayerDisconnected(socket) {
+  try {
+    if (!socket || !socket.data) return;
+    const lobbyId = socket.data.lobbyId;
+    if (!lobbyId) return;
+    const lobby = lobbies.get(lobbyId);
+    if (!lobby) { socket.data.lobbyId = null; return; }
+    const p = lobby.players[socket.id];
+    if (!p || p.isBot) { socket.data.lobbyId = null; return; }
+    if (lobby.status === 'ended') {
+      removePlayerFromLobby(socket);
+      return;
+    }
+    // Keep player's spot in waiting/playing lobby for 90s so locking phone or switching apps never kicks them
+    p.disconnected = true;
+    p.disconnectedAt = Date.now();
+    if (p._disconnectTimer) clearTimeout(p._disconnectTimer);
+    const sid = p.clientSessionId;
+    p._disconnectTimer = setTimeout(() => {
+      if (lobbies.get(lobby.id) !== lobby) return;
+      const cur = Object.values(lobby.players).find(x => !x.isBot && x.clientSessionId === sid);
+      if (cur && cur.disconnected) {
+        finalizePlayerRemovalFromLobby(lobby, cur.id);
+      }
+    }, DISCONNECT_GRACE_MS);
+  } catch (err) {
+    console.error('[markPlayerDisconnected error]', err);
   }
 }
 
@@ -2648,7 +2758,10 @@ io.on('connection', (socket) => {
     if (payload.authToken) await attachSocketAccount(socket, payload.authToken);
     if (socket.data.lobbyId) removePlayerFromLobby(socket);
     const lobby = findOrCreatePublicLobby(payload.gameMode);
-    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo, {
+      clientSessionId: payload.clientSessionId,
+      startWeaponIdx: payload.startWeaponIdx
+    });
   });
 
   // Host a custom public or 4-digit private lobby
@@ -2662,7 +2775,10 @@ io.on('connection', (socket) => {
       mapSize: payload.mapSize,
       maxPlayers: payload.maxPlayers
     });
-    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo, {
+      clientSessionId: payload.clientSessionId,
+      startWeaponIdx: payload.startWeaponIdx
+    });
   };
   socket.on('hostLobby', (payload = {}) => handleHostLobby(payload, null));
   socket.on('hostPrivateLobby', (payload = {}) => handleHostLobby(payload, true));
@@ -2694,7 +2810,10 @@ io.on('connection', (socket) => {
         return;
       }
     }
-    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo, {
+      clientSessionId: payload.clientSessionId,
+      startWeaponIdx: payload.startWeaponIdx
+    });
   });
 
   // Join an existing 4-digit private lobby directly by code
@@ -2716,7 +2835,90 @@ io.on('connection', (socket) => {
       socket.emit('lobbyError', 'That private lobby is full.');
       return;
     }
-    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo);
+    addHumanToLobby(socket, lobby, payload.username, payload.poseId, payload.guestElo, {
+      clientSessionId: payload.clientSessionId,
+      startWeaponIdx: payload.startWeaponIdx
+    });
+  });
+
+  // Resume lobby or in-progress match after mobile lock screen / background sleep / reconnect
+  socket.on('resumeSession', async (payload = {}) => {
+    if (payload.authToken) await attachSocketAccount(socket, payload.authToken);
+    const cid = typeof payload.clientSessionId === 'string' ? payload.clientSessionId.trim() : '';
+    const prefLobbyId = typeof payload.lobbyId === 'string' ? payload.lobbyId : socket.data.lobbyId;
+
+    let foundLobby = null;
+    let foundPlayer = null;
+    const searchLobbies = [];
+    if (prefLobbyId && lobbies.has(prefLobbyId)) searchLobbies.push(lobbies.get(prefLobbyId));
+    for (const l of lobbies.values()) {
+      if (l !== foundLobby && !searchLobbies.includes(l)) searchLobbies.push(l);
+    }
+    for (const l of searchLobbies) {
+      const p = l.players[socket.id]
+        || (cid ? Object.values(l.players).find(x => !x.isBot && x.clientSessionId === cid) : null);
+      if (p) {
+        foundLobby = l;
+        foundPlayer = p;
+        break;
+      }
+    }
+
+    if (!foundLobby || !foundPlayer) {
+      socket.emit('sessionExpired');
+      return;
+    }
+
+    if (foundPlayer._disconnectTimer) {
+      clearTimeout(foundPlayer._disconnectTimer);
+      foundPlayer._disconnectTimer = null;
+    }
+    const wasDisconnected = !!foundPlayer.disconnected;
+    foundPlayer.disconnected = false;
+    foundPlayer.disconnectedAt = 0;
+
+    const oldId = foundPlayer.id;
+    if (oldId !== socket.id) {
+      delete foundLobby.players[oldId];
+      foundPlayer.id = socket.id;
+      foundLobby.players[socket.id] = foundPlayer;
+      if (foundLobby.status === 'playing') {
+        io.to(foundLobby.id).emit('playerRebound', [oldId, socket.id, foundPlayer.slot]);
+      }
+    }
+
+    socket.data.lobbyId = foundLobby.id;
+    socket.leave('lobby_browser');
+    socket.join(foundLobby.id);
+
+    if (foundLobby.status === 'waiting') {
+      socket.emit('lobbyJoined', {
+        selfId: socket.id,
+        lobby: serializeLobby(foundLobby)
+      });
+      broadcastLobbyUpdate(foundLobby);
+    } else if (foundLobby.status === 'playing') {
+      if (wasDisconnected || oldId !== socket.id || !payload.alreadyInMatch) {
+        socket.emit('matchStart', buildMatchStartPayload(foundLobby, foundPlayer));
+      } else {
+        socket.emit('matchSync', {
+          roundRemainingMs: foundLobby.suddenDeath ? 0 : Math.max(0, (foundLobby.roundEndsAt || Date.now()) - Date.now()),
+          suddenDeath: !!foundLobby.suddenDeath,
+          baseHp: foundLobby.baseHp
+        });
+      }
+    } else if (foundLobby.status === 'ended' && foundLobby.lastRoundOver) {
+      const roCopy = { ...foundLobby.lastRoundOver };
+      if (oldId !== socket.id) {
+        if (roCopy.eloResults && roCopy.eloResults[oldId]) {
+          roCopy.eloResults = { ...roCopy.eloResults, [socket.id]: roCopy.eloResults[oldId] };
+        }
+        if (roCopy.crystalResults && roCopy.crystalResults[oldId]) {
+          roCopy.crystalResults = { ...roCopy.crystalResults, [socket.id]: roCopy.crystalResults[oldId] };
+        }
+      }
+      socket.emit('ro', roCopy);
+    }
   });
 
   socket.on('toggleReady', () => {
@@ -2946,7 +3148,7 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     try { socket.leave('lobby_browser'); } catch (_) {}
-    removePlayerFromLobby(socket);
+    markPlayerDisconnected(socket);
     detachSocketAccount(socket);
     setTimeout(broadcastOnlineCount, 50);
   });

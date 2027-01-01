@@ -2303,10 +2303,10 @@
       if (Array.isArray(inv)) {
         localPlayer.inventory = inv.slice();
       }
-      if (!localPlayer.inventory.includes(0)) localPlayer.inventory.unshift(0);
-      if (!localPlayer.inventory.includes(7)) localPlayer.inventory.splice(1, 0, 7);
       const safeIdx = Math.max(0, Math.min(WEAPONS.length - 1, idx || 0));
-      if (!localPlayer.inventory.includes(safeIdx)) localPlayer.inventory.push(safeIdx);
+      if (!localPlayer.inventory.includes(safeIdx)) localPlayer.inventory.unshift(safeIdx);
+      if (!localPlayer.inventory.some(w => w !== 7)) localPlayer.inventory.unshift(0);
+      if (!localPlayer.inventory.includes(7)) localPlayer.inventory.push(7);
       for (const wId of localPlayer.inventory) {
         if (localPlayer.ammoByWeapon[wId] === undefined) {
           localPlayer.ammoByWeapon[wId] = (WEAPONS[wId] || WEAPONS[0]).magSize;
@@ -4531,6 +4531,7 @@
           socket = null;
         }
       }
+      activeOnlineLobbyId = null;
 
       const wName = winner && winner.name ? winner.name : 'CHAMPION';
       const wColor = winner && winner.color ? winner.color : '#00ffff';
@@ -4542,7 +4543,33 @@
         : (wName === localPlayer.name);
       if (localWon) {
         PROGRESSION.record('wins', 1);
+        if (extra && extra.isOnlineMatch) PROGRESSION.record('onlineWins', 1);
         if (currentGameMode === 'ascend') PROGRESSION.record('ascendWins', 1);
+      }
+
+      // Compute & award Crystal prize pool (scales with # real players & # total players)
+      let crystalRes = (extra && extra.crystalResult) ? extra.crystalResult : null;
+      if (!crystalRes && !(extra && extra.skipCrystalReward)) {
+        const totalPlayers = Math.max(2, (extra && extra.totalPlayers) || (1 + Object.keys(entities).length));
+        const humanCount = Math.max(1, (extra && extra.humanCount) || 1);
+        const pool = (totalPlayers * 10) + (humanCount * 35) + (humanCount >= 2 ? 25 : 0);
+        const rankIdx = Math.max(0, (extra && typeof extra.rankIdx === 'number') ? extra.rankIdx : (localWon ? 0 : Math.floor(totalPlayers / 2)));
+        const placementShare = totalPlayers > 1 ? (totalPlayers - 1 - rankIdx) / (totalPlayers - 1) : 0.5;
+        const playReward = Math.max(10, Math.round(pool * (0.16 + placementShare * 0.14)));
+        const winReward = Math.max(
+          playReward + 15,
+          Math.round(pool * (currentGameMode === 'base_defense' ? (0.48 + placementShare * 0.12) : 0.58))
+        );
+        crystalRes = {
+          crystals: localWon ? winReward : playReward,
+          pool,
+          won: localWon,
+          humanCount,
+          totalPlayers
+        };
+      }
+      if (crystalRes && crystalRes.crystals > 0) {
+        PROGRESSION.addCrystals(crystalRes.crystals);
       }
 
       winnerActivePoseId = (winner && winner.poseId)
@@ -4581,6 +4608,20 @@
         } else {
           eloDeltaEl.style.display = 'none';
           eloDeltaEl.textContent = '';
+        }
+      }
+
+      const crystalEl = document.getElementById('winner-crystal-reward');
+      if (crystalEl) {
+        if (crystalRes && crystalRes.crystals > 0) {
+          const tag = crystalRes.won ? 'WIN BONUS' : 'PLAY REWARD';
+          const realLbl = `${crystalRes.humanCount} REAL / ${crystalRes.totalPlayers} TOTAL`;
+          crystalEl.className = crystalRes.won ? 'won' : '';
+          crystalEl.innerHTML = `<span>+${crystalRes.crystals} CRYSTALS</span><span style="opacity:0.8;font-size:10px;">(${tag} &bull; POOL ${crystalRes.pool} &bull; ${realLbl})</span>`;
+          crystalEl.style.display = 'inline-flex';
+        } else {
+          crystalEl.style.display = 'none';
+          crystalEl.textContent = '';
         }
       }
 
@@ -4650,6 +4691,7 @@
           socket = null;
         }
       }
+      activeOnlineLobbyId = null;
 
       clearWinnerStage();
       clearArenaEntities();
@@ -4759,7 +4801,8 @@
       updateRoundTimerDisplay(roundRemainingMs);
       gunGroup.visible = true;
       gunAccentMat.color.set(localPlayer.color);
-      setLocalWeapon(0, [0], true);
+      const equippedStartGun = PROGRESSION.getEquippedWeapon();
+      setLocalWeapon(equippedStartGun, equippedStartGun === 0 ? [0, 7] : [equippedStartGun, 7], true);
 
       const totalPlayers = Math.max(2, Math.min(10, Number(maxPlayers) || 10));
       const botCount = totalPlayers - 1;
@@ -4921,10 +4964,11 @@
         }
       }
       const mvp = all.find(p => p.team === winT) || all[0] || localPlayer;
+      const myRankIdx = all.findIndex(p => p.id === localPlayer.id);
       showWinnerScreen(
         { name: mvp.name, color: TEAM_COLORS[winT], score: mvp.score, kos: mvp.kos },
         all.slice(0, 6).map(p => [p.name, p.color, p.score, p.kos]),
-        { winningTeamName: TEAM_NAMES[winT] }
+        { winningTeam: winT, winningTeamName: TEAM_NAMES[winT], totalPlayers: all.length, humanCount: 1, rankIdx: myRankIdx >= 0 ? myRankIdx : 0 }
       );
     }
 
@@ -6553,6 +6597,7 @@
 
     function exitWaitingLobbyToMenu(message = '') {
       inWaitingLobby = false;
+      activeOnlineLobbyId = null;
       clearInterval(lobbyClockInterval);
       lobbyClockInterval = null;
       lobbyScreenEl.style.display = 'none';
@@ -6635,8 +6680,29 @@
         if (typeof ACCOUNT !== 'undefined' && ACCOUNT.getToken()) {
           socket.emit('auth', ACCOUNT.getToken());
         }
-        if (document.getElementById('online-setup').style.display === 'flex' && !inWaitingLobby && !isPlaying) {
+        if ((inWaitingLobby || (mode === 'online' && activeOnlineLobbyId)) && !winnerScreenActive) {
+          socket.emit('resumeSession', {
+            clientSessionId: CLIENT_SESSION_ID,
+            lobbyId: activeOnlineLobbyId,
+            alreadyInMatch: !!isPlaying,
+            authToken: (typeof ACCOUNT !== 'undefined' && ACCOUNT.getToken) ? ACCOUNT.getToken() : ''
+          });
+        } else if (document.getElementById('online-setup').style.display === 'flex' && !inWaitingLobby && !isPlaying) {
           socket.emit('browseLobbies');
+        }
+      });
+
+      socket.on('matchSync', (sync) => {
+        if (!sync || !isPlaying || mode !== 'online') return;
+        suddenDeathActive = !!sync.suddenDeath;
+        if (typeof sync.roundRemainingMs === 'number') {
+          roundRemainingMs = sync.roundRemainingMs;
+          roundEndsAt = Date.now() + roundRemainingMs;
+          updateRoundTimerDisplay(suddenDeathActive ? 0 : roundRemainingMs);
+        }
+        if (Array.isArray(sync.baseHp)) {
+          baseHp = [sync.baseHp[0], sync.baseHp[1]];
+          updateBaseHUD();
         }
       });
 
@@ -6692,10 +6758,21 @@
       });
 
       socket.on('connect_error', () => {
+        // On mobile lock-screen / background tabs, never kick player out of lobby — wait for wake-up reconnect
+        if (document.hidden) return;
         if (inWaitingLobby) {
-          exitWaitingLobbyToMenu('Connection lost. Try again or play OFFLINE MODE.');
+          if (lobbySubtitleEl) lobbySubtitleEl.textContent = 'RECONNECTING TO LOBBY...';
         } else {
           errEl.textContent = 'Could not reach server. Try again or play OFFLINE MODE.';
+        }
+      });
+
+      socket.on('sessionExpired', () => {
+        if (inWaitingLobby) {
+          exitWaitingLobbyToMenu('Lobby closed while disconnected. Join or host a new lobby!');
+        } else if (mode === 'online' && isPlaying) {
+          activeOnlineLobbyId = null;
+          returnToMainMenu('Disconnected from match.');
         }
       });
 
@@ -6705,6 +6782,7 @@
         document.getElementById('private-code-modal').classList.remove('open');
         pendingPrivateLobbyId = null;
         myOnlineSocketId = res.selfId;
+        activeOnlineLobbyId = (res.lobby && res.lobby.id) ? res.lobby.id : activeOnlineLobbyId;
         inWaitingLobby = true;
         document.getElementById('menu').style.display = 'none';
         document.getElementById('online-setup').style.display = 'none';
@@ -6735,7 +6813,9 @@
           updateBaseHUD();
         }
         mode = 'online';
-        localPlayer.id = myOnlineSocketId || socket.id;
+        myOnlineSocketId = data.selfId || socket.id;
+        activeOnlineLobbyId = data.lobbyId || activeOnlineLobbyId;
+        localPlayer.id = myOnlineSocketId;
         const me = data.players[localPlayer.id];
         if (!me) return;
         Object.assign(localPlayer, me);
@@ -6751,15 +6831,19 @@
         localPlayer.rollCooldown = 0;
         localPlayer.lastDamagedAt = 0;
         localPlayer.healAccum = 0;
-        localPlayer.immuneUntil = performance.now() + SPAWN_IMMUNITY_MS;
+        localPlayer.immuneUntil = me.immune ? (performance.now() + SPAWN_IMMUNITY_MS) : 0;
         resetEndCountdown();
-        suddenDeathActive = false;
-        roundRemainingMs = data.roundRemainingMs || ROUND_DURATION_MS;
+        suddenDeathActive = !!data.suddenDeath;
+        roundRemainingMs = typeof data.roundRemainingMs === 'number' ? data.roundRemainingMs : ROUND_DURATION_MS;
         roundEndsAt = Date.now() + roundRemainingMs;
         updateRoundTimerDisplay(roundRemainingMs);
         gunGroup.visible = true;
         gunAccentMat.color.set(localPlayer.color);
-        setLocalWeapon(me.weaponIdx || 0, [0], true);
+        const startW = me.weaponIdx || 0;
+        const startInv = Array.isArray(data.myInventory) && data.myInventory.length > 0
+          ? data.myInventory
+          : (startW === 0 ? [0, 7] : [startW, 7]);
+        setLocalWeapon(startW, startInv, true);
 
         if (Array.isArray(data.chests)) {
           data.chests.forEach((openUntil, idx) => {
@@ -6855,9 +6939,53 @@
       }
     }, 800);
 
-    window.addEventListener('focus', () => requestLobbyListUpdate(true));
+    const CLIENT_SESSION_ID = (() => {
+      try {
+        let sid = sessionStorage.getItem('laser_client_session_v1');
+        if (!sid) {
+          sid = 's_' + Math.random().toString(36).slice(2, 12) + '_' + Date.now().toString(36);
+          sessionStorage.setItem('laser_client_session_v1', sid);
+        }
+        return sid;
+      } catch (_) {
+        return 's_' + Math.random().toString(36).slice(2, 12);
+      }
+    })();
+    let activeOnlineLobbyId = null;
+
+    function requestOnlineSessionResume() {
+      if (winnerScreenActive) return;
+      if (!inWaitingLobby && !(mode === 'online' && activeOnlineLobbyId)) return;
+      const s = ensureOnlineSocket();
+      if (!s) return;
+      const payload = {
+        clientSessionId: CLIENT_SESSION_ID,
+        lobbyId: activeOnlineLobbyId,
+        alreadyInMatch: !!isPlaying,
+        authToken: (typeof ACCOUNT !== 'undefined' && ACCOUNT.getToken) ? ACCOUNT.getToken() : ''
+      };
+      if (s.connected) {
+        s.emit('resumeSession', payload);
+      } else {
+        s.connect();
+      }
+    }
+
+    window.addEventListener('focus', () => {
+      requestLobbyListUpdate(true);
+      requestOnlineSessionResume();
+    });
+    window.addEventListener('pageshow', () => {
+      requestOnlineSessionResume();
+    });
+    window.addEventListener('online', () => {
+      requestOnlineSessionResume();
+    });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) requestLobbyListUpdate(true);
+      if (!document.hidden) {
+        requestLobbyListUpdate(true);
+        requestOnlineSessionResume();
+      }
     });
 
     document.getElementById('btn-refresh-lobbies')?.addEventListener('click', () => {
@@ -6870,9 +6998,18 @@
       if (!s) return;
       const chosenName = getChosenUsername('');
       const poseId = PROGRESSION.getEquippedPose();
+      const startWeaponIdx = PROGRESSION.getEquippedWeapon();
       const authToken = (typeof ACCOUNT !== 'undefined' && ACCOUNT.getToken) ? ACCOUNT.getToken() : '';
       const guestElo = (typeof ACCOUNT !== 'undefined' && ACCOUNT.getGuestElo) ? ACCOUNT.getGuestElo() : 1000;
-      const fullPayload = { ...payload, username: chosenName, poseId, authToken, guestElo };
+      const fullPayload = {
+        ...payload,
+        username: chosenName,
+        poseId,
+        startWeaponIdx,
+        clientSessionId: CLIENT_SESSION_ID,
+        authToken,
+        guestElo
+      };
       if (s.connected) {
         s.emit(actionEvent, fullPayload);
       } else {
@@ -6899,6 +7036,17 @@
         if (p.id === localPlayer.id || entities[p.id]) return;
         entities[p.id] = createArmorAvatar(p);
         updateHUD();
+      });
+
+      socket.on('playerRebound', (arr) => {
+        if (!Array.isArray(arr) || arr.length < 3) return;
+        const [oldId, newId, slot] = arr;
+        slotToId[slot] = newId;
+        if (oldId !== newId && entities[oldId]) {
+          entities[newId] = entities[oldId];
+          entities[newId].data.id = newId;
+          delete entities[oldId];
+        }
       });
 
       socket.on('playerLeft', (id) => {
@@ -7142,17 +7290,20 @@
         }
       });
 
-      // Round over -> show 3D dancing winner screen (with winning team name & online ELO adjustment)
+      // Round over -> show 3D dancing winner screen (with winning team name, online ELO & crystal prize pool)
       socket.on('ro', (data) => {
         const myId = myOnlineSocketId || (socket && socket.id);
         const myEloRes = (data && data.eloResults && myId && data.eloResults[myId]) ? data.eloResults[myId] : null;
+        const myCrystalRes = (data && data.crystalResults && myId && data.crystalResults[myId]) ? data.crystalResults[myId] : null;
         if (myEloRes && typeof ACCOUNT !== 'undefined') {
           ACCOUNT.applyOnlineEloResult(myEloRes);
         }
         showWinnerScreen(data.winner, data.standings, {
+          isOnlineMatch: true,
           winningTeam: typeof data.winningTeam === 'number' ? data.winningTeam : undefined,
           winningTeamName: data.winningTeamName || null,
-          eloResult: myEloRes
+          eloResult: myEloRes,
+          crystalResult: myCrystalRes
         });
       });
     }
@@ -7892,9 +8043,11 @@
                 const allPlayers = [localPlayer, ...Object.values(entities).map(e => e.data)]
                   .sort((a, b) => (b.score - a.score) || (b.kos - a.kos));
                 const top = allPlayers[0] || localPlayer;
+                const myRankIdx = allPlayers.findIndex(p => p.id === localPlayer.id);
                 showWinnerScreen(
                   { name: top.name, color: top.color, score: top.score, kos: top.kos },
-                  allPlayers.slice(0, 5).map(p => [p.name, p.color, p.score, p.kos])
+                  allPlayers.slice(0, 5).map(p => [p.name, p.color, p.score, p.kos]),
+                  { totalPlayers: allPlayers.length, humanCount: 1, rankIdx: myRankIdx >= 0 ? myRankIdx : 0 }
                 );
               }
             }

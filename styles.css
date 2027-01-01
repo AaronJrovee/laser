@@ -3100,6 +3100,34 @@
       color: #ffb0be;
       box-shadow: 0 0 22px rgba(255, 68, 102, 0.34);
     }
+    #winner-crystal-reward {
+      margin-top: 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 15px;
+      border-radius: 999px;
+      background: rgba(6, 18, 36, 0.9);
+      border: 1.5px solid #38c6ff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 1.3px;
+      color: #8ee8ff;
+      box-shadow: 0 0 20px rgba(30, 144, 255, 0.38);
+    }
+    #winner-crystal-reward.won {
+      border-color: #ffd700;
+      color: #fff2aa;
+      box-shadow: 0 0 24px rgba(255, 215, 0, 0.42);
+    }
+    .gun-shop-stats {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      letter-spacing: 1px;
+      color: #8cb8de;
+      margin: -2px 0 8px;
+    }
 
     #friends-modal {
       position: fixed;

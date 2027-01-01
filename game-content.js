@@ -982,8 +982,37 @@ let isPlaying = false;
         { id: 'ach_ascend_100', name: 'ASCEND DEITY', desc: 'Win Ascend 100 times', stat: 'ascendWins', target: 100, rewardType: 'emote', rewardVal: 'emote_glitch', rewardLabel: 'EMOTE: 👾' },
         { id: 'ach_hs_2000', name: 'SNIPER OVERLORD', desc: 'Land 2,000 headshots total', stat: 'headshots', target: 2000, rewardType: 'crystal', rewardVal: 750, rewardLabel: '+750 CRYSTAL' },
         { id: 'ach_slayer_5000', name: 'LASER IMMORTAL', desc: 'Score 5,000 total KOs', stat: 'kos', target: 5000, rewardType: 'pose', rewardVal: 'celestial_emperor', rewardLabel: 'POSE: CELESTIAL EMPEROR' },
-        { id: 'ach_wins_500', name: 'ARENA EMPEROR', desc: 'Win 500 matches', stat: 'wins', target: 500, rewardType: 'crystal', rewardVal: 1000, rewardLabel: '+1,000 CRYSTAL' }
+        { id: 'ach_wins_500', name: 'ARENA EMPEROR', desc: 'Win 500 matches', stat: 'wins', target: 500, rewardType: 'crystal', rewardVal: 1000, rewardLabel: '+1,000 CRYSTAL' },
+        { id: 'ach_ultra_air_180', name: 'STRATOSPHERE GOD', desc: 'Stay airborne for 3:00 consecutively (180s)', stat: 'airSeconds', target: 180, rewardType: 'crystal', rewardVal: 650, rewardLabel: '+650 CRYSTAL' },
+        { id: 'ach_ultra_online_25', name: 'ONLINE GLADIATOR', desc: 'Win 25 Play Online matches', stat: 'onlineWins', target: 25, rewardType: 'crystal', rewardVal: 700, rewardLabel: '+700 CRYSTAL' },
+        { id: 'ach_ultra_chests_1000', name: 'MILLENNIUM VAULT', desc: 'Open 1,000 weapon chests', stat: 'chests', target: 1000, rewardType: 'crystal', rewardVal: 800, rewardLabel: '+800 CRYSTAL' },
+        { id: 'ach_ultra_weapons_1000', name: 'GRAND ARSENAL', desc: 'Collect 1,000 dropped weapons', stat: 'weapons', target: 1000, rewardType: 'crystal', rewardVal: 800, rewardLabel: '+800 CRYSTAL' },
+        { id: 'ach_ultra_streak_65', name: 'FLAWLESS PHANTOM', desc: 'Reach a 65 KO streak without dying', stat: 'maxStreak', target: 65, rewardType: 'crystal', rewardVal: 900, rewardLabel: '+900 CRYSTAL' },
+        { id: 'ach_ultra_base_250k', name: 'CITADEL DEMOLISHER', desc: 'Deal 250,000 Base Core damage', stat: 'baseDmg', target: 250000, rewardType: 'crystal', rewardVal: 900, rewardLabel: '+900 CRYSTAL' },
+        { id: 'ach_ultra_hs_3500', name: 'CYBERNETIC AIM', desc: 'Land 3,500 headshots total', stat: 'headshots', target: 3500, rewardType: 'crystal', rewardVal: 1000, rewardLabel: '+1,000 CRYSTAL' },
+        { id: 'ach_ultra_ascend_200', name: 'HEAVENLY APEX', desc: 'Win Ascend 200 times', stat: 'ascendWins', target: 200, rewardType: 'crystal', rewardVal: 1000, rewardLabel: '+1,000 CRYSTAL' },
+        { id: 'ach_ultra_kos_10k', name: 'LASER ANNIHILATOR', desc: 'Score 10,000 total KOs', stat: 'kos', target: 10000, rewardType: 'crystal', rewardVal: 1200, rewardLabel: '+1,200 CRYSTAL' },
+        { id: 'ach_ultra_wins_750', name: 'IMMORTAL CHAMPION', desc: 'Win 750 matches', stat: 'wins', target: 750, rewardType: 'crystal', rewardVal: 1400, rewardLabel: '+1,400 CRYSTAL' },
+        { id: 'ach_ultra_online_100', name: 'ONLINE OVERLORD', desc: 'Win 100 Play Online matches', stat: 'onlineWins', target: 100, rewardType: 'crystal', rewardVal: 1500, rewardLabel: '+1,500 CRYSTAL' },
+        { id: 'ach_ultra_base_500k', name: 'WORLD BREAKER', desc: 'Deal 500,000 Base Core damage', stat: 'baseDmg', target: 500000, rewardType: 'crystal', rewardVal: 1800, rewardLabel: '+1,800 CRYSTAL' },
+        { id: 'ach_ultra_streak_100', name: 'CENTURY STREAK', desc: 'Reach a 100 KO streak without dying', stat: 'maxStreak', target: 100, rewardType: 'crystal', rewardVal: 2000, rewardLabel: '+2,000 CRYSTAL' },
+        { id: 'ach_ultra_hs_7500', name: 'ZERO-MISS LEGEND', desc: 'Land 7,500 headshots total', stat: 'headshots', target: 7500, rewardType: 'crystal', rewardVal: 2000, rewardLabel: '+2,000 CRYSTAL' },
+        { id: 'ach_ultra_wins_1000', name: 'MILLENNIUM KING', desc: 'Win 1,000 matches', stat: 'wins', target: 1000, rewardType: 'crystal', rewardVal: 2200, rewardLabel: '+2,200 CRYSTAL' },
+        { id: 'ach_ultra_kos_25k', name: 'EXTINCTION EVENT', desc: 'Score 25,000 total KOs', stat: 'kos', target: 25000, rewardType: 'crystal', rewardVal: 2500, rewardLabel: '+2,500 CRYSTAL' }
       ];
+
+      const GUN_SHOP_ITEMS = [
+        { idx: 0, cost: 0 },
+        { idx: 9, cost: 650 },
+        { idx: 1, cost: 1200 },
+        { idx: 3, cost: 1450 },
+        { idx: 5, cost: 1600 },
+        { idx: 2, cost: 2200 },
+        { idx: 6, cost: 2500 },
+        { idx: 8, cost: 3400 },
+        { idx: 4, cost: 4200 }
+      ];
+      const VALID_SHOP_GUN_INDICES = new Set(GUN_SHOP_ITEMS.map(g => g.idx));
 
       function todayKey() {
         const d = new Date();
@@ -1007,17 +1036,19 @@ let isPlaying = false;
       function defaultState() {
         return {
           crystals: 0,
+          ownedWeapons: [0],
+          equippedWeapon: 0,
           ownedPoses: ['hero_stance'],
           equippedPose: 'hero_stance',
           ownedMusic: ['neon_synthwave'],
           equippedMusic: 'neon_synthwave',
           ownedEmotes: DEFAULT_EMOTES.slice(),
           equippedEmotes: DEFAULT_EMOTES.slice(),
-          lifetime: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, ascendWins: 0, airSeconds: 0 },
+          lifetime: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, onlineWins: 0, ascendWins: 0, airSeconds: 0 },
           achievementsDone: [],
           achievementsReady: [],
           dailyDate: todayKey(),
-          dailyProgress: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, ascendWins: 0, airSeconds: 0 },
+          dailyProgress: { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, onlineWins: 0, ascendWins: 0, airSeconds: 0 },
           dailyClaimed: [],
           dailyReady: []
         };
@@ -1037,6 +1068,11 @@ let isPlaying = false;
           if (!Array.isArray(state.dailyReady)) state.dailyReady = [];
           state.achievementsReady = state.achievementsReady.filter(id => !state.achievementsDone.includes(id));
           state.dailyReady = state.dailyReady.filter(id => !state.dailyClaimed.includes(id));
+          if (!Array.isArray(state.ownedWeapons)) state.ownedWeapons = [0];
+          state.ownedWeapons = Array.from(new Set(state.ownedWeapons.map(Number).filter(i => VALID_SHOP_GUN_INDICES.has(i))));
+          if (!state.ownedWeapons.includes(0)) state.ownedWeapons.unshift(0);
+          if (!state.ownedWeapons.includes(Number(state.equippedWeapon))) state.equippedWeapon = 0;
+          else state.equippedWeapon = Number(state.equippedWeapon);
           if (!state.ownedPoses.includes('hero_stance')) state.ownedPoses.push('hero_stance');
           if (!state.ownedMusic.includes('neon_synthwave')) state.ownedMusic.push('neon_synthwave');
           if (!Array.isArray(state.ownedEmotes)) state.ownedEmotes = DEFAULT_EMOTES.slice();
@@ -1053,7 +1089,7 @@ let isPlaying = false;
         const tk = todayKey();
         if (state.dailyDate !== tk) {
           state.dailyDate = tk;
-          state.dailyProgress = { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, ascendWins: 0, airSeconds: 0 };
+          state.dailyProgress = { kos: 0, headshots: 0, maxStreak: 0, chests: 0, weapons: 0, baseDmg: 0, wins: 0, onlineWins: 0, ascendWins: 0, airSeconds: 0 };
           state.dailyClaimed = [];
           state.dailyReady = [];
           save();
@@ -1215,6 +1251,29 @@ let isPlaying = false;
                 ${rightHtml}
               </div>`;
             }).join('');
+        } else if (activeTab === 'guns') {
+          const eqW = WEAPONS[state.equippedWeapon] || WEAPONS[0];
+          body.innerHTML = `<div class="hub-subnote"><span>START EVERY MATCH WITH YOUR EQUIPPED GUN (DROPS ON KO &rarr; RESPAWN WITH PULSE CARBINE)</span><span>EQUIPPED: ${eqW.name}</span></div>` +
+            `<div class="shop-grid">` + GUN_SHOP_ITEMS.map(item => {
+              const w = WEAPONS[item.idx];
+              if (!w) return '';
+              const owned = state.ownedWeapons.includes(item.idx);
+              const equipped = state.equippedWeapon === item.idx;
+              let btnHtml;
+              if (equipped) btnHtml = `<button class="shop-btn equipped-btn" disabled>&#10003; EQUIPPED</button>`;
+              else if (owned) btnHtml = `<button class="shop-btn" data-equip-weapon="${item.idx}">EQUIP</button>`;
+              else btnHtml = `<button class="shop-btn" data-buy-weapon="${item.idx}" ${state.crystals < item.cost ? 'disabled' : ''}>BUY ${item.cost.toLocaleString()} ${CRYSTAL_ICON}</button>`;
+              const shotTxt = w.pellets > 1 ? `${w.damage}x${w.pellets} DMG` : (w.burst > 1 ? `${w.damage}x${w.burst} DMG` : `${w.damage} DMG`);
+              return `<div class="shop-item ${equipped ? 'equipped' : ''}" style="border-color:${equipped ? '#39ff14' : (w.rarityColor + '55')}">
+                <div class="shop-item-head">
+                  <div class="shop-item-name" style="color:${w.rarityColor}">${w.name}</div>
+                  <span class="shop-item-tier" style="color:${w.rarityColor}; border-color:${w.rarityColor}">${w.rarity}</span>
+                </div>
+                <div class="shop-item-desc">${w.ability}</div>
+                <div class="gun-shop-stats">${shotTxt} &bull; MAG ${w.magSize} &bull; ${w.range}m &bull; ${(w.reloadMs / 1000).toFixed(2)}s RLD</div>
+                <div class="shop-item-actions">${btnHtml}</div>
+              </div>`;
+            }).join('') + `</div>`;
         } else if (activeTab === 'poses') {
           body.innerHTML = `<div class="hub-subnote"><span>VICTORY POSES PLAY ON THE TITLE SCREEN &amp; 3D WINNER SCREEN</span><span>EQUIPPED: ${POSES.find(p => p.id === state.equippedPose)?.name || 'HERO STANCE'}</span></div>` +
             `<div class="shop-grid">` + POSES.map(p => {
@@ -1335,6 +1394,27 @@ let isPlaying = false;
         if (claimDaily) { claimDailyTask(claimDaily.dataset.claimDaily); return; }
         const claimAch = e.target.closest('[data-claim-ach]');
         if (claimAch) { claimAchievement(claimAch.dataset.claimAch); return; }
+        const buyWeapon = e.target.closest('[data-buy-weapon]');
+        if (buyWeapon) {
+          const wIdx = Number(buyWeapon.dataset.buyWeapon);
+          const item = GUN_SHOP_ITEMS.find(g => g.idx === wIdx);
+          if (item && state.crystals >= item.cost && !state.ownedWeapons.includes(wIdx)) {
+            state.crystals -= item.cost;
+            state.ownedWeapons.push(wIdx);
+            state.equippedWeapon = wIdx;
+            save(); renderHub();
+          }
+          return;
+        }
+        const eqWeapon = e.target.closest('[data-equip-weapon]');
+        if (eqWeapon) {
+          const wIdx = Number(eqWeapon.dataset.equipWeapon);
+          if (state.ownedWeapons.includes(wIdx)) {
+            state.equippedWeapon = wIdx;
+            save(); renderHub();
+          }
+          return;
+        }
         const buyPose = e.target.closest('[data-buy-pose]');
         if (buyPose) {
           const item = POSES.find(p => p.id === buyPose.dataset.buyPose);
@@ -1449,6 +1529,19 @@ let isPlaying = false;
             checkUnlocks();
           }
         },
+        addCrystals(amount) {
+          const n = Math.max(0, Math.round(Number(amount) || 0));
+          if (n <= 0) return 0;
+          state.crystals = (state.crystals || 0) + n;
+          save();
+          return n;
+        },
+        getEquippedWeapon() {
+          return state.ownedWeapons.includes(state.equippedWeapon) ? state.equippedWeapon : 0;
+        },
+        getOwnedWeapons() {
+          return (state.ownedWeapons || [0]).slice();
+        },
         getEquippedPose() { return state.equippedPose || 'hero_stance'; },
         getEquippedMusic() { return state.equippedMusic || 'neon_synthwave'; },
         getEquippedEmotes() {
@@ -1472,6 +1565,9 @@ let isPlaying = false;
           };
           if (merge) {
             state.crystals = Math.max(state.crystals || 0, inc.crystals || 0);
+            state.ownedWeapons = Array.from(new Set([...(state.ownedWeapons || [0]), ...(inc.ownedWeapons || [0])].map(Number).filter(i => VALID_SHOP_GUN_INDICES.has(i))));
+            if (!state.ownedWeapons.includes(0)) state.ownedWeapons.unshift(0);
+            if (typeof inc.equippedWeapon === 'number' && state.ownedWeapons.includes(inc.equippedWeapon)) state.equippedWeapon = inc.equippedWeapon;
             state.ownedPoses = Array.from(new Set([...(state.ownedPoses || []), ...(inc.ownedPoses || [])]));
             state.ownedMusic = Array.from(new Set([...(state.ownedMusic || []), ...(inc.ownedMusic || [])]));
             state.ownedEmotes = Array.from(new Set([...(state.ownedEmotes || []), ...(inc.ownedEmotes || [])]));
@@ -1497,6 +1593,11 @@ let isPlaying = false;
           } else {
             state = inc;
           }
+          if (!Array.isArray(state.ownedWeapons)) state.ownedWeapons = [0];
+          state.ownedWeapons = Array.from(new Set(state.ownedWeapons.map(Number).filter(i => VALID_SHOP_GUN_INDICES.has(i))));
+          if (!state.ownedWeapons.includes(0)) state.ownedWeapons.unshift(0);
+          if (!state.ownedWeapons.includes(Number(state.equippedWeapon))) state.equippedWeapon = 0;
+          else state.equippedWeapon = Number(state.equippedWeapon);
           if (!state.ownedPoses.includes('hero_stance')) state.ownedPoses.push('hero_stance');
           if (!state.ownedMusic.includes('neon_synthwave')) state.ownedMusic.push('neon_synthwave');
           for (const id of DEFAULT_EMOTES) { if (!state.ownedEmotes.includes(id)) state.ownedEmotes.push(id); }
