@@ -84,7 +84,7 @@ app.get(['/favicon.png', '/favicon.ico'], (req, res) => {
   if (!faviconBuf) return res.status(404).end();
   res.setHeader('Content-Type', 'image/png');
   res.setHeader('ETag', faviconEtag);
-  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Cache-Control', 'public, max-age=604800');
   if (req.headers['if-none-match'] === faviconEtag) return res.status(304).end();
   return res.send(faviconBuf);
 });
@@ -3099,13 +3099,19 @@ function broadcastOnlineCount() {
   io.emit('onlineCount', count);
 }
 
-// Push fresh lobby list every 1s to anyone viewing the Open Lobbies browser (0 bytes when empty)
+// Push lobby list to lobby_browser ONLY when the list actually changes (0 redundant bytes when idle)
+let lastPushedLobbyJson = '';
 const lobbyBrowserPushInterval = setInterval(() => {
   const room = io.sockets.adapter.rooms.get('lobby_browser');
   if (room && room.size > 0) {
-    io.to('lobby_browser').emit('lobbyList', serializeOpenLobbies());
+    const list = serializeOpenLobbies();
+    const json = JSON.stringify(list);
+    if (json !== lastPushedLobbyJson) {
+      lastPushedLobbyJson = json;
+      io.to('lobby_browser').emit('lobbyList', list);
+    }
   }
-}, 1000);
+}, 3000);
 
 io.on('connection', (socket) => {
   broadcastOnlineCount();

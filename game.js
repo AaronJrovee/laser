@@ -6934,7 +6934,9 @@
     }
     function fetchOnlineCount() {
       updateOnlineBadgeVisibility();
-      if (!onlineBadgeEl || onlineBadgeEl.style.display === 'none') return;
+      if (document.hidden || !onlineBadgeEl || onlineBadgeEl.style.display === 'none') return;
+      // Skip HTTP polling when Socket.IO is connected (server pushes live 'onlineCount' automatically)
+      if (socket && socket.connected) return;
       fetch(API_BASE + '/api/stats?t=' + Date.now(), { cache: 'no-store' })
         .then(r => (r.ok ? r.json() : null))
         .then(d => {
@@ -6945,15 +6947,18 @@
         .catch(() => {});
     }
     fetchOnlineCount();
-    const onlineCountInterval = setInterval(fetchOnlineCount, 3000);
+    const onlineCountInterval = setInterval(fetchOnlineCount, 12000);
 
-    // Permanent lightweight 800ms auto-refresh whenever the Open Lobbies screen is visible (0 traffic otherwise)
+    // Fallback HTTP poll ONLY when Open Lobbies is visible AND Socket.IO is not yet connected (0 extra HTTP traffic when connected)
     lobbyRefreshTimer = setInterval(() => {
+      if (document.hidden) return;
       const onlineEl = document.getElementById('online-setup');
       if (onlineEl && onlineEl.style.display === 'flex' && !inWaitingLobby && !isPlaying) {
-        requestLobbyListUpdate(true);
+        if (!socket || !socket.connected) {
+          requestLobbyListUpdate(true);
+        }
       }
-    }, 800);
+    }, 3000);
 
     const CLIENT_SESSION_ID = (() => {
       try {
